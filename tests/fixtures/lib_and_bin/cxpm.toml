@@ -1,0 +1,15 @@
+[package]
+name = "calc"
+version = "0.1.0"
+std = "c++23"
+
+[build]
+backend = "native"
+
+[targets.mathlib]
+type = "lib"
+sources = ["lib/**/*.cpp"]
+include = ["lib/include"]
+
+[targets.calc]
+type = "bin"

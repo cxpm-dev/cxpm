@@ -1,0 +1,83 @@
+# Contributing to cxpm
+
+Thanks for helping. Anyone can contribute: first-timers, experienced C++ and
+Rust developers, and people working with AI tools.
+
+## Ways to help
+
+- **Report a bug.** Include the `cxpm.toml`, the command you ran, the full
+  output, your OS, and your compiler version (`c++ --version`).
+- **Suggest a feature.** Open an issue and describe the problem first, then
+  your proposed solution. Check the roadmap in the README to see where it fits.
+- **Send a pull request.** For anything bigger than a small fix, open an issue
+  first so we can agree on the approach before you spend time on it.
+
+## AI-assisted contributions
+
+AI-assisted contributions are welcome, on the same terms as any other:
+
+- **You are the author.** You're responsible for every line you submit, whether
+  you typed it, generated it, or both. Read and understand it before opening the PR.
+- **It must be tested.** Run the full test suite locally (see below), and add
+  tests for the behavior you changed.
+- **Say so in the PR description** if a substantial part was generated
+  (e.g. "Implemented with Claude Code, reviewed and tested by me"). This helps
+  reviewers; it's not held against the PR.
+- **Keep PRs focused.** One change per PR. Large generated diffs that touch
+  unrelated code will be asked to split.
+
+## Development setup
+
+You need Rust (stable), a C++ compiler, and [ninja](https://ninja-build.org).
+
+```sh
+cargo test --workspace --no-fail-fast    # everything
+cargo fmt --all                          # formatting
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+CI runs exactly these on Linux and macOS. A PR is ready to review when all of them pass.
+
+### Snapshot tests
+
+Generated files (ninja files, `compile_commands.json`, manifests) are checked
+with [insta](https://insta.rs) snapshots in `crates/*/src/snapshots/`. If you
+change what cxpm generates, review and accept the new snapshots:
+
+```sh
+cargo install cargo-insta   # once
+cargo insta review
+```
+
+Commit the updated `.snap` files with your change. Reviewers read the snapshot
+diff to see exactly what changed in the output.
+
+### End-to-end tests
+
+`crates/cli/tests/cli.rs` runs the real `cxpm` binary against the small
+projects in `tests/fixtures/`. To cover a new scenario, add a fixture there
+rather than generating files inside the test.
+
+## Architecture rules
+
+cxpm is a pipeline of small crates (see the README). To keep it that way:
+
+- **Crates don't depend on each other.** Only `crates/cli` connects them.
+- **Keep logic pure where possible.** Data in, data out; filesystem and
+  network access stay at the edges so they can be faked in tests.
+- **Flags mean the same thing on every backend.** New options go into
+  `BuildConfig`, and each backend translates them in its own `translate` function.
+
+## Licensing of contributions
+
+cxpm is licensed under Apache-2.0. By submitting a contribution you agree it
+is licensed under the same terms (Apache-2.0, section 5), and that you have
+the right to submit it.
+
+Once the project is hosted publicly, contributors will also be asked to sign
+a Contributor License Agreement (CLA) on their first pull request. A bot
+handles this automatically, and it takes about a minute.
+
+## Code of conduct
+
+Be kind and constructive. Critique code, not people.

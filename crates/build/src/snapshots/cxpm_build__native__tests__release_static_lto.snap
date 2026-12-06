@@ -1,0 +1,16 @@
+---
+source: crates/build/src/native.rs
+expression: translate(&c)
+---
+Flags {
+    cflags: [
+        "-std=c++20",
+        "-O2",
+        "-DNDEBUG",
+        "-flto",
+    ],
+    ldflags: [
+        "-flto",
+        "-static",
+    ],
+}

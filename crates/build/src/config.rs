@@ -1,0 +1,36 @@
+/// What the user asked for. Every backend reads the same `BuildConfig` and
+/// translates it into its own flags, so a flag means the same thing whichever
+/// backend you pick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildConfig {
+    pub profile: Profile,
+    pub link: Link,
+    pub lto: bool,
+    /// C++ standard, e.g. `c++20`.
+    pub std: String,
+    /// Passed through to the backend unchanged (everything after `--`).
+    pub extra_args: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Profile {
+    #[default]
+    Debug,
+    Release,
+}
+
+impl Profile {
+    pub fn dir_name(self) -> &'static str {
+        match self {
+            Profile::Debug => "debug",
+            Profile::Release => "release",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Link {
+    #[default]
+    Dynamic,
+    Static,
+}

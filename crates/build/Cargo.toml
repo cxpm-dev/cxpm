@@ -1,0 +1,17 @@
+[package]
+name = "cxpm-build"
+description = "Turn targets and a BuildConfig into a build plan and a ninja file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+glob.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+tempfile.workspace = true

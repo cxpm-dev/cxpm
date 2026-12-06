@@ -1,0 +1,24 @@
+[package]
+name = "cxpm-cli"
+description = "A fast, all-in-one C++ toolchain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "cxpm"
+path = "src/main.rs"
+
+[dependencies]
+cxpm-manifest.workspace = true
+cxpm-build.workspace = true
+cxpm-emit.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
