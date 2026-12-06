@@ -3,9 +3,9 @@
 A fast, all-in-one toolchain for C++, inspired by Bun: one binary to create,
 build, run and manage dependencies of C++ projects.
 
-> **Status: Phase 4.** `cxpm add fmt` from a built-in registry, git/tarball/path
+> **Status: Phase 5.** `cxpm add fmt` from a built-in registry, git/tarball/path
 > dependencies with a lockfile and shared cache, `cxpm test`, `cxpm fmt`, and
-> `cxpm export cmake` (so you're never locked in). Linux and macOS; Windows is next.
+> `cxpm export cmake` (so you're never locked in). Linux, macOS and Windows.
 
 ## Quick start
 
@@ -19,6 +19,12 @@ cxpm run
 Requires a C++ compiler (`c++`, or set `CXX`) and [ninja](https://ninja-build.org).
 Dependencies also use `git`, `curl`, `tar`, and for CMake-based packages
 `cmake` and `pkg-config`.
+
+**Windows:** cxpm uses [LLVM](https://github.com/llvm/llvm-project/releases)'s
+`clang++` with the Visual Studio C++ libraries (install Visual Studio or its Build
+Tools with the C++ workload, and an LLVM release new enough for it; VS 2026 needs
+clang 22+). `curl` and `tar` come with Windows 10+. `pkg-config` is optional.
+Microsoft's `cl.exe` is not supported yet.
 
 ## Commands
 
@@ -145,7 +151,7 @@ If installing fails, `cxpm.toml` is left as it was.
 - Registry packages get their dependencies from the recipe only, and may only
   depend on other registry packages.
 - Tarballs must be a format `tar` understands (`.tar.gz`, `.tar.xz`, ...); no `.zip` yet.
-- Linux and macOS only.
+- Windows uses clang only (no `cl.exe` yet).
 
 ## Flags mean the same thing on every backend
 
@@ -199,7 +205,7 @@ cargo test --workspace --no-fail-fast
 | 2 | Registry with verified recipes, version solver, `cxpm add`/`remove`/`search` ✅ |
 | 3 | Speed: parallel fetch, ~10 ms no-op builds, limits enforced by tests ✅ |
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake`, dev-dependencies ✅ |
-| 5 | Windows / MSVC |
+| 5 | Windows (clang + Visual Studio libraries), tested in CI ✅ |
 
 ## Community
 

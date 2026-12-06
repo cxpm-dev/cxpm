@@ -75,7 +75,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 2 | Registry: version requirements, solver, built-in index of verified recipes, `add`/`remove`/`search`, CMake deps depending on each other, pkg-config usage requirements | ✅ done |
 | 3 | Speed: parallel fetch, no-op build under 200 ms, warm install under 1 s, enforced by tests | ✅ done |
 | 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake`, dev-dependencies | ✅ done |
-| 5 | Windows / MSVC | planned |
+| 5 | Windows (clang + Visual Studio libraries), Windows CI | ✅ done |
 
 ### Phase gates (must pass before moving on)
 
@@ -85,7 +85,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
   `scripts/check-registry.sh` builds and runs a test program for **every** built-in recipe.
 - **Phase 3 (passed):** speed limits enforced by `crates/cli/tests/perf.rs`.
 - **Phase 4 (passed):** a project written by `cxpm export cmake` builds, runs and passes ctest with plain CMake.
-- **Phase 5:** full suite passes on Windows.
+- **Phase 5 (passed):** full suite passes on Windows in CI.
 
 ## Phase 2 as built (summary)
 
@@ -141,22 +141,41 @@ CMake dependencies (each build already uses every core via ninja).
 - Phase 0's open item (clangd works with `compile_commands.json`) verified: headers
   and pkg-config defines from the store resolve.
 
-## Phase 5 plan (next): Windows / MSVC
+## Phase 5 as built (summary)
 
-Needs a Windows machine or CI runner to test; nothing can be verified here (Linux).
-Expected work: MSVC flags in `native::translate` (`/O2`, `/std:c++20`, `/MD`),
-`lib.exe` instead of `ar`, `.lib`/`.exe` names, `cmd`-safe quoting in the ninja file,
-no `--start-group`, `deps = msvc` in ninja, pkg-config is rare on Windows (fallback to
-scanning `lib/*.lib`), `PermissionsExt` in `build.rs::executables`, and a Windows CI job.
+Windows uses **LLVM clang** (`clang++`, GNU-style flags) with the Visual Studio
+libraries, not `cl.exe`: the existing flag translation keeps working and the
+result is ABI-compatible with MSVC-built code. Verified by a `windows-latest`
+CI job (138/138 tests).
+
+- Defaults: `CXX=clang++`, `CC=clang` when unset (exported so CMake uses them too).
+- Ninja file: Windows command-line quoting, `cmd /c (if exist "$out" del /q "$out") & llvm-ar crs`
+  for archives, `.exe` outputs, no link groups, `-fms-runtime-lib=dll` to match CMake's
+  `/MD` runtime. Generated paths use `/` on every OS (`build::path_text`).
+- `%USERPROFILE%\.cxpm` store; read-only `.git` files removed; no `\\?\` paths;
+  `.lib` libraries; pkg-config path list uses `;`; lockfile path specs always use `/`.
+- Requirements: Visual Studio (or Build Tools) for the C++ libraries, LLVM new enough
+  for that Visual Studio (VS 2026 needs clang 22+), ninja, cmake, git; pkg-config is
+  optional (without it, CMake dependencies link by their `.lib` files only).
+- Lessons: `cmd`'s `if … & cmd2` binds `cmd2` into the `if`; TOML and CMake both
+  treat `\` as an escape, so never write raw Windows paths into them.
+
+## What's next (no phase assigned yet)
+
+- Native `cl.exe` (MSVC) support as a second flag translation.
+- Grow the registry: more recipes, a vcpkg port importer, the `cxpm-dev/index` repo.
+- Run `scripts/check-registry.sh` on Windows and macOS (e.g. a manual CI workflow).
+- `cxpm add` UX polish from the owner's user test.
 
 ## Known limitations / backlog
 
 - `backend = "cmake"` projects only accept CMake-based dependencies.
-- No `.zip` archives. No binary cache. No Windows.
+- No `.zip` archives. No binary cache.
 - Tests that skip locally count as passed; always confirm with `CI=1`.
 - More recipes; a vcpkg port importer to grow the index; the `cxpm-dev/index` repo (git-hosted
   index, cached in `$CXPM_HOME/index`, built-in copy as offline fallback).
 - `cxpm add` only knows the built-in/`$CXPM_REGISTRY` index; no remote index yet.
+- Windows: `cl.exe` not supported (clang only); recipes not yet verified on Windows.
 
 ## How the owner will judge it
 
