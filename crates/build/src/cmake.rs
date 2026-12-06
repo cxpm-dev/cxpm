@@ -180,15 +180,16 @@ pub fn pkg_config(prefix: &Path, search: &[PathBuf]) -> Result<Option<Prebuilt>,
     if names.is_empty() {
         return Ok(None);
     }
-    let dirs: Vec<String> = search
-        .iter()
-        .flat_map(|p| [p.join("lib/pkgconfig"), p.join("share/pkgconfig")])
-        .map(|p| p.display().to_string())
-        .collect();
+    let dirs = std::env::join_paths(
+        search
+            .iter()
+            .flat_map(|p| [p.join("lib/pkgconfig"), p.join("share/pkgconfig")]),
+    )
+    .map_err(|e| format!("bad dependency path: {e}"))?;
     let output = Command::new("pkg-config")
         .args(["--cflags", "--libs", "--static"])
         .args(&names)
-        .env("PKG_CONFIG_PATH", dirs.join(":"))
+        .env("PKG_CONFIG_PATH", dirs)
         .output()
         .map_err(|e| format!("could not run pkg-config: {e}"))?;
     if !output.status.success() {
@@ -243,7 +244,8 @@ pub fn installed(prefix: &Path) -> Prebuilt {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "a"))
+        // `libfoo.a` (Unix) or `foo.lib` (Windows).
+        .filter(|p| p.extension().is_some_and(|e| e == "a" || e == "lib"))
         .collect();
     libs.sort();
     Prebuilt {

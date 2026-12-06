@@ -25,7 +25,11 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
         .args(args)
         .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        // A config file that doesn't exist counts as empty.
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            std::env::temp_dir().join("cxpm-no-gitconfig"),
+        )
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .unwrap();
@@ -157,7 +161,13 @@ fn make_tarball(dir: &Path) -> (String, String) {
         .success();
     assert!(ok);
     let sha = sha256_file(&archive).unwrap();
-    (format!("file://{}", archive.display()), sha)
+    let p = archive.to_string_lossy().replace('\\', "/");
+    let url = if p.starts_with('/') {
+        format!("file://{p}")
+    } else {
+        format!("file:///{p}")
+    };
+    (url, sha)
 }
 
 fn url_source(url: &str, sha256: Option<&str>) -> Source {

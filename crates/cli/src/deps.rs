@@ -359,11 +359,15 @@ fn requests(
                     );
                 };
                 let abs = dir.join(path);
-                let abs = abs.canonicalize().with_context(|| {
-                    format!("path dependency `{name}`: {} not found", abs.display())
-                })?;
-                let rel = normalize(&base.join(path));
-                out.push(plain(Source::Path(abs), format!("path+{}", rel.display())));
+                if !abs.is_dir() {
+                    bail!("path dependency `{name}`: {} not found", abs.display());
+                }
+                let abs = normalize(&std::path::absolute(&abs)?);
+                // `/` in the lockfile, so it is the same on every OS.
+                let rel = normalize(&base.join(path))
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push(plain(Source::Path(abs), format!("path+{rel}")));
             }
             other => {
                 let source = remote_source(other);

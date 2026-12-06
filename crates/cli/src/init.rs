@@ -9,7 +9,7 @@ pub fn init(path: Option<PathBuf>, name: Option<String>) -> Result<()> {
         None => env::current_dir()?,
     };
     fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-    let dir = dir.canonicalize()?;
+    let dir = std::path::absolute(&dir)?;
 
     let manifest_path = dir.join(cxpm_manifest::FILE_NAME);
     if manifest_path.exists() {

@@ -24,12 +24,34 @@ pub fn cxpm_with_env(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output
     cmd.output().expect("failed to run cxpm")
 }
 
+/// Output with Windows `\r\n` line endings normalized to `\n`.
 pub fn stdout(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stdout).into_owned()
+    String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n")
 }
 
 pub fn stderr(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stderr).into_owned()
+    String::from_utf8_lossy(&o.stderr).replace("\r\n", "\n")
+}
+
+/// A program name, with `.exe` on Windows.
+pub fn exe(path: &str) -> String {
+    format!("{path}{}", std::env::consts::EXE_SUFFIX)
+}
+
+/// A path with `/` separators: safe inside TOML strings and accepted by
+/// git, curl and CMake on every OS.
+pub fn slash(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// A `file://` URL for a local file (`file:///C:/...` on Windows).
+pub fn file_url(path: &Path) -> String {
+    let p = slash(path);
+    if p.starts_with('/') {
+        format!("file://{p}")
+    } else {
+        format!("file:///{p}")
+    }
 }
 
 #[track_caller]
@@ -112,7 +134,11 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
         .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
         .args(args)
         .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        // A config file that doesn't exist counts as empty.
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            std::env::temp_dir().join("cxpm-no-gitconfig"),
+        )
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .unwrap();
@@ -171,10 +197,7 @@ impl World {
             git_init_commit(&path);
             path
         };
-        let textlib_git = textlib(
-            "textlib",
-            &format!("{{ git = \"{}\" }}", greet_git.display()),
-        );
+        let textlib_git = textlib("textlib", &format!("{{ git = \"{}\" }}", slash(&greet_git)));
         let textlib_reg_git = textlib("textlib-reg", "\"^1\"");
 
         let (mathlib_tarball, mathlib_url, mathlib_sha) = tarball(&root, &deps, "mathlib");
@@ -206,8 +229,8 @@ impl World {
         fill(
             &dir.join("cxpm.toml"),
             &[
-                ("TEXTLIB_GIT", self.textlib_git.to_str().unwrap()),
-                ("GREET_GIT", self.greet_git.to_str().unwrap()),
+                ("TEXTLIB_GIT", &slash(&self.textlib_git)),
+                ("GREET_GIT", &slash(&self.greet_git)),
                 ("MATHLIB_URL", &self.mathlib_url),
                 ("MATHLIB_SHA", &self.mathlib_sha),
             ],
@@ -256,7 +279,7 @@ impl World {
             &format!(
                 "name = \"greet\"\ndescription = \"Says hello\"\n\n\
                  [[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\n",
-                self.greet_git.display(),
+                slash(&self.greet_git),
                 self.greet_rev
             ),
         );
@@ -287,6 +310,6 @@ fn tarball(root: &Path, deps: &Path, name: &str) -> (PathBuf, String, String) {
         .success();
     assert!(ok, "tar failed");
     let sha = cxpm_fetch::sha256_file(&archive).unwrap();
-    let url = format!("file://{}", archive.display());
+    let url = file_url(&archive);
     (archive, url, sha)
 }

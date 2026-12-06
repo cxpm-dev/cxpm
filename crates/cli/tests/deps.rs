@@ -278,5 +278,5 @@ fn install_prepares_dependencies_without_building_the_project() {
         stderr(&o)
     );
     assert!(app.join("cxpm.lock").is_file());
-    assert!(!app.join("build/debug/app").exists());
+    assert!(!app.join(exe("build/debug/app")).exists());
 }

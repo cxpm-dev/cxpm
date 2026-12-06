@@ -48,7 +48,7 @@ fn build_does_not_build_tests() {
     }
     let (_tmp, dir) = project();
     assert_ok(&cxpm(&dir, &["build"]));
-    assert!(dir.join("build/debug/calc").is_file());
+    assert!(dir.join(exe("build/debug/calc")).is_file());
     assert!(!dir.join("build/debug/tests").exists());
 }
 
@@ -254,7 +254,9 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
         .arg(format!("-DCMAKE_PREFIX_PATH={prefix}")));
     run(std::process::Command::new("cmake").args(["--build", "build-cmake"]));
     assert_eq!(
-        run(&mut std::process::Command::new(app.join("build-cmake/app"))),
+        run(&mut std::process::Command::new(
+            app.join(exe("build-cmake/app"))
+        )),
         "10\n"
     );
     let ctest = run(std::process::Command::new("ctest").args(["--test-dir", "build-cmake"]));
