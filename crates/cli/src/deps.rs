@@ -21,11 +21,11 @@ use cxpm_manifest::{DependencySource, Manifest};
 use cxpm_registry::Registry;
 use cxpm_resolve::registry::{Candidate, Requirement, Version, VersionReq};
 use cxpm_resolve::{LOCK_FILE_NAME, Loaded, Lockfile, Request, Resolution};
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
 
 /// What the resolver carries for each request.
 #[derive(Clone)]
@@ -78,7 +78,7 @@ struct Ctx<'a> {
     registry: &'a Registry,
     versions: &'a BTreeMap<String, Version>,
     /// Registry requirements the current solution doesn't cover yet.
-    discovered: RefCell<Vec<Requirement>>,
+    discovered: Mutex<Vec<Requirement>>,
 }
 
 const ROOT: &str = "your project";
@@ -104,10 +104,10 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
         let ctx = Ctx {
             registry: &registry,
             versions: &versions,
-            discovered: RefCell::new(Vec::new()),
+            discovered: Mutex::new(Vec::new()),
         };
         let walked = walk(project, &store, &ctx, previous.as_ref())?;
-        let discovered = ctx.discovered.into_inner();
+        let discovered = ctx.discovered.into_inner().unwrap();
         if discovered.is_empty() {
             break walked;
         }
@@ -141,8 +141,8 @@ fn walk(
         ROOT,
         ctx,
     )?;
-    let mut dirs = HashMap::new();
-    let mut cmake_args = HashMap::new();
+    let dirs = Mutex::new(HashMap::new());
+    let cmake_args = Mutex::new(HashMap::new());
     let resolution = cxpm_resolve::resolve(root_requests, previous, |req, pin| {
         let fetched = store
             .fetch(&req.name, &req.source.source, pin)
@@ -177,14 +177,21 @@ fn walk(
             },
         }
         .map_err(|e| format!("{e:#}"))?;
-        dirs.insert(req.name.clone(), fetched.dir);
-        cmake_args.insert(req.name.clone(), req.source.cmake_args.clone());
+        dirs.lock().unwrap().insert(req.name.clone(), fetched.dir);
+        cmake_args
+            .lock()
+            .unwrap()
+            .insert(req.name.clone(), req.source.cmake_args.clone());
         Ok(Loaded {
             pin: fetched.pin,
             deps,
         })
     })?;
-    Ok((resolution, dirs, cmake_args))
+    Ok((
+        resolution,
+        dirs.into_inner().unwrap(),
+        cmake_args.into_inner().unwrap(),
+    ))
 }
 
 /// Build CMake dependencies (dependencies before dependents, so they can
@@ -329,7 +336,7 @@ fn requests(
                     Some(v) if req.matches(v) => {
                         out.push(registry_request(name, v, &dep.cmake_args, ctx)?)
                     }
-                    _ => ctx.discovered.borrow_mut().push(Requirement {
+                    _ => ctx.discovered.lock().unwrap().push(Requirement {
                         name: name.clone(),
                         req,
                         by: by.to_string(),
