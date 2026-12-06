@@ -28,7 +28,10 @@ fn no_op_build_with_dependencies_is_fast() {
     let app = w.app("app_with_deps");
     assert_ok(&w.cxpm(&app, &["build"]));
     let took = fastest(5, || assert_ok(&w.cxpm(&app, &["build"])));
-    assert!(took < Duration::from_millis(200), "no-op build took {took:?}");
+    assert!(
+        took < Duration::from_millis(200),
+        "no-op build took {took:?}"
+    );
 }
 
 #[test]

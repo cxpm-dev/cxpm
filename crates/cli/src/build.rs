@@ -1,5 +1,5 @@
-//! `cxpm build` / `cxpm run`: install dependencies, then build with the
-//! chosen backend.
+//! `cxpm build` / `cxpm run` / `cxpm test`: install dependencies, then build
+//! with the chosen backend.
 
 use crate::deps::{self, Deps};
 use crate::project::{BuildOpts, Project, write_if_changed};
@@ -10,37 +10,51 @@ use cxpm_manifest::Backend;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Instant;
+
+/// What to build.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Goal {
+    /// Libraries and binaries (the `default` ninja targets).
+    Default,
+    /// Test programs (and what they need).
+    Tests,
+}
 
 pub struct Built {
     pub package: String,
-    /// Runnable binaries: (name, absolute path).
-    pub bins: Vec<(String, PathBuf)>,
+    /// Runnable programs: (name, absolute path). Binaries or tests, per goal.
+    pub programs: Vec<(String, PathBuf)>,
 }
 
 pub fn build(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
     let project = Project::load(opts, backend_args)?;
     let deps = deps::install(&project, false)?;
-    let bins = match project.backend {
-        Backend::Native => build_native(&project, deps)?,
+    let programs = match project.backend {
+        Backend::Native => build_native(&project, deps, Goal::Default)?,
         Backend::Cmake => build_cmake(&project, &deps)?,
     };
     Ok(Built {
         package: project.manifest.package.name.clone(),
-        bins,
+        programs,
     })
 }
 
-fn build_native(project: &Project, deps: Deps) -> Result<Vec<(String, PathBuf)>> {
-    let root = &project.root;
-    let mut specs: Vec<TargetSpec> = project
-        .manifest
-        .effective_targets()
+/// The project's targets, plus one test per `tests/*.cpp` file when
+/// `cxpm.toml` declares no test targets.
+pub(crate) fn project_specs(project: &Project) -> Result<Vec<TargetSpec>> {
+    let targets = project.manifest.effective_targets();
+    let has_tests = targets
+        .values()
+        .any(|t| t.kind == cxpm_manifest::TargetKind::Test);
+    let mut specs: Vec<TargetSpec> = targets
         .into_iter()
         .map(|(name, t)| TargetSpec {
             name,
             kind: match t.kind {
                 cxpm_manifest::TargetKind::Bin => TargetKind::Bin,
                 cxpm_manifest::TargetKind::Lib => TargetKind::Lib,
+                cxpm_manifest::TargetKind::Test => TargetKind::Test,
             },
             root: PathBuf::new(),
             package: None,
@@ -48,7 +62,57 @@ fn build_native(project: &Project, deps: Deps) -> Result<Vec<(String, PathBuf)>>
             include: t.include,
         })
         .collect();
+
+    let tests_dir = project.root.join("tests");
+    if !has_tests && tests_dir.is_dir() {
+        let mut files: Vec<PathBuf> = fs::read_dir(&tests_dir)?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "cpp"))
+            .collect();
+        files.sort();
+        for file in files {
+            let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+            let name: String = stem
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            specs.push(TargetSpec {
+                name,
+                kind: TargetKind::Test,
+                root: PathBuf::new(),
+                package: None,
+                sources: vec![format!(
+                    "tests/{}",
+                    file.file_name().unwrap().to_string_lossy()
+                )],
+                include: vec![],
+            });
+        }
+    }
+    Ok(specs)
+}
+
+fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String, PathBuf)>> {
+    let root = &project.root;
+    let mut specs = project_specs(project)?;
     specs.extend(deps.native);
+    let wanted = match goal {
+        Goal::Default => TargetKind::Bin,
+        Goal::Tests => TargetKind::Test,
+    };
+    if goal == Goal::Tests && !specs.iter().any(|s| s.kind == TargetKind::Test) {
+        bail!(
+            "no tests found. Put test programs in tests/*.cpp (one program per file), \
+             or add a target with `type = \"test\"` to cxpm.toml"
+        );
+    }
 
     let plan = cxpm_build::plan(root, &specs, &deps.prebuilt, &project.cfg, &project.cxx)?;
     let ninja_file = plan.build_dir.join("build.ninja");
@@ -70,11 +134,17 @@ fn build_native(project: &Project, deps: Deps) -> Result<Vec<(String, PathBuf)>>
         &cxpm_emit::compile_commands_json(&commands),
     )?;
 
-    let status = Command::new("ninja")
-        .arg("-C")
-        .arg(root)
-        .arg("-f")
-        .arg(&ninja_file)
+    let mut ninja = Command::new("ninja");
+    ninja.arg("-C").arg(root).arg("-f").arg(&ninja_file);
+    if goal == Goal::Tests {
+        ninja.args(
+            plan.targets
+                .iter()
+                .filter(|t| t.kind == TargetKind::Test)
+                .map(|t| &t.output),
+        );
+    }
+    let status = ninja
         // Build progress goes to stderr so `cxpm run` stdout is only the program's.
         .stdout(std::io::stderr())
         .status()
@@ -91,7 +161,7 @@ fn build_native(project: &Project, deps: Deps) -> Result<Vec<(String, PathBuf)>>
     Ok(plan
         .targets
         .iter()
-        .filter(|t| t.kind == TargetKind::Bin)
+        .filter(|t| t.kind == wanted)
         .map(|t| (t.name.clone(), root.join(&t.output)))
         .collect())
 }
@@ -155,18 +225,18 @@ pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String]) -> Result<
     let built = build(opts, Vec::new())?;
     let names = || {
         built
-            .bins
+            .programs
             .iter()
             .map(|(n, _)| n.as_str())
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let find = |name: &str| built.bins.iter().find(|(n, _)| n == name);
+    let find = |name: &str| built.programs.iter().find(|(n, _)| n == name);
 
     let (_, path) = match &target {
         Some(name) => find(name)
             .with_context(|| format!("no binary target named `{name}` (available: {})", names()))?,
-        None => match (find(&built.package), built.bins.as_slice()) {
+        None => match (find(&built.package), built.programs.as_slice()) {
             (Some(bin), _) => bin,
             (None, [only]) => only,
             (None, []) => bail!("this package has no binary targets"),
@@ -181,10 +251,76 @@ pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String]) -> Result<
     std::process::exit(status.code().unwrap_or(1));
 }
 
+/// Build the test programs, run each one (optionally only names containing
+/// `filter`), and report. Output is shown for failing tests, or all with `verbose`.
+pub fn test(
+    filter: Option<String>,
+    opts: &BuildOpts,
+    verbose: bool,
+    args: &[String],
+) -> Result<()> {
+    let project = Project::load(opts, Vec::new())?;
+    let deps = deps::install(&project, false)?;
+    if project.backend == Backend::Cmake {
+        build_cmake(&project, &deps)?;
+        let mut ctest = Command::new("ctest");
+        ctest
+            .arg("--test-dir")
+            .arg(project.build_dir())
+            .arg("--output-on-failure");
+        if let Some(f) = &filter {
+            ctest.args(["-R", f]);
+        }
+        let status = ctest.status().context("running ctest")?;
+        if !status.success() {
+            bail!("tests failed");
+        }
+        return Ok(());
+    }
+
+    let tests = build_native(&project, deps, Goal::Tests)?;
+    let selected: Vec<_> = tests
+        .iter()
+        .filter(|(name, _)| filter.as_ref().is_none_or(|f| name.contains(f.as_str())))
+        .collect();
+    if selected.is_empty() {
+        bail!("no tests match `{}`", filter.unwrap_or_default());
+    }
+
+    let mut failed = Vec::new();
+    for (name, path) in &selected {
+        let start = Instant::now();
+        let out = Command::new(path)
+            .args(args)
+            .current_dir(&project.root)
+            .output()
+            .with_context(|| format!("running {}", path.display()))?;
+        let ms = start.elapsed().as_millis();
+        let ok = out.status.success();
+        eprintln!("  {} {name} ({ms} ms)", if ok { "PASS" } else { "FAIL" });
+        if !ok || verbose {
+            for stream in [&out.stdout, &out.stderr] {
+                for line in String::from_utf8_lossy(stream).lines() {
+                    eprintln!("       {line}");
+                }
+            }
+        }
+        if !ok {
+            failed.push(name.as_str());
+        }
+    }
+    let passed = selected.len() - failed.len();
+    eprintln!("  {passed} passed, {} failed", failed.len());
+    if !failed.is_empty() {
+        bail!("failing tests: {}", failed.join(", "));
+    }
+    Ok(())
+}
+
 pub fn install(opts: &BuildOpts, update: bool) -> Result<()> {
     let project = Project::load(opts, Vec::new())?;
     deps::install(&project, update)?;
-    let n = project.manifest.dependencies.len();
+    let n = project.manifest.dependencies.len() + project.manifest.dev_dependencies.len();
     eprintln!(
         "  {n} direct dependenc{} ready",
         if n == 1 { "y" } else { "ies" }

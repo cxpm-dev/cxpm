@@ -1,6 +1,8 @@
 name = "magic-enum"
 description = "Static reflection for enums (to string, from string, iteration)"
 homepage = "https://github.com/Neargye/magic_enum"
+cmake-package = "magic_enum"
+cmake-targets = ["magic_enum::magic_enum"]
 
 [[version]]
 version = "0.9.6"

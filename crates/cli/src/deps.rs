@@ -17,7 +17,7 @@ use crate::project::{Project, write_if_changed};
 use anyhow::{Context, Result, anyhow, bail};
 use cxpm_build::{Prebuilt, TargetKind, TargetSpec, cmake};
 use cxpm_fetch::{GitRef, Source, Store};
-use cxpm_manifest::{DependencySource, Manifest};
+use cxpm_manifest::{Dependency, DependencySource, Manifest};
 use cxpm_registry::Registry;
 use cxpm_resolve::registry::{Candidate, Requirement, Version, VersionReq};
 use cxpm_resolve::{LOCK_FILE_NAME, Loaded, Lockfile, Request, Resolution};
@@ -86,7 +86,8 @@ const ROOT: &str = "your project";
 pub fn install(project: &Project, update: bool) -> Result<Deps> {
     let lock_path = project.root.join(LOCK_FILE_NAME);
     let lock_exists = lock_path.exists();
-    if project.manifest.dependencies.is_empty() && !lock_exists {
+    let root_deps = root_dependencies(&project.manifest);
+    if root_deps.is_empty() && !lock_exists {
         return Ok(Deps::default());
     }
     let previous: Option<Lockfile> = match (update, lock_exists) {
@@ -97,7 +98,7 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
     let registry = registry()?;
     let store = Store::new(Store::default_root()?);
 
-    let mut reqs: Vec<Requirement> = registry_reqs(&project.manifest, ROOT)?;
+    let mut reqs: Vec<Requirement> = registry_reqs(&root_deps, ROOT)?;
     let mut round = 0;
     let (resolution, dirs, cmake_args) = loop {
         let versions = cxpm_resolve::registry::solve(&reqs, &Index(&registry), &locked)?;
@@ -135,7 +136,7 @@ fn walk(
     previous: Option<&Lockfile>,
 ) -> Result<Walked> {
     let root_requests = requests(
-        &project.manifest,
+        &root_dependencies(&project.manifest),
         &project.root,
         Some(Path::new("")),
         ROOT,
@@ -171,7 +172,7 @@ fn walk(
                 // Path dependencies only make sense next to other local code.
                 Ok(Some(m)) => {
                     let local_base = req.spec.strip_prefix("path+").map(Path::new);
-                    requests(&m, &fetched.dir, local_base, &req.name, ctx)
+                    requests(&m.dependencies, &fetched.dir, local_base, &req.name, ctx)
                 }
                 Err(e) => Err(e),
             },
@@ -275,9 +276,16 @@ fn locked_versions(lock: Option<&Lockfile>) -> BTreeMap<String, Version> {
         .collect()
 }
 
-fn registry_reqs(m: &Manifest, by: &str) -> Result<Vec<Requirement>> {
-    m.dependencies
-        .iter()
+/// The project's own dependencies: normal plus dev. (A dependency's
+/// dev-dependencies are never used.)
+fn root_dependencies(m: &Manifest) -> BTreeMap<String, Dependency> {
+    let mut all = m.dependencies.clone();
+    all.extend(m.dev_dependencies.clone());
+    all
+}
+
+fn registry_reqs(deps: &BTreeMap<String, Dependency>, by: &str) -> Result<Vec<Requirement>> {
+    deps.iter()
         .filter_map(|(name, dep)| match &dep.source {
             DependencySource::Registry { version } => Some((name, version)),
             _ => None,
@@ -312,14 +320,14 @@ fn read_manifest(dir: &Path) -> Result<Option<Manifest>> {
 /// Registry dependencies the current solution doesn't cover are recorded in
 /// `ctx.discovered` and skipped.
 fn requests(
-    m: &Manifest,
+    deps: &BTreeMap<String, Dependency>,
     dir: &Path,
     local_base: Option<&Path>,
     by: &str,
     ctx: &Ctx,
 ) -> Result<Vec<Request<DepRequest>>> {
     let mut out = Vec::new();
-    for (name, dep) in &m.dependencies {
+    for (name, dep) in deps {
         let plain = |source: Source, spec: String| Request {
             name: name.clone(),
             spec,

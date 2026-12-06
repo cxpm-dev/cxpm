@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 pub enum TargetKind {
     Bin,
     Lib,
+    /// A test program: linked like `Bin`, but only built by `cxpm test`.
+    Test,
 }
 
 /// A target as the user described it (source globs, not yet expanded).
@@ -175,6 +177,10 @@ pub fn plan(
             add_include(&mut include, inc.clone());
         }
         let (obj_dir, out_dir) = match &spec.package {
+            None if spec.kind == TargetKind::Test => (
+                build_dir.join("obj/tests").join(&spec.name),
+                build_dir.join("tests"),
+            ),
             None => (build_dir.join("obj").join(&spec.name), build_dir.clone()),
             Some(pkg) => (
                 build_dir.join("obj/deps").join(pkg).join(&spec.name),
@@ -182,7 +188,7 @@ pub fn plan(
             ),
         };
         let output = match spec.kind {
-            TargetKind::Bin => out_dir.join(&spec.name),
+            TargetKind::Bin | TargetKind::Test => out_dir.join(&spec.name),
             TargetKind::Lib => out_dir.join(format!("lib{}.a", spec.name)),
         };
         targets.push(PlannedTarget {
@@ -345,6 +351,26 @@ mod tests {
         let p = plan_simple(dir.path(), &specs, Profile::Debug).unwrap();
         assert_eq!(p.targets[0].output, PathBuf::from("build/debug/libmath.a"));
         assert_eq!(p.targets[1].include, vec![PathBuf::from("lib/include")]);
+    }
+
+    #[test]
+    fn tests_get_their_own_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(dir.path(), "src/main.cpp");
+        touch(dir.path(), "tests/app.cpp");
+        let test = TargetSpec {
+            name: "app".into(),
+            kind: TargetKind::Test,
+            sources: vec!["tests/app.cpp".into()],
+            ..bin("app")
+        };
+        let p = plan_simple(dir.path(), &[bin("app"), test], Profile::Debug).unwrap();
+        assert_eq!(p.targets[0].output, PathBuf::from("build/debug/app"));
+        assert_eq!(p.targets[1].output, PathBuf::from("build/debug/tests/app"));
+        assert_eq!(
+            p.targets[1].obj_dir,
+            PathBuf::from("build/debug/obj/tests/app")
+        );
     }
 
     #[test]

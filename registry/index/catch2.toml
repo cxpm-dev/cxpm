@@ -1,6 +1,8 @@
 name = "catch2"
 description = "A modern, C++-native test framework"
 homepage = "https://github.com/catchorg/Catch2"
+cmake-package = "Catch2"
+cmake-targets = ["Catch2::Catch2WithMain"]
 
 [[version]]
 version = "3.7.1"

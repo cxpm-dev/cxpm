@@ -24,6 +24,12 @@ pub struct Package {
     pub description: String,
     #[serde(default)]
     pub homepage: Option<String>,
+    /// Name for CMake's `find_package` (used by `cxpm export cmake`).
+    #[serde(default, rename = "cmake-package")]
+    pub cmake_package: Option<String>,
+    /// Imported targets to link, e.g. `["fmt::fmt"]`.
+    #[serde(default, rename = "cmake-targets")]
+    pub cmake_targets: Vec<String>,
     #[serde(rename = "version")]
     pub versions: Vec<Release>,
 }
@@ -219,6 +225,12 @@ mod tests {
         for p in r.packages.values() {
             assert!(!p.description.is_empty(), "{} needs a description", p.name);
             assert!(p.latest().is_some());
+            assert!(p.cmake_package.is_some(), "{} needs cmake-package", p.name);
+            assert!(
+                !p.cmake_targets.is_empty(),
+                "{} needs cmake-targets",
+                p.name
+            );
         }
     }
 

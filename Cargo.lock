@@ -178,6 +178,7 @@ dependencies = [
  "cxpm-manifest",
  "cxpm-registry",
  "cxpm-resolve",
+ "insta",
  "semver",
  "serde_json",
  "tempfile",

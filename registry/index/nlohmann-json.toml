@@ -1,6 +1,8 @@
 name = "nlohmann-json"
 description = "JSON for Modern C++"
 homepage = "https://json.nlohmann.me"
+cmake-package = "nlohmann_json"
+cmake-targets = ["nlohmann_json::nlohmann_json"]
 
 [[version]]
 version = "3.11.3"

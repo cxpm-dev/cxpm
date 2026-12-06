@@ -1,6 +1,8 @@
 name = "tomlplusplus"
 description = "Header-only TOML config file parser and serializer"
 homepage = "https://marzer.github.io/tomlplusplus"
+cmake-package = "tomlplusplus"
+cmake-targets = ["tomlplusplus::tomlplusplus"]
 
 [[version]]
 version = "3.4.0"

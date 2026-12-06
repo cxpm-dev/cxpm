@@ -29,7 +29,7 @@ AI-assisted contributions are welcome, on the same terms as any other:
 ## Development setup
 
 You need Rust (stable), a C++ compiler, [ninja](https://ninja-build.org),
-`cmake`, `pkg-config`, `git`, `curl` and `tar`.
+`cmake`, `pkg-config`, `git`, `curl`, `tar` and `clang-format`.
 
 ```sh
 cargo test --workspace --no-fail-fast    # everything
@@ -74,6 +74,8 @@ program in `registry/tests/<name>.cpp` that prints something and exits 0.
 name = "fmt"
 description = "A modern formatting library"
 homepage = "https://fmt.dev"
+cmake-package = "fmt"            # for find_package (cxpm export cmake)
+cmake-targets = ["fmt::fmt"]     # imported targets to link
 
 [[version]]
 version = "11.0.2"
@@ -87,7 +89,12 @@ cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/doc
   Get the checksum with `sha256sum`.
 - Find the options that turn off tests, examples and docs in the package's
   `CMakeLists.txt` (`option(...)` lines); many ignore `BUILD_TESTING`.
-- Verify with `scripts/check-registry.sh <name>`; it must print `ok`.
+- Verify with `scripts/check-registry.sh <name>`, and again with
+  `CXX=clang++ scripts/check-registry.sh <name>`; both must print `ok`. The
+  script also exports the test project to CMake and builds it, which checks
+  `cmake-package` and `cmake-targets`.
+- Add new releases as extra `[[version]]` blocks; keep old ones so existing
+  lockfiles keep working.
 
 ## Architecture rules
 

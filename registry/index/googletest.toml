@@ -1,6 +1,8 @@
 name = "googletest"
 description = "Google's C++ test and mocking framework (gtest, gmock)"
 homepage = "https://github.com/google/googletest"
+cmake-package = "GTest"
+cmake-targets = ["GTest::gtest_main", "GTest::gmock"]
 
 [[version]]
 version = "1.15.2"

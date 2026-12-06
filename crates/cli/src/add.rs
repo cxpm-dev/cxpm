@@ -4,7 +4,7 @@ use crate::deps;
 use crate::project::{BuildOpts, Project};
 use anyhow::{Context, Result, bail};
 use clap::Args;
-use cxpm_manifest::{Dependency, DependencySource, GitRef};
+use cxpm_manifest::{Dependency, DependencySource, GitRef, Section};
 use cxpm_registry::Registry;
 use semver::VersionReq;
 use std::fs;
@@ -37,6 +37,9 @@ pub struct AddArgs {
     /// Tarball checksum (cxpm prints it if you leave it out)
     #[arg(long, requires = "url")]
     sha256: Option<String>,
+    /// Add to [dev-dependencies] (only for this project's tests)
+    #[arg(long, short = 'D')]
+    dev: bool,
     /// Extra CMake argument for this dependency (repeatable)
     #[arg(long = "cmake-arg", allow_hyphen_values = true)]
     cmake_args: Vec<String>,
@@ -90,7 +93,12 @@ pub fn add(args: AddArgs) -> Result<()> {
                 source: source.clone(),
                 cmake_args: args.cmake_args.clone(),
             };
-            text = cxpm_manifest::add_dependency(&text, name, &dep)?;
+            let section = if args.dev {
+                Section::Dev
+            } else {
+                Section::Normal
+            };
+            text = cxpm_manifest::add_dependency(&text, section, name, &dep)?;
         }
         Ok(text)
     })?;
