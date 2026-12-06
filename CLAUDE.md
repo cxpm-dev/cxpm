@@ -26,5 +26,5 @@ CI=1 cargo test --workspace --no-fail-fast   # CI=1: missing tools fail instead 
 INSTA_UPDATE=new cargo test ...              # writes .snap.new files to review
 ```
 
-Tests need: a C++ compiler, `ninja`, `cmake`, `git`, `curl`, `tar`, `pkg-config`.
+Tests need: a C++ compiler, `ninja`, `cmake`, `git`, `curl`, `tar`, `pkg-config`, `clang-format`.
 End-to-end tests never use the network; real-package checks live in `scripts/`.

@@ -24,5 +24,6 @@ semver.workspace = true
 clap.workspace = true
 
 [dev-dependencies]
+insta.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

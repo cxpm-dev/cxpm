@@ -3,10 +3,9 @@
 A fast, all-in-one toolchain for C++, inspired by Bun: one binary to create,
 build, run and manage dependencies of C++ projects.
 
-> **Status: Phase 3.** `cxpm add fmt` from a built-in registry, plus git,
-> tarball and path dependencies, a lockfile, a shared cache, and a CMake
-> backend for existing projects. No-op builds take ~10 ms. `cxpm test`,
-> `cxpm fmt` and `cxpm export cmake` are next.
+> **Status: Phase 4.** `cxpm add fmt` from a built-in registry, git/tarball/path
+> dependencies with a lockfile and shared cache, `cxpm test`, `cxpm fmt`, and
+> `cxpm export cmake` (so you're never locked in). Linux and macOS; Windows is next.
 
 ## Quick start
 
@@ -28,7 +27,10 @@ Dependencies also use `git`, `curl`, `tar`, and for CMake-based packages
 | `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` |
 | `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
 | `cxpm run [target] [build flags] [-- args]` | Build, then run a binary. Args after `--` go to the program |
-| `cxpm add <pkg>... [--git/--path/--url ...]` | Add dependencies to `cxpm.toml` and install them |
+| `cxpm test [filter] [-v] [-- args]` | Build and run the tests (`tests/*.cpp`, one program per file) |
+| `cxpm fmt [--check]` | Format C++ files with clang-format (`--check` for CI) |
+| `cxpm export cmake [--force]` | Write a `CMakeLists.txt` that builds the project with plain CMake |
+| `cxpm add <pkg>... [--dev] [--git/--path/--url ...]` | Add dependencies to `cxpm.toml` and install them |
 | `cxpm remove <pkg>...` | Remove dependencies (alias `rm`) |
 | `cxpm search [term]` | List registry packages |
 | `cxpm install [build flags]` | Fetch and build dependencies only, following `cxpm.lock` |
@@ -56,10 +58,34 @@ include = ["lib/include"]
 
 [targets.calc]
 type = "bin"             # sources default to src/**/*.cpp
+
+# Optional. Without test targets, every tests/*.cpp file is its own test program.
+[targets.unit]
+type = "test"
+sources = ["tests/unit/*.cpp"]
 ```
 
-Every binary links every library in the package, and library include
+Every binary and test links every library in the package, and library include
 directories are visible to all targets.
+
+## Tests
+
+```sh
+cxpm add --dev catch2     # test frameworks go in [dev-dependencies]
+cxpm test                 # builds and runs every tests/*.cpp
+cxpm test parser -v       # only tests whose name contains "parser", show all output
+```
+
+A test passes when its program exits with 0. Output is shown only for failing
+tests (or with `-v`). Tests are not built by `cxpm build`. Dev-dependencies are
+only used by your own project, never passed on to packages that depend on it.
+With `backend = "cmake"`, `cxpm test` builds and runs `ctest`.
+
+## Leaving cxpm
+
+`cxpm export cmake` writes a `CMakeLists.txt` with your targets, exact source
+lists, and `find_package` calls for registry dependencies, then prints the
+`cmake` command to build it against the dependencies cxpm already built.
 
 ## Dependencies
 
@@ -172,7 +198,7 @@ cargo test --workspace --no-fail-fast
 | 1 | git + tarball dependencies, global store, CMake backend, lockfile ✅ |
 | 2 | Registry with verified recipes, version solver, `cxpm add`/`remove`/`search` ✅ |
 | 3 | Speed: parallel fetch, ~10 ms no-op builds, limits enforced by tests ✅ |
-| 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake` |
+| 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake`, dev-dependencies ✅ |
 | 5 | Windows / MSVC |
 
 ## Community

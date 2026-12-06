@@ -77,7 +77,7 @@ rule link
             TargetKind::Lib => {
                 let _ = writeln!(s, "build {out}: ar {}", objects.join(" "));
             }
-            TargetKind::Bin => {
+            TargetKind::Bin | TargetKind::Test => {
                 let _ = write!(s, "build {out}: link {}", objects.join(" "));
                 if !lib_deps.is_empty() {
                     let _ = write!(s, " | {}", lib_deps.join(" "));
@@ -88,7 +88,10 @@ rule link
                 }
             }
         }
-        defaults.push(out);
+        // Tests are only built when asked for by name (`cxpm test`).
+        if t.kind != TargetKind::Test {
+            defaults.push(out);
+        }
     }
 
     let _ = writeln!(s, "\ndefault {}", defaults.join(" "));
@@ -177,6 +180,28 @@ mod tests {
         p.flags.cflags.push("-DPRICE=$5".into());
         p.targets[1].sources = vec![PathBuf::from("src/my file:v2.cpp")];
         insta::assert_snapshot!(generate(&p));
+    }
+
+    #[test]
+    fn tests_are_not_built_by_default() {
+        let mut p = sample_plan();
+        p.targets.push(target(
+            "unit",
+            TargetKind::Test,
+            "",
+            &["tests/unit.cpp"],
+            "build/debug/obj/tests/unit",
+            "build/debug/tests/unit",
+        ));
+        let ninja = generate(&p);
+        assert!(
+            ninja.contains("build build/debug/tests/unit: link"),
+            "{ninja}"
+        );
+        assert!(
+            ninja.ends_with("default build/debug/libmathlib.a build/debug/app\n"),
+            "{ninja}"
+        );
     }
 
     #[test]

@@ -74,7 +74,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 1 | git/tarball/path deps, shared store, lockfile, CMake backend, `install`/`update`, `cmake-args` | ✅ done (commit 13304e2) |
 | 2 | Registry: version requirements, solver, built-in index of verified recipes, `add`/`remove`/`search`, CMake deps depending on each other, pkg-config usage requirements | ✅ done |
 | 3 | Speed: parallel fetch, no-op build under 200 ms, warm install under 1 s, enforced by tests | ✅ done |
-| 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake` | planned |
+| 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake`, dev-dependencies | ✅ done |
 | 5 | Windows / MSVC | planned |
 
 ### Phase gates (must pass before moving on)
@@ -84,7 +84,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
   CMake dep that `find_package`s another CMake dep and gets its defines via pkg-config);
   `scripts/check-registry.sh` builds and runs a test program for **every** built-in recipe.
 - **Phase 3 (passed):** speed limits enforced by `crates/cli/tests/perf.rs`.
-- **Phase 4:** a project written by `cxpm export cmake` builds with plain CMake.
+- **Phase 4 (passed):** a project written by `cxpm export cmake` builds, runs and passes ctest with plain CMake.
 - **Phase 5:** full suite passes on Windows.
 
 ## Phase 2 as built (summary)
@@ -121,15 +121,33 @@ CMake dependencies (each build already uses every core via ninja).
 - The real cold-path fix is a prebuilt binary cache: that's the hosted
   product, so it stays out of this repo.
 
-## Phase 4 plan (next)
+## Phase 4 as built (summary)
 
-- `cxpm test`: build and run test targets. Add `type = "test"` targets
-  (default glob `tests/**/*.cpp`, each file its own binary? or one binary);
-  they link the package's libraries and dev-dependencies; run them and report.
-- `cxpm fmt`: run `clang-format` on the project's sources (`--check` for CI).
-- `cxpm export cmake`: write a `CMakeLists.txt` equivalent to `cxpm.toml`
-  (targets, include dirs, `find_package` for CMake deps) so users can leave.
-- Gate: a project written by `cxpm export cmake` builds with plain CMake.
+- `cxpm test`: `type = "test"` targets, or one test per `tests/*.cpp` when none are
+  declared. Tests build into `build/<profile>/tests/`, are excluded from ninja's
+  `default`, run from the project root; output shown on failure or with `-v`.
+  `[dev-dependencies]` (and `cxpm add --dev`) are used by the root project only.
+  CMake-backend projects run `ctest`.
+- `cxpm fmt [--check]`: clang-format on every C++ file under the project (skips
+  `build/`, `target/`, hidden dirs).
+- `cxpm export cmake`: exact source lists, all-libs-visible include rule mirrored,
+  `find_package` from recipe fields `cmake-package` / `cmake-targets` (TODO comment
+  for other deps), prints a ready `cmake` command with `CMAKE_PREFIX_PATH` set to
+  cxpm's built dependencies. Gate test builds + runs + ctests an export with plain CMake.
+- `scripts/check-registry.sh` also exports and builds every recipe with plain CMake.
+  All 10 recipes pass with both GCC and clang (`CXX=clang++`).
+- Found by clang/clangd: fmt 11.0.2 doesn't build with clang 23. Added fmt 12.2.1 and
+  spdlog 1.17.0 (needs fmt ^12) as the new defaults; old versions kept.
+- Phase 0's open item (clangd works with `compile_commands.json`) verified: headers
+  and pkg-config defines from the store resolve.
+
+## Phase 5 plan (next): Windows / MSVC
+
+Needs a Windows machine or CI runner to test; nothing can be verified here (Linux).
+Expected work: MSVC flags in `native::translate` (`/O2`, `/std:c++20`, `/MD`),
+`lib.exe` instead of `ar`, `.lib`/`.exe` names, `cmd`-safe quoting in the ninja file,
+no `--start-group`, `deps = msvc` in ninja, pkg-config is rare on Windows (fallback to
+scanning `lib/*.lib`), `PermissionsExt` in `build.rs::executables`, and a Windows CI job.
 
 ## Known limitations / backlog
 

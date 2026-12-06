@@ -4,6 +4,8 @@
 mod add;
 mod build;
 mod deps;
+mod export;
+mod fmt;
 mod init;
 mod project;
 
@@ -46,6 +48,30 @@ enum Cmd {
         #[arg(last = true)]
         program_args: Vec<String>,
     },
+    /// Build and run the tests (tests/*.cpp, or targets with type = "test")
+    Test {
+        /// Only run tests whose name contains this
+        filter: Option<String>,
+        #[command(flatten)]
+        opts: BuildOpts,
+        /// Show the output of passing tests too
+        #[arg(long, short)]
+        verbose: bool,
+        /// Arguments passed to every test program
+        #[arg(last = true)]
+        test_args: Vec<String>,
+    },
+    /// Write a build file for another tool from cxpm.toml
+    Export {
+        #[command(subcommand)]
+        format: ExportFormat,
+    },
+    /// Format C++ files with clang-format
+    Fmt {
+        /// Don't change files; fail if any need formatting (for CI)
+        #[arg(long)]
+        check: bool,
+    },
     /// Fetch and build dependencies only, using cxpm.lock when present
     Install {
         #[command(flatten)]
@@ -68,6 +94,16 @@ enum Cmd {
     Search { term: Option<String> },
 }
 
+#[derive(Subcommand)]
+enum ExportFormat {
+    /// CMakeLists.txt, buildable with plain CMake
+    Cmake {
+        /// Overwrite an existing CMakeLists.txt
+        #[arg(long)]
+        force: bool,
+    },
+}
+
 fn main() {
     if let Err(e) = run_cli(Cli::parse()) {
         eprintln!("error: {e:#}");
@@ -84,6 +120,16 @@ fn run_cli(cli: Cli) -> Result<()> {
             opts,
             program_args,
         } => build::run(target, &opts, &program_args),
+        Cmd::Test {
+            filter,
+            opts,
+            verbose,
+            test_args,
+        } => build::test(filter, &opts, verbose, &test_args),
+        Cmd::Fmt { check } => fmt::fmt(check),
+        Cmd::Export {
+            format: ExportFormat::Cmake { force },
+        } => export::export_cmake(force),
         Cmd::Install { opts } => build::install(&opts, false),
         Cmd::Update { opts } => build::install(&opts, true),
         Cmd::Add(args) => add::add(args),

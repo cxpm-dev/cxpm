@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build and run a small program against every built-in recipe, the way a user
-# would (`cxpm add <name>` then `cxpm run`). Needs the network.
+# would (`cxpm add <name>` then `cxpm run`), then again with plain CMake via
+# `cxpm export cmake`. Needs the network.
 #
 #   scripts/check-registry.sh            # every recipe
 #   scripts/check-registry.sh fmt glm    # just these
@@ -28,7 +29,11 @@ for name in "${names[@]}"; do
   "$cxpm" init "$dir" --name check >/dev/null 2>&1
   cp "$test" "$dir/src/main.cpp"
   start=$SECONDS
-  if (cd "$dir" && "$cxpm" add "$name" && "$cxpm" run) >"$dir/log" 2>&1; then
+  # 1. cxpm add + run.  2. cxpm export cmake, then build and run with plain CMake
+  #    (checks the recipe's cmake-package/cmake-targets).
+  if (cd "$dir" && "$cxpm" add "$name" && "$cxpm" run \
+      && configure=$("$cxpm" export cmake) && eval "$configure" \
+      && cmake --build build-cmake && ./build-cmake/check) >"$dir/log" 2>&1; then
     echo "ok       $name ($((SECONDS - start))s)"
   else
     echo "FAILED   $name"; tail -25 "$dir/log" | sed 's/^/         /'; failed=1

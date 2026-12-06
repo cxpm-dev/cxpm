@@ -235,7 +235,8 @@ impl World {
         self.publish(
             "mathlib",
             &format!(
-                "name = \"mathlib\"\ndescription = \"Adds numbers\"\n\n\
+                "name = \"mathlib\"\ndescription = \"Adds numbers\"\n\
+                 cmake-package = \"mathlib\"\ncmake-targets = [\"mathlib::mathlib\"]\n\n\
                  [[version]]\nversion = \"1.0.0\"\nurl = \"{url}\"\nsha256 = \"{sha}\"\n\n\
                  [[version]]\nversion = \"2.0.0\"\nurl = \"{url}\"\nsha256 = \"{sha}\"\n\
                  cmake-args = [\"-DMATHLIB_OFFSET=1000\"]\n"

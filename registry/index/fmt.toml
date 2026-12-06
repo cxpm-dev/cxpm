@@ -1,9 +1,17 @@
 name = "fmt"
 description = "A modern formatting library"
 homepage = "https://fmt.dev"
+cmake-package = "fmt"
+cmake-targets = ["fmt::fmt"]
 
 [[version]]
 version = "11.0.2"
 url = "https://github.com/fmtlib/fmt/archive/refs/tags/11.0.2.tar.gz"
 sha256 = "6cb1e6d37bdcb756dbbe59be438790db409cdb4868c66e888d5df9f13f7c027f"
+cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]
+
+[[version]]
+version = "12.2.1"
+url = "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz"
+sha256 = "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e"
 cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]

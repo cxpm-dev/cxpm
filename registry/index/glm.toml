@@ -1,6 +1,8 @@
 name = "glm"
 description = "OpenGL Mathematics: header-only math for graphics"
 homepage = "https://github.com/g-truc/glm"
+cmake-package = "glm"
+cmake-targets = ["glm::glm"]
 
 [[version]]
 version = "1.0.1"

@@ -28,8 +28,31 @@ pub struct Manifest {
     pub build: BuildSection,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependencies: BTreeMap<String, Dependency>,
+    /// Only for this package's own tests; not passed on to packages that depend on it.
+    #[serde(
+        default,
+        rename = "dev-dependencies",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub dev_dependencies: BTreeMap<String, Dependency>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub targets: BTreeMap<String, Target>,
+}
+
+/// Which dependency table to edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Normal,
+    Dev,
+}
+
+impl Section {
+    fn table(self) -> &'static str {
+        match self {
+            Section::Normal => "dependencies",
+            Section::Dev => "dev-dependencies",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +101,8 @@ pub struct Target {
 pub enum TargetKind {
     Bin,
     Lib,
+    /// Built and run by `cxpm test`.
+    Test,
 }
 
 fn default_std() -> String {
@@ -102,6 +127,7 @@ impl Manifest {
                 backend: Backend::Native,
             },
             dependencies: BTreeMap::new(),
+            dev_dependencies: BTreeMap::new(),
             targets: BTreeMap::new(),
         };
         m.validate()?;
@@ -146,12 +172,21 @@ impl Manifest {
                 SUPPORTED_STDS.join(", ")
             ));
         }
-        for name in self.dependencies.keys() {
+        for name in self.dependencies.keys().chain(self.dev_dependencies.keys()) {
             if !is_valid_name(name) {
                 return invalid(format!(
                     "dependency name `{name}` must use only letters, digits, `-` and `_`"
                 ));
             }
+        }
+        if let Some(name) = self
+            .dev_dependencies
+            .keys()
+            .find(|n| self.dependencies.contains_key(*n))
+        {
+            return invalid(format!(
+                "`{name}` is in both [dependencies] and [dev-dependencies]"
+            ));
         }
         for (name, target) in &self.targets {
             if !is_valid_name(name) {
@@ -178,33 +213,52 @@ impl std::str::FromStr for Manifest {
 }
 
 /// Add or replace one dependency in `cxpm.toml` text, keeping comments and
-/// formatting. The result is validated.
-pub fn add_dependency(text: &str, name: &str, dep: &Dependency) -> Result<String, ManifestError> {
+/// formatting. Moves it out of the other dependency table if it was there.
+/// The result is validated.
+pub fn add_dependency(
+    text: &str,
+    section: Section,
+    name: &str,
+    dep: &Dependency,
+) -> Result<String, ManifestError> {
     if !is_valid_name(name) {
         return Err(ManifestError::Invalid(format!(
             "dependency name `{name}` must use only letters, digits, `-` and `_`"
         )));
     }
     let mut doc = edit_doc(text)?;
+    let other = match section {
+        Section::Normal => Section::Dev,
+        Section::Dev => Section::Normal,
+    };
+    if let Some(t) = doc
+        .get_mut(other.table())
+        .and_then(|d| d.as_table_like_mut())
+    {
+        t.remove(name);
+    }
     let table = doc
-        .entry("dependencies")
+        .entry(section.table())
         .or_insert_with(toml_edit::table)
         .as_table_like_mut()
-        .ok_or_else(|| ManifestError::Invalid("[dependencies] must be a table".into()))?;
+        .ok_or_else(|| ManifestError::Invalid(format!("[{}] must be a table", section.table())))?;
     table.insert(name, toml_edit::value(dep.to_toml_value()));
     let out = doc.to_string();
     out.parse::<Manifest>()?;
     Ok(out)
 }
 
-/// Remove one dependency. Returns None if it wasn't there.
+/// Remove one dependency (from either table). Returns None if it wasn't there.
 pub fn remove_dependency(text: &str, name: &str) -> Result<Option<String>, ManifestError> {
     let mut doc = edit_doc(text)?;
-    let removed = doc
-        .get_mut("dependencies")
-        .and_then(|d| d.as_table_like_mut())
-        .and_then(|t| t.remove(name))
-        .is_some();
+    let mut removed = false;
+    for section in [Section::Normal, Section::Dev] {
+        removed |= doc
+            .get_mut(section.table())
+            .and_then(|d| d.as_table_like_mut())
+            .and_then(|t| t.remove(name))
+            .is_some();
+    }
     Ok(removed.then(|| doc.to_string()))
 }
 
@@ -417,7 +471,7 @@ mod tests {
             },
             cmake_args: vec![],
         };
-        let out = add_dependency(BASE, "fmt", &fmt).unwrap();
+        let out = add_dependency(BASE, Section::Normal, "fmt", &fmt).unwrap();
         assert!(out.starts_with(BASE), "{out}");
         assert!(out.contains("[dependencies]\nfmt = \"11.0.2\"\n"), "{out}");
 
@@ -428,7 +482,7 @@ mod tests {
             },
             cmake_args: vec!["-DT=OFF".into()],
         };
-        let out = add_dependency(&out, "g", &git).unwrap();
+        let out = add_dependency(&out, Section::Normal, "g", &git).unwrap();
         assert!(
             out.contains("g = { git = \"https://x/g\", tag = \"v1\", cmake-args = [\"-DT=OFF\"] }"),
             "{out}"
@@ -445,7 +499,7 @@ mod tests {
             },
             cmake_args: vec![],
         };
-        let out = add_dependency(&text, "fmt", &fmt).unwrap();
+        let out = add_dependency(&text, Section::Normal, "fmt", &fmt).unwrap();
         assert!(out.ends_with("[dependencies]\nfmt = \"11\"\n"), "{out}");
     }
 
@@ -456,6 +510,41 @@ mod tests {
         assert!(!out.contains("fmt"), "{out}");
         assert!(out.contains("json = \"3\""), "{out}");
         assert_eq!(remove_dependency(&out, "fmt").unwrap(), None);
+    }
+
+    #[test]
+    fn dev_dependencies_and_test_targets() {
+        let m = parse(
+            "[package]\nname = \"a\"\nversion = \"1\"\n[dev-dependencies]\ncatch2 = \"3\"\n\
+             [targets.unit]\ntype = \"test\"\nsources = [\"tests/*.cpp\"]\n",
+        )
+        .unwrap();
+        assert!(m.dev_dependencies.contains_key("catch2"));
+        assert_eq!(m.targets["unit"].kind, TargetKind::Test);
+        assert_eq!(parse(&m.to_toml()).unwrap(), m);
+
+        let err = parse(
+            "[package]\nname = \"a\"\nversion = \"1\"\n[dependencies]\nx = \"1\"\n[dev-dependencies]\nx = \"1\"\n",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("in both"), "{err}");
+    }
+
+    #[test]
+    fn add_dependency_moves_between_sections() {
+        let catch2 = Dependency {
+            source: DependencySource::Registry {
+                version: "3".into(),
+            },
+            cmake_args: vec![],
+        };
+        let text = format!("{BASE}[dependencies]\ncatch2 = \"3\"\n");
+        let out = add_dependency(&text, Section::Dev, "catch2", &catch2).unwrap();
+        let m = parse(&out).unwrap();
+        assert!(m.dependencies.is_empty());
+        assert!(m.dev_dependencies.contains_key("catch2"));
+        let out = remove_dependency(&out, "catch2").unwrap().unwrap();
+        assert!(parse(&out).unwrap().dev_dependencies.is_empty());
     }
 
     #[test]
