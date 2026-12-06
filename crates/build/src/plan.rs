@@ -65,8 +65,11 @@ pub struct Plan {
     /// Prebuilt link arguments every binary uses, after the planned libraries.
     pub extra_link: Vec<String>,
     /// Wrap libraries in `--start-group`/`--end-group` so their order doesn't
-    /// matter (GNU ld). Not needed (or supported) on macOS.
+    /// matter (GNU ld). Not needed (or supported) on macOS and Windows.
     pub link_group: bool,
+    /// Build for Windows (clang with the MSVC libraries): `.exe` names,
+    /// `llvm-ar`, Windows command-line quoting.
+    pub windows: bool,
 }
 
 /// One compiler call, for `compile_commands.json`.
@@ -152,6 +155,7 @@ pub fn plan(
     cfg: &BuildConfig,
     cxx: &str,
 ) -> Result<Plan, PlanError> {
+    let windows = cfg!(windows);
     let build_dir = PathBuf::from("build").join(cfg.profile.dir_name());
 
     let mut shared_includes: Vec<PathBuf> = Vec::new();
@@ -178,17 +182,25 @@ pub fn plan(
         }
         let (obj_dir, out_dir) = match &spec.package {
             None if spec.kind == TargetKind::Test => (
-                build_dir.join("obj/tests").join(&spec.name),
+                build_dir.join("obj").join("tests").join(&spec.name),
                 build_dir.join("tests"),
             ),
             None => (build_dir.join("obj").join(&spec.name), build_dir.clone()),
             Some(pkg) => (
-                build_dir.join("obj/deps").join(pkg).join(&spec.name),
+                build_dir
+                    .join("obj")
+                    .join("deps")
+                    .join(pkg)
+                    .join(&spec.name),
                 build_dir.join("deps").join(pkg),
             ),
         };
         let output = match spec.kind {
-            TargetKind::Bin | TargetKind::Test => out_dir.join(&spec.name),
+            TargetKind::Bin | TargetKind::Test => out_dir.join(format!(
+                "{}{}",
+                spec.name,
+                if windows { ".exe" } else { "" }
+            )),
             TargetKind::Lib => out_dir.join(format!("lib{}.a", spec.name)),
         };
         targets.push(PlannedTarget {
@@ -207,13 +219,18 @@ pub fn plan(
         build_dir,
         flags: {
             let mut f = native::translate(cfg);
+            if windows {
+                // Use the DLL C runtime (/MD), like CMake-built dependencies.
+                f.cflags.push("-fms-runtime-lib=dll".into());
+            }
             f.cflags.extend(prebuilt.cflags.iter().cloned());
             f
         },
         targets,
         extra_libs: prebuilt.libs.clone(),
         extra_link: prebuilt.link.clone(),
-        link_group: !cfg!(target_os = "macos"),
+        link_group: !cfg!(target_os = "macos") && !windows,
+        windows,
     })
 }
 
@@ -271,6 +288,11 @@ mod tests {
         fs::write(p, "").unwrap();
     }
 
+    /// A program path, with `.exe` on Windows.
+    fn exe(path: &str) -> PathBuf {
+        PathBuf::from(format!("{path}{}", std::env::consts::EXE_SUFFIX))
+    }
+
     fn bin(name: &str) -> TargetSpec {
         TargetSpec {
             name: name.into(),
@@ -315,7 +337,7 @@ mod tests {
                 PathBuf::from("src/util/b.cpp"),
             ]
         );
-        assert_eq!(t.output, PathBuf::from("build/debug/app"));
+        assert_eq!(t.output, exe("build/debug/app"));
     }
 
     #[test]
@@ -323,7 +345,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         touch(dir.path(), "src/main.cpp");
         let p = plan_simple(dir.path(), &[bin("app")], Profile::Release).unwrap();
-        assert_eq!(p.targets[0].output, PathBuf::from("build/release/app"));
+        assert_eq!(p.targets[0].output, exe("build/release/app"));
     }
 
     #[test]
@@ -365,8 +387,8 @@ mod tests {
             ..bin("app")
         };
         let p = plan_simple(dir.path(), &[bin("app"), test], Profile::Debug).unwrap();
-        assert_eq!(p.targets[0].output, PathBuf::from("build/debug/app"));
-        assert_eq!(p.targets[1].output, PathBuf::from("build/debug/tests/app"));
+        assert_eq!(p.targets[0].output, exe("build/debug/app"));
+        assert_eq!(p.targets[1].output, exe("build/debug/tests/app"));
         assert_eq!(
             p.targets[1].obj_dir,
             PathBuf::from("build/debug/obj/tests/app")
@@ -437,22 +459,17 @@ mod tests {
         .unwrap();
         let inv = p.compile_invocations();
         assert_eq!(inv.len(), 1);
-        assert_eq!(
-            inv[0].output,
-            PathBuf::from("build/debug/obj/app/src/main.cpp.o")
+        let obj = PathBuf::from("build/debug/obj/app/src/main.cpp.o");
+        assert_eq!(inv[0].output, obj);
+        let mut expected = vec!["g++", "-std=c++20", "-O0", "-g"];
+        if cfg!(windows) {
+            expected.push("-fms-runtime-lib=dll");
+        }
+        let (src, obj) = (
+            PathBuf::from("src/main.cpp").display().to_string(),
+            inv[0].output.display().to_string(),
         );
-        assert_eq!(
-            inv[0].arguments,
-            [
-                "g++",
-                "-std=c++20",
-                "-O0",
-                "-g",
-                "-c",
-                "src/main.cpp",
-                "-o",
-                "build/debug/obj/app/src/main.cpp.o"
-            ]
-        );
+        expected.extend(["-c", &src, "-o", &obj]);
+        assert_eq!(inv[0].arguments, expected);
     }
 }

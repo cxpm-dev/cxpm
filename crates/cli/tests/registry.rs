@@ -135,7 +135,7 @@ fn git_packages_can_depend_on_registry_packages() {
         "#include <iostream>\n#include \"textlib/text.hpp\"\n\
          int main() { std::cout << textlib::shout(\"reg\") << '\\n'; }\n",
     );
-    let repo = w.textlib_reg_git.to_str().unwrap();
+    let repo = &slash(&w.textlib_reg_git);
     assert_ok(&w.cxpm(&app, &["add", "textlib", "--git", repo]));
     let lock = read(&app.join("cxpm.lock"));
     assert!(lock.contains("registry+greet@1.0.0"), "{lock}");

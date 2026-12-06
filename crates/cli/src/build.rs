@@ -198,9 +198,9 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
     executables(&build_dir)
 }
 
-/// Executables CMake produced, found by walking the build dir.
+/// Executables CMake produced, found by walking the build dir. Named
+/// without `.exe` on Windows.
 fn executables(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
-    use std::os::unix::fs::PermissionsExt;
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let path = entry?.path();
@@ -213,12 +213,26 @@ fn executables(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
             if name != "CMakeFiles" {
                 found.extend(executables(&path)?);
             }
-        } else if fs::metadata(&path)?.permissions().mode() & 0o111 != 0 {
+        } else if is_executable(&path)? {
+            let name = name.strip_suffix(".exe").unwrap_or(&name).to_string();
             found.push((name, path));
         }
     }
     found.sort();
     Ok(found)
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> Result<bool> {
+    use std::os::unix::fs::PermissionsExt;
+    Ok(fs::metadata(path)?.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(windows)]
+fn is_executable(path: &Path) -> Result<bool> {
+    Ok(path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe")))
 }
 
 pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String]) -> Result<()> {

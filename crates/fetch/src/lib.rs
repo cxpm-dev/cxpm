@@ -96,12 +96,13 @@ impl Store {
         Store { root: root.into() }
     }
 
-    /// `$CXPM_HOME`, or `~/.cxpm`.
+    /// `$CXPM_HOME`, or `.cxpm` in the home directory (`%USERPROFILE%` on Windows).
     pub fn default_root() -> Result<PathBuf, FetchError> {
         if let Some(home) = env::var_os("CXPM_HOME") {
             return Ok(PathBuf::from(home));
         }
         env::var_os("HOME")
+            .or_else(|| env::var_os("USERPROFILE"))
             .map(|h| PathBuf::from(h).join(".cxpm"))
             .ok_or_else(|| msg("cannot find the home directory; set CXPM_HOME"))
     }
@@ -217,7 +218,7 @@ impl Store {
             )));
         }
 
-        fs::remove_dir_all(checkout.join(".git")).map_err(io_err("removing .git"))?;
+        remove_dir_forcefully(&checkout.join(".git")).map_err(io_err("removing .git"))?;
         let dir = self.install(&checkout, name, &commit)?;
         Ok(Fetched {
             dir,
@@ -282,6 +283,23 @@ impl Store {
             downloaded: true,
         })
     }
+}
+
+/// Like `fs::remove_dir_all`, but also removes read-only files (git marks its
+/// object files read-only, which Windows refuses to delete).
+fn remove_dir_forcefully(dir: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            remove_dir_forcefully(&path)?;
+        } else {
+            let mut perms = fs::metadata(&path)?.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            fs::set_permissions(&path, perms)?;
+        }
+    }
+    fs::remove_dir_all(dir)
 }
 
 /// Tarballs usually wrap everything in one top-level folder (`fmt-11.0.2/`).

@@ -105,9 +105,24 @@ enum ExportFormat {
 }
 
 fn main() {
+    default_compilers();
     if let Err(e) = run_cli(Cli::parse()) {
         eprintln!("error: {e:#}");
         std::process::exit(1);
+    }
+}
+
+/// Windows has no `c++`/`cc`: default to clang (MSVC-compatible), and export
+/// the choice so CMake builds of dependencies use the same compilers.
+fn default_compilers() {
+    if cfg!(windows) && std::env::var_os("CXX").is_none() {
+        // SAFETY: called first thing in main, before any other thread exists.
+        unsafe {
+            std::env::set_var("CXX", "clang++");
+            if std::env::var_os("CC").is_none() {
+                std::env::set_var("CC", "clang");
+            }
+        }
     }
 }
 

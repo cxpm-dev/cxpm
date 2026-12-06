@@ -108,7 +108,7 @@ fn release_builds_into_release_dir() {
     }
     let (_tmp, dir) = fixture("hello");
     assert_ok(&cxpm(&dir, &["build", "--release"]));
-    assert!(dir.join("build/release/hello").is_file());
+    assert!(dir.join(exe("build/release/hello")).is_file());
     assert!(!dir.join("build/debug").exists());
 }
 
@@ -160,11 +160,11 @@ fn compile_commands_json_is_written() {
     assert_ok(&cxpm(&dir, &["build"]));
     let text = fs::read_to_string(dir.join("compile_commands.json")).unwrap();
     let db: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let files: Vec<&str> = db
+    let files: Vec<String> = db
         .as_array()
         .unwrap()
         .iter()
-        .map(|e| e["file"].as_str().unwrap())
+        .map(|e| e["file"].as_str().unwrap().replace('\\', "/"))
         .collect();
     assert_eq!(files, ["src/main.cpp", "lib/math.cpp"]); // targets sorted by name: calc, mathlib
     let args = db[0]["arguments"].as_array().unwrap();

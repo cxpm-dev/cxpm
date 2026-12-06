@@ -15,18 +15,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Install ninja and cmake (Linux)
+      - uses: Swatinem/rust-cache@v2
+      - name: Install tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build cmake pkg-config clang-format
-      - name: Install ninja and cmake (macOS)
+      - name: Install tools (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja cmake pkgconf clang-format
+      # cmake, git, curl and tar come with the image; cxpm uses LLVM's clang
+      # (with the Visual Studio libraries) on Windows.
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install ninja pkgconfiglite -y --no-progress
+          echo "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
+      - name: Show tool versions
+        run: |
+          ninja --version
+          cmake --version
+          pkg-config --version
+          clang-format --version
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # --no-fail-fast so one failing crate never hides another crate's tests.

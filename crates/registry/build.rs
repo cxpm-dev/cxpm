@@ -17,10 +17,7 @@ fn main() {
     for path in files {
         println!("cargo:rerun-if-changed={}", path.display());
         let name = path.file_stem().unwrap().to_string_lossy();
-        out.push_str(&format!(
-            "    ({name:?}, include_str!({:?})),\n",
-            path.canonicalize().unwrap()
-        ));
+        out.push_str(&format!("    ({name:?}, include_str!({:?})),\n", path));
     }
     out.push_str("];\n");
     fs::write(
