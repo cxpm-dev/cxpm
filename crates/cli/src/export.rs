@@ -83,10 +83,11 @@ pub fn export_cmake(force: bool) -> Result<()> {
         .map(|(spec, planned)| CmakeTarget {
             name: spec.name.clone(),
             kind: spec.kind,
+            // `/` even on Windows: CMake reads `\` as an escape character.
             sources: planned
                 .sources
                 .iter()
-                .map(|s| s.display().to_string())
+                .map(|s| cxpm_build::path_text(s))
                 .collect(),
             include: spec.include.clone(),
         })
