@@ -1,0 +1,216 @@
+//! Phase 2 gate: the registry. A local index (`$CXPM_REGISTRY`) points at
+//! fixture tarballs and git repos, so no network is needed.
+
+mod common;
+
+use common::*;
+use std::fs;
+
+const MATH_MAIN: &str = "#include <iostream>\n#include \"mathlib/math.hpp\"\n\
+                         int main() { std::cout << mathlib::add(2, 3) << '\\n'; }\n";
+
+fn read(path: &std::path::Path) -> String {
+    fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn add_picks_the_newest_version_and_runs() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let app = w.new_project("app", MATH_MAIN);
+
+    let o = w.cxpm(&app, &["add", "mathlib"]);
+    assert_ok(&o);
+    assert!(stderr(&o).contains("Added mathlib 2.0.0"), "{}", stderr(&o));
+    assert!(read(&app.join("cxpm.toml")).contains("mathlib = \"2.0.0\""));
+    assert!(read(&app.join("cxpm.lock")).contains("source = \"registry+mathlib@2.0.0\""));
+
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(
+        stdout(&o),
+        "1005\n",
+        "2.0.0 is built with its recipe's cmake-args"
+    );
+}
+
+#[test]
+fn version_requirements_select_older_versions() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let app = w.new_project("app", MATH_MAIN);
+    assert_ok(&w.cxpm(&app, &["add", "mathlib@1"]));
+    assert!(read(&app.join("cxpm.toml")).contains("mathlib = \"1\""));
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "5\n");
+}
+
+#[test]
+fn cmake_packages_find_each_other_and_pass_defines_via_pkg_config() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    // calclib needs mathlib ^1: the solver must skip mathlib 2.0.0.
+    let app = w.new_project(
+        "app",
+        "#include <iostream>\n#include \"calclib/calc.hpp\"\n\
+         int main() { std::cout << calclib::describe(2, 3) << '\\n'; }\n",
+    );
+    assert_ok(&w.cxpm(&app, &["add", "calclib"]));
+    let lock = read(&app.join("cxpm.lock"));
+    assert!(lock.contains("registry+mathlib@1.0.0"), "{lock}");
+
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "2+3=5\n");
+}
+
+#[test]
+fn conflicts_are_explained_and_leave_the_manifest_alone() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let app = w.new_project("app", MATH_MAIN);
+    assert_ok(&w.cxpm(&app, &["add", "mathlib@2"]));
+    let before = read(&app.join("cxpm.toml"));
+
+    let o = w.cxpm(&app, &["add", "calclib"]);
+    assert_fails_with(&o, "no version of `mathlib` satisfies every requirement");
+    let err = stderr(&o);
+    assert!(err.contains("^2 (required by your project)"), "{err}");
+    assert!(err.contains("^1 (required by calclib 1.0.0)"), "{err}");
+    assert!(err.contains("cxpm.toml was left unchanged"), "{err}");
+    assert_eq!(read(&app.join("cxpm.toml")), before);
+}
+
+#[test]
+fn lockfile_keeps_registry_versions_until_update() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let app = w.new_project("app", MATH_MAIN);
+    assert_ok(&w.cxpm(&app, &["add", "mathlib@1.0.0"]));
+
+    // A newer compatible version is published.
+    let mut index = read(&w.index.join("mathlib.toml"));
+    index.push_str(&format!(
+        "\n[[version]]\nversion = \"1.1.0\"\nurl = \"{}\"\nsha256 = \"{}\"\ncmake-args = [\"-DMATHLIB_OFFSET=100\"]\n",
+        w.mathlib_url, w.mathlib_sha
+    ));
+    w.publish("mathlib", &index);
+
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "5\n", "locked 1.0.0 is kept");
+
+    assert_ok(&w.cxpm(&app, &["update"]));
+    assert!(read(&app.join("cxpm.lock")).contains("registry+mathlib@1.1.0"));
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "105\n");
+}
+
+#[test]
+fn git_packages_can_depend_on_registry_packages() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let app = w.new_project(
+        "app",
+        "#include <iostream>\n#include \"textlib/text.hpp\"\n\
+         int main() { std::cout << textlib::shout(\"reg\") << '\\n'; }\n",
+    );
+    let repo = w.textlib_reg_git.to_str().unwrap();
+    assert_ok(&w.cxpm(&app, &["add", "textlib", "--git", repo]));
+    let lock = read(&app.join("cxpm.lock"));
+    assert!(lock.contains("registry+greet@1.0.0"), "{lock}");
+    assert!(
+        lock.contains(&format!("pin = \"{}\"", w.greet_rev)),
+        "{lock}"
+    );
+
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "HELLO, REG!\n");
+}
+
+#[test]
+fn unknown_packages_and_versions_are_reported() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let app = w.new_project("app", MATH_MAIN);
+    assert_fails_with(&w.cxpm(&app, &["add", "mathlb"]), "similar: mathlib");
+    assert_fails_with(
+        &w.cxpm(&app, &["add", "mathlib@3"]),
+        "available: 1.0.0, 2.0.0",
+    );
+    assert!(!read(&app.join("cxpm.toml")).contains("[dependencies]"));
+}
+
+#[test]
+fn remove_drops_the_dependency_and_its_lock_entries() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let app = w.new_project("app", "int main() {}\n");
+    assert_ok(&w.cxpm(&app, &["add", "calclib", "greet"]));
+    assert_ok(&w.cxpm(&app, &["remove", "calclib"]));
+    let manifest = read(&app.join("cxpm.toml"));
+    assert!(!manifest.contains("calclib"), "{manifest}");
+    let lock = read(&app.join("cxpm.lock"));
+    assert!(
+        !lock.contains("calclib") && !lock.contains("mathlib"),
+        "{lock}"
+    );
+    assert!(lock.contains("greet"), "{lock}");
+    assert_fails_with(&w.cxpm(&app, &["remove", "calclib"]), "not a dependency");
+}
+
+#[test]
+fn search_lists_matching_packages() {
+    let w = World::new();
+    w.standard_index();
+    let o = w.cxpm(&w.root, &["search"]);
+    assert_ok(&o);
+    let out = stdout(&o);
+    assert!(
+        out.contains("calclib") && out.contains("greet") && out.contains("mathlib"),
+        "{out}"
+    );
+    let o = w.cxpm(&w.root, &["search", "sums"]);
+    assert_ok(&o);
+    assert!(
+        stdout(&o).starts_with("calclib  1.0.0     Describes sums"),
+        "{}",
+        stdout(&o)
+    );
+    assert_fails_with(&w.cxpm(&w.root, &["search", "zzz"]), "no packages match");
+}
+
+#[test]
+fn builtin_registry_is_used_without_cxpm_registry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let o = cxpm(tmp.path(), &["search", "fmt"]);
+    assert_ok(&o);
+    assert!(stdout(&o).contains("fmt"), "{}", stdout(&o));
+}

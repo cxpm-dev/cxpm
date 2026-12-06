@@ -12,12 +12,16 @@ pub fn cxpm(dir: &Path, args: &[&str]) -> Output {
 }
 
 pub fn cxpm_with_home(dir: &Path, home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_cxpm"))
-        .args(args)
-        .current_dir(dir)
-        .env("CXPM_HOME", home)
-        .output()
-        .expect("failed to run cxpm")
+    cxpm_with_env(dir, &[("CXPM_HOME", home)], args)
+}
+
+pub fn cxpm_with_env(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cxpm"));
+    cmd.args(args).current_dir(dir);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    cmd.output().expect("failed to run cxpm")
 }
 
 pub fn stdout(o: &Output) -> String {
@@ -124,4 +128,164 @@ pub fn git_init_commit(dir: &Path) {
     git(dir, &["init", "-q", "-b", "main"]);
     git(dir, &["add", "."]);
     git(dir, &["commit", "-q", "-m", "initial"]);
+}
+
+pub const TOOLS: &[&str] = &["ninja", "cmake", "git", "curl", "tar", "pkg-config"];
+
+/// A temp world: upstream "servers" (git repos, tarballs), a package index,
+/// a private store, and copies of app fixtures wired to them.
+pub struct World {
+    _tmp: tempfile::TempDir,
+    pub root: PathBuf,
+    pub home: PathBuf,
+    /// `$CXPM_REGISTRY` for every cxpm call (starts empty).
+    pub index: PathBuf,
+    pub greet_git: PathBuf,
+    pub greet_rev: String,
+    /// textlib depending on greet via git.
+    pub textlib_git: PathBuf,
+    /// textlib depending on greet via the registry (`greet = "^1"`).
+    pub textlib_reg_git: PathBuf,
+    pub mathlib_tarball: PathBuf,
+    pub mathlib_url: String,
+    pub mathlib_sha: String,
+    pub calclib_url: String,
+    pub calclib_sha: String,
+}
+
+impl World {
+    pub fn new() -> World {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
+        let deps = fixtures_dir().join("deps");
+
+        let greet_git = root.join("upstream/greet");
+        copy_dir(&deps.join("greet"), &greet_git);
+        git_init_commit(&greet_git);
+        let greet_rev = git(&greet_git, &["rev-parse", "HEAD"]);
+
+        let textlib = |dir: &str, greet_dep: &str| {
+            let path = root.join("upstream").join(dir);
+            copy_dir(&deps.join("textlib"), &path);
+            fill(&path.join("cxpm.toml"), &[("GREET_DEP", greet_dep)]);
+            git_init_commit(&path);
+            path
+        };
+        let textlib_git = textlib(
+            "textlib",
+            &format!("{{ git = \"{}\" }}", greet_git.display()),
+        );
+        let textlib_reg_git = textlib("textlib-reg", "\"^1\"");
+
+        let (mathlib_tarball, mathlib_url, mathlib_sha) = tarball(&root, &deps, "mathlib");
+        let (_, calclib_url, calclib_sha) = tarball(&root, &deps, "calclib");
+
+        let index = root.join("index");
+        fs::create_dir_all(&index).unwrap();
+        World {
+            home: root.join("cxpm-home"),
+            _tmp: tmp,
+            root,
+            index,
+            greet_git,
+            greet_rev,
+            textlib_git,
+            textlib_reg_git,
+            mathlib_tarball,
+            mathlib_url,
+            mathlib_sha,
+            calclib_url,
+            calclib_sha,
+        }
+    }
+
+    /// Copy an app fixture into the world and fill in the upstream locations.
+    pub fn app(&self, name: &str) -> PathBuf {
+        let dir = self.root.join(name);
+        copy_dir(&fixtures_dir().join(name), &dir);
+        fill(
+            &dir.join("cxpm.toml"),
+            &[
+                ("TEXTLIB_GIT", self.textlib_git.to_str().unwrap()),
+                ("GREET_GIT", self.greet_git.to_str().unwrap()),
+                ("MATHLIB_URL", &self.mathlib_url),
+                ("MATHLIB_SHA", &self.mathlib_sha),
+            ],
+        );
+        dir
+    }
+
+    /// A fresh `cxpm init` project with `main.cpp` replaced.
+    pub fn new_project(&self, name: &str, main_cpp: &str) -> PathBuf {
+        assert_ok(&self.cxpm(&self.root, &["init", name]));
+        let dir = self.root.join(name);
+        fs::write(dir.join("src/main.cpp"), main_cpp).unwrap();
+        dir
+    }
+
+    /// Write `index/<name>.toml`.
+    pub fn publish(&self, name: &str, toml: &str) {
+        fs::write(self.index.join(format!("{name}.toml")), toml).unwrap();
+    }
+
+    /// mathlib 1.0.0 and 2.0.0 (2.0.0 adds 1000 to every result),
+    /// calclib 1.0.0 (needs mathlib ^1), greet 1.0.0 (git + rev).
+    pub fn standard_index(&self) {
+        let (url, sha) = (&self.mathlib_url, &self.mathlib_sha);
+        self.publish(
+            "mathlib",
+            &format!(
+                "name = \"mathlib\"\ndescription = \"Adds numbers\"\n\n\
+                 [[version]]\nversion = \"1.0.0\"\nurl = \"{url}\"\nsha256 = \"{sha}\"\n\n\
+                 [[version]]\nversion = \"2.0.0\"\nurl = \"{url}\"\nsha256 = \"{sha}\"\n\
+                 cmake-args = [\"-DMATHLIB_OFFSET=1000\"]\n"
+            ),
+        );
+        self.publish(
+            "calclib",
+            &format!(
+                "name = \"calclib\"\ndescription = \"Describes sums\"\n\n\
+                 [[version]]\nversion = \"1.0.0\"\nurl = \"{}\"\nsha256 = \"{}\"\n\
+                 dependencies = {{ mathlib = \"^1\" }}\n",
+                self.calclib_url, self.calclib_sha
+            ),
+        );
+        self.publish(
+            "greet",
+            &format!(
+                "name = \"greet\"\ndescription = \"Says hello\"\n\n\
+                 [[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\n",
+                self.greet_git.display(),
+                self.greet_rev
+            ),
+        );
+    }
+
+    pub fn cxpm(&self, dir: &Path, args: &[&str]) -> Output {
+        cxpm_with_env(
+            dir,
+            &[("CXPM_HOME", &self.home), ("CXPM_REGISTRY", &self.index)],
+            args,
+        )
+    }
+}
+
+/// Pack `tests/fixtures/deps/<name>` as `<name>-1.0.tar.gz`; returns (path, file:// url, sha256).
+fn tarball(root: &Path, deps: &Path, name: &str) -> (PathBuf, String, String) {
+    let pkgs = root.join("upstream/pkgs");
+    copy_dir(&deps.join(name), &pkgs.join(format!("{name}-1.0")));
+    let archive = root.join(format!("upstream/{name}-1.0.tar.gz"));
+    let ok = Command::new("tar")
+        .arg("-czf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&pkgs)
+        .arg(format!("{name}-1.0"))
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "tar failed");
+    let sha = cxpm_fetch::sha256_file(&archive).unwrap();
+    let url = format!("file://{}", archive.display());
+    (archive, url, sha)
 }

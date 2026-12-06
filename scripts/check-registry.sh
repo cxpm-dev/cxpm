@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Build and run a small program against every built-in recipe, the way a user
+# would (`cxpm add <name>` then `cxpm run`). Needs the network.
+#
+#   scripts/check-registry.sh            # every recipe
+#   scripts/check-registry.sh fmt glm    # just these
+#
+# Uses an isolated store unless CXPM_HOME is set (set it to reuse downloads).
+set -u
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+cargo build --release -q --manifest-path "$root/Cargo.toml" || exit 1
+cxpm="$root/target/release/cxpm"
+export CXPM_REGISTRY="$root/registry/index"
+export CXPM_HOME="${CXPM_HOME:-$work/home}"
+
+if [ $# -gt 0 ]; then names=("$@"); else
+  names=(); for f in "$root"/registry/index/*.toml; do names+=("$(basename "$f" .toml)"); done
+fi
+
+failed=0
+for name in "${names[@]}"; do
+  test="$root/registry/tests/$name.cpp"
+  if [ ! -f "$test" ]; then echo "MISSING  $name (no registry/tests/$name.cpp)"; failed=1; continue; fi
+  dir="$work/$name"
+  "$cxpm" init "$dir" --name check >/dev/null 2>&1
+  cp "$test" "$dir/src/main.cpp"
+  start=$SECONDS
+  if (cd "$dir" && "$cxpm" add "$name" && "$cxpm" run) >"$dir/log" 2>&1; then
+    echo "ok       $name ($((SECONDS - start))s)"
+  else
+    echo "FAILED   $name"; tail -25 "$dir/log" | sed 's/^/         /'; failed=1
+  fi
+done
+exit $failed

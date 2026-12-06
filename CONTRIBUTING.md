@@ -29,7 +29,7 @@ AI-assisted contributions are welcome, on the same terms as any other:
 ## Development setup
 
 You need Rust (stable), a C++ compiler, [ninja](https://ninja-build.org),
-`cmake`, `git`, `curl` and `tar`.
+`cmake`, `pkg-config`, `git`, `curl` and `tar`.
 
 ```sh
 cargo test --workspace --no-fail-fast    # everything
@@ -64,6 +64,30 @@ inside the test.
 Tests skip locally when a required tool is missing (they print `skipping`
 with `--nocapture`), but fail in CI. Run `CI=1 cargo test --workspace` to be
 sure nothing was skipped.
+
+## Adding a package to the registry
+
+Each package is one file in `registry/index/<name>.toml` plus a small test
+program in `registry/tests/<name>.cpp` that prints something and exits 0.
+
+```toml
+name = "fmt"
+description = "A modern formatting library"
+homepage = "https://fmt.dev"
+
+[[version]]
+version = "11.0.2"
+url = "https://github.com/fmtlib/fmt/archive/refs/tags/11.0.2.tar.gz"
+sha256 = "6cb1e6d37bdcb756dbbe59be438790db409cdb4868c66e888d5df9f13f7c027f"
+cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/docs
+# dependencies = { other = "^1" }                  # other registry packages
+```
+
+- Download from the upstream release (or use `git` + a full 40-character `rev`).
+  Get the checksum with `sha256sum`.
+- Find the options that turn off tests, examples and docs in the package's
+  `CMakeLists.txt` (`option(...)` lines); many ignore `BUILD_TESTING`.
+- Verify with `scripts/check-registry.sh <name>`; it must print `ok`.
 
 ## Architecture rules
 

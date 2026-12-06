@@ -119,7 +119,7 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         &deps.cmake_prefixes,
         None,
     );
-    cmake::build(root, &build_dir, &args, false).map_err(|e| anyhow!("{e}"))?;
+    cmake::build(root, &build_dir, &args, false, false).map_err(|e| anyhow!("{e}"))?;
 
     let db = build_dir.join("compile_commands.json");
     if let Ok(text) = fs::read_to_string(&db) {

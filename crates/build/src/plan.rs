@@ -24,11 +24,16 @@ pub struct TargetSpec {
 }
 
 /// Already-built dependencies (CMake builds, header-only libraries).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prebuilt {
     pub includes: Vec<PathBuf>,
-    /// In link order: dependents before their dependencies.
+    /// Library files to relink against when they change.
     pub libs: Vec<PathBuf>,
+    /// Extra compile flags every target needs (e.g. `-DSPDLOG_FMT_EXTERNAL`).
+    pub cflags: Vec<String>,
+    /// Link arguments in order, dependents before dependencies: library
+    /// paths and `-L`/`-l` flags (e.g. `/x/lib/libmath.a -L/y/lib -lfmt -pthread`).
+    pub link: Vec<String>,
 }
 
 /// A target with concrete files.
@@ -53,8 +58,10 @@ pub struct Plan {
     pub build_dir: PathBuf,
     pub flags: Flags,
     pub targets: Vec<PlannedTarget>,
-    /// Prebuilt libraries every binary links, after the planned libraries.
+    /// Prebuilt library files every binary depends on (for relinking).
     pub extra_libs: Vec<PathBuf>,
+    /// Prebuilt link arguments every binary uses, after the planned libraries.
+    pub extra_link: Vec<String>,
     /// Wrap libraries in `--start-group`/`--end-group` so their order doesn't
     /// matter (GNU ld). Not needed (or supported) on macOS.
     pub link_group: bool,
@@ -192,9 +199,14 @@ pub fn plan(
     Ok(Plan {
         cxx: cxx.to_string(),
         build_dir,
-        flags: native::translate(cfg),
+        flags: {
+            let mut f = native::translate(cfg);
+            f.cflags.extend(prebuilt.cflags.iter().cloned());
+            f
+        },
         targets,
         extra_libs: prebuilt.libs.clone(),
+        extra_link: prebuilt.link.clone(),
         link_group: !cfg!(target_os = "macos"),
     })
 }
@@ -345,6 +357,12 @@ mod tests {
         let prebuilt = Prebuilt {
             includes: vec!["/store/math/include".into()],
             libs: vec!["/store/math/lib/libmath.a".into()],
+            cflags: vec!["-DMATH_STATIC".into()],
+            link: vec![
+                "/store/math/lib/libmath.a".into(),
+                "-L/store/fmt/lib".into(),
+                "-lfmt".into(),
+            ],
         };
         let p = plan(
             project.path(),
@@ -374,6 +392,9 @@ mod tests {
             "bins see dependency headers"
         );
         assert_eq!(p.extra_libs, prebuilt.libs);
+        assert_eq!(p.flags.cflags.last().unwrap(), "-DMATH_STATIC");
+        assert_eq!(p.extra_link, prebuilt.link);
+        assert!(p.flags.ldflags.is_empty());
     }
 
     #[test]

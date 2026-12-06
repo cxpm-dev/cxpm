@@ -1,0 +1,8 @@
+name = "tomlplusplus"
+description = "Header-only TOML config file parser and serializer"
+homepage = "https://marzer.github.io/tomlplusplus"
+
+[[version]]
+version = "3.4.0"
+url = "https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz"
+sha256 = "8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155"

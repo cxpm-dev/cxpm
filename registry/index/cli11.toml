@@ -1,0 +1,9 @@
+name = "cli11"
+description = "Command line parser for C++11 and beyond"
+homepage = "https://github.com/CLIUtils/CLI11"
+
+[[version]]
+version = "2.4.2"
+url = "https://github.com/CLIUtils/CLI11/archive/refs/tags/v2.4.2.tar.gz"
+sha256 = "f2d893a65c3b1324c50d4e682c0cdc021dd0477ae2c048544f39eed6654b699a"
+cmake-args = ["-DCLI11_BUILD_TESTS=OFF", "-DCLI11_BUILD_EXAMPLES=OFF", "-DCLI11_BUILD_DOCS=OFF"]

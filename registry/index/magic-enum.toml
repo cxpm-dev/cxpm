@@ -1,0 +1,9 @@
+name = "magic-enum"
+description = "Static reflection for enums (to string, from string, iteration)"
+homepage = "https://github.com/Neargye/magic_enum"
+
+[[version]]
+version = "0.9.6"
+url = "https://github.com/Neargye/magic_enum/archive/refs/tags/v0.9.6.tar.gz"
+sha256 = "fcda8295256a2084f1f98a63b3d2c66b3d7140eea008e1ef94ea015b2f6d3034"
+cmake-args = ["-DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF", "-DMAGIC_ENUM_OPT_BUILD_TESTS=OFF"]

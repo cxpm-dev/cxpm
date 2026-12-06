@@ -18,7 +18,9 @@ cxpm-build.workspace = true
 cxpm-emit.workspace = true
 cxpm-fetch.workspace = true
 cxpm-resolve.workspace = true
+cxpm-registry.workspace = true
 anyhow.workspace = true
+semver.workspace = true
 clap.workspace = true
 
 [dev-dependencies]

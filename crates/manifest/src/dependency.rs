@@ -6,6 +6,8 @@
 //! mathlib = { url = "https://example.com/mathlib-1.0.tar.gz", sha256 = "..." }
 //! local   = { path = "../local" }
 //! json    = { url = "...", sha256 = "...", cmake-args = ["-DJSON_BuildTests=OFF"] }
+//! fmt     = "11.0.2"                     # registry, same as "^11.0.2"
+//! spdlog  = { version = "^1.14" }        # registry, table form
 //! ```
 
 use serde::de::Error as _;
@@ -21,9 +23,21 @@ pub struct Dependency {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DependencySource {
-    Git { git: String, reference: GitRef },
-    Url { url: String, sha256: Option<String> },
-    Path { path: String },
+    /// From the package registry. `version` is a requirement like `^11`.
+    Registry {
+        version: String,
+    },
+    Git {
+        git: String,
+        reference: GitRef,
+    },
+    Url {
+        url: String,
+        sha256: Option<String>,
+    },
+    Path {
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +52,8 @@ pub enum GitRef {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Raw {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     git: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,6 +81,23 @@ impl TryFrom<Raw> for Dependency {
             .iter()
             .filter(|r| r.is_some())
             .count();
+        if let Some(version) = raw.version {
+            if raw.git.is_some()
+                || raw.url.is_some()
+                || raw.path.is_some()
+                || refs > 0
+                || raw.sha256.is_some()
+            {
+                return Err(
+                    "`version` (registry) can't be combined with `git`, `url` or `path`".into(),
+                );
+            }
+            check_version_req(&version)?;
+            return Ok(Dependency {
+                source: DependencySource::Registry { version },
+                cmake_args,
+            });
+        }
         let source = match (raw.git, raw.url, raw.path) {
             (Some(git), None, None) => {
                 if raw.sha256.is_some() {
@@ -103,7 +136,11 @@ impl TryFrom<Raw> for Dependency {
                 }
                 DependencySource::Path { path }
             }
-            _ => return Err("a dependency needs exactly one of `git`, `url` or `path`".into()),
+            _ => {
+                return Err(
+                    "a dependency needs exactly one of `version`, `git`, `url` or `path`".into(),
+                );
+            }
         };
         Ok(Dependency { source, cmake_args })
     }
@@ -112,6 +149,10 @@ impl TryFrom<Raw> for Dependency {
 impl From<&Dependency> for Raw {
     fn from(dep: &Dependency) -> Self {
         let mut raw = match dep.source.clone() {
+            DependencySource::Registry { version } => Raw {
+                version: Some(version),
+                ..Raw::default()
+            },
             DependencySource::Git { git, reference } => {
                 let mut raw = Raw {
                     git: Some(git),
@@ -143,10 +184,13 @@ impl From<&Dependency> for Raw {
 impl<'de> Deserialize<'de> for Dependency {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         match toml::Value::deserialize(d)? {
-            toml::Value::String(v) => Err(D::Error::custom(format!(
-                "version requirement \"{v}\" needs the package registry, which is not available \
-                 yet; use {{ git = \"...\" }}, {{ url = \"...\" }} or {{ path = \"...\" }}"
-            ))),
+            toml::Value::String(version) => {
+                check_version_req(&version).map_err(D::Error::custom)?;
+                Ok(Dependency {
+                    source: DependencySource::Registry { version },
+                    cmake_args: vec![],
+                })
+            }
             table @ toml::Value::Table(_) => {
                 let raw: Raw = table.try_into().map_err(D::Error::custom)?;
                 Dependency::try_from(raw).map_err(D::Error::custom)
@@ -160,6 +204,50 @@ impl<'de> Deserialize<'de> for Dependency {
 
 impl Serialize for Dependency {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        Raw::from(self).serialize(s)
+        match (&self.source, self.cmake_args.is_empty()) {
+            (DependencySource::Registry { version }, true) => version.serialize(s),
+            _ => Raw::from(self).serialize(s),
+        }
+    }
+}
+
+fn check_version_req(v: &str) -> Result<(), String> {
+    semver::VersionReq::parse(v)
+        .map(|_| ())
+        .map_err(|e| format!("invalid version requirement \"{v}\": {e}"))
+}
+
+impl Dependency {
+    /// This dependency as a TOML value for `cxpm.toml`: a plain string for a
+    /// registry version, otherwise an inline table.
+    pub fn to_toml_value(&self) -> toml_edit::Value {
+        if let (DependencySource::Registry { version }, true) =
+            (&self.source, self.cmake_args.is_empty())
+        {
+            return version.as_str().into();
+        }
+        let raw = Raw::from(self);
+        let mut t = toml_edit::InlineTable::new();
+        for (key, value) in [
+            ("version", raw.version),
+            ("git", raw.git),
+            ("tag", raw.tag),
+            ("branch", raw.branch),
+            ("rev", raw.rev),
+            ("url", raw.url),
+            ("sha256", raw.sha256),
+            ("path", raw.path),
+        ] {
+            if let Some(v) = value {
+                t.insert(key, v.into());
+            }
+        }
+        if !raw.cmake_args.is_empty() {
+            t.insert(
+                "cmake-args",
+                raw.cmake_args.iter().collect::<toml_edit::Array>().into(),
+            );
+        }
+        t.into()
     }
 }

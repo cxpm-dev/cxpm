@@ -7,7 +7,7 @@ use cxpm_manifest::{Backend, Manifest};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-#[derive(Args)]
+#[derive(Args, Default)]
 pub struct BuildOpts {
     /// Optimized build without debug info
     #[arg(long)]

@@ -23,8 +23,8 @@ pub enum CmakeError {
          `sudo apt install cmake`, `brew install cmake`)"
     )]
     NotFound,
-    #[error("cmake failed for {0}")]
-    Failed(String),
+    #[error("cmake failed for {src}{log}")]
+    Failed { src: String, log: String },
     #[error("{context}: {source}")]
     Io {
         context: String,
@@ -40,9 +40,13 @@ pub fn configure_args(
     prefix_path: &[PathBuf],
     install_prefix: Option<&Path>,
 ) -> Vec<String> {
-    let build_type = match cfg.profile {
-        Profile::Debug => "Debug",
-        Profile::Release => "Release",
+    // Dependencies are always optimized with debug info: faster, shared by
+    // debug and release builds, and free of Debug-only library name suffixes
+    // (`libspdlogd.a`) that their pkg-config files don't mention.
+    let build_type = match (role, cfg.profile) {
+        (Role::Dependency, _) => "RelWithDebInfo",
+        (Role::Project, Profile::Debug) => "Debug",
+        (Role::Project, Profile::Release) => "Release",
     };
     let std = cfg.std.trim_start_matches("c++");
     let mut args = vec![
@@ -70,6 +74,9 @@ pub fn configure_args(
             "-DBUILD_SHARED_LIBS=OFF".into(),
             "-DCMAKE_POSITION_INDEPENDENT_CODE=ON".into(),
             "-DBUILD_TESTING=OFF".into(),
+            // CMake 4 rejects `cmake_minimum_required` below 3.5, which many
+            // older libraries still declare; this is CMake's documented escape hatch.
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5".into(),
         ]),
         Role::Project => {
             args.push("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON".into());
@@ -83,12 +90,14 @@ pub fn configure_args(
 }
 
 /// Configure (only when the arguments changed), build, and optionally install.
-/// CMake's output goes to stderr.
+/// With `quiet`, CMake's output is only shown (its last lines) if it fails;
+/// otherwise it goes to stderr.
 pub fn build(
     src: &Path,
     build_dir: &Path,
     args: &[String],
     install: bool,
+    quiet: bool,
 ) -> Result<(), CmakeError> {
     let io_err = |context: String| move |source| CmakeError::Io { context, source };
     fs::create_dir_all(build_dir).map_err(io_err(format!("creating {}", build_dir.display())))?;
@@ -106,31 +115,124 @@ pub fn build(
                 .arg(build_dir)
                 .args(args),
             src,
+            quiet,
         )?;
         fs::write(&stamp, &wanted).map_err(io_err(format!("writing {}", stamp.display())))?;
     }
-    run(Command::new("cmake").arg("--build").arg(build_dir), src)?;
+    run(
+        Command::new("cmake").arg("--build").arg(build_dir),
+        src,
+        quiet,
+    )?;
     if install {
-        run(Command::new("cmake").arg("--install").arg(build_dir), src)?;
+        run(
+            Command::new("cmake").arg("--install").arg(build_dir),
+            src,
+            quiet,
+        )?;
     }
     Ok(())
 }
 
-fn run(cmd: &mut Command, src: &Path) -> Result<(), CmakeError> {
-    let status = cmd
-        .stdout(std::io::stderr())
-        .status()
-        .map_err(|e| match e.kind() {
-            io::ErrorKind::NotFound => CmakeError::NotFound,
-            _ => CmakeError::Io {
-                context: "running cmake".into(),
-                source: e,
-            },
-        })?;
-    if !status.success() {
-        return Err(CmakeError::Failed(src.display().to_string()));
+fn run(cmd: &mut Command, src: &Path, quiet: bool) -> Result<(), CmakeError> {
+    let spawn_err = |e: io::Error| match e.kind() {
+        io::ErrorKind::NotFound => CmakeError::NotFound,
+        _ => CmakeError::Io {
+            context: "running cmake".into(),
+            source: e,
+        },
+    };
+    let (ok, log) = if quiet {
+        let out = cmd.output().map_err(spawn_err)?;
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        (out.status.success(), last_lines(&text, 40))
+    } else {
+        let status = cmd.stdout(io::stderr()).status().map_err(spawn_err)?;
+        (status.success(), String::new())
+    };
+    if !ok {
+        return Err(CmakeError::Failed {
+            src: src.display().to_string(),
+            log,
+        });
     }
     Ok(())
+}
+
+/// The last `n` lines, indented, with a leading newline (empty if no text).
+fn last_lines(text: &str, n: usize) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let tail = &lines[lines.len().saturating_sub(n)..];
+    tail.iter().map(|l| format!("\n    {l}")).collect()
+}
+
+/// Usage requirements of an installed package, from its pkg-config files.
+///
+/// `Ok(None)` if the package ships no `.pc` files (callers then fall back to
+/// [`installed`]); `Err` if it does but `pkg-config` failed or is missing.
+/// `search` is every dependency prefix, so `Requires:` lines resolve.
+pub fn pkg_config(prefix: &Path, search: &[PathBuf]) -> Result<Option<Prebuilt>, String> {
+    let names = pc_names(prefix);
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let dirs: Vec<String> = search
+        .iter()
+        .flat_map(|p| [p.join("lib/pkgconfig"), p.join("share/pkgconfig")])
+        .map(|p| p.display().to_string())
+        .collect();
+    let output = Command::new("pkg-config")
+        .args(["--cflags", "--libs", "--static"])
+        .args(&names)
+        .env("PKG_CONFIG_PATH", dirs.join(":"))
+        .output()
+        .map_err(|e| format!("could not run pkg-config: {e}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    Ok(Some(parse_pkg_config(&String::from_utf8_lossy(
+        &output.stdout,
+    ))))
+}
+
+fn pc_names(prefix: &Path) -> Vec<String> {
+    let mut names: Vec<String> = ["lib/pkgconfig", "share/pkgconfig"]
+        .iter()
+        .flat_map(|d| fs::read_dir(prefix.join(d)).into_iter().flatten().flatten())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "pc"))
+        .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Split `pkg-config --cflags --libs` output into includes, compile flags and
+/// link flags (order kept).
+pub fn parse_pkg_config(output: &str) -> Prebuilt {
+    let mut p = Prebuilt::default();
+    for token in output.split_whitespace() {
+        if let Some(dir) = token.strip_prefix("-I") {
+            let dir = PathBuf::from(dir);
+            if !p.includes.contains(&dir) {
+                p.includes.push(dir);
+            }
+        } else if token.starts_with("-D") || token.starts_with("-std=") || token == "-pthread" {
+            if !p.cflags.iter().any(|f| f == token) {
+                p.cflags.push(token.to_string());
+            }
+            if token == "-pthread" {
+                p.link.push(token.to_string());
+            }
+        } else {
+            p.link.push(token.to_string());
+        }
+    }
+    p
 }
 
 /// Headers and static libraries an installed dependency provides.
@@ -150,7 +252,9 @@ pub fn installed(prefix: &Path) -> Prebuilt {
         } else {
             vec![]
         },
+        link: libs.iter().map(|l| l.display().to_string()).collect(),
         libs,
+        ..Prebuilt::default()
     }
 }
 
@@ -223,6 +327,99 @@ mod tests {
     }
 
     #[test]
+    fn pkg_config_output_is_split() {
+        let p = parse_pkg_config(
+            "-DSPDLOG_COMPILED_LIB -DSPDLOG_FMT_EXTERNAL -I/s/spdlog/include -I/s/fmt/include \
+             -pthread -L/s/spdlog/lib -lspdlog -L/s/fmt/lib -lfmt -I/s/fmt/include\n",
+        );
+        assert_eq!(
+            p.includes,
+            [
+                PathBuf::from("/s/spdlog/include"),
+                PathBuf::from("/s/fmt/include")
+            ]
+        );
+        assert_eq!(
+            p.cflags,
+            ["-DSPDLOG_COMPILED_LIB", "-DSPDLOG_FMT_EXTERNAL", "-pthread"]
+        );
+        assert_eq!(
+            p.link,
+            [
+                "-pthread",
+                "-L/s/spdlog/lib",
+                "-lspdlog",
+                "-L/s/fmt/lib",
+                "-lfmt"
+            ]
+        );
+    }
+
+    #[test]
+    fn pkg_config_reads_installed_pc_files() {
+        if Command::new("pkg-config")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "pkg-config is required in CI"
+            );
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let (base, top) = (tmp.path().join("base"), tmp.path().join("top"));
+        for (prefix, name, extra) in [(&base, "base", ""), (&top, "top", "Requires: base\n")] {
+            fs::create_dir_all(prefix.join("lib/pkgconfig")).unwrap();
+            let pc = format!(
+                "prefix={}\nName: {name}\nDescription: t\nVersion: 1\n{extra}\
+                 Cflags: -I${{prefix}}/include -DUSE_{name}\nLibs: -L${{prefix}}/lib -l{name}\n",
+                prefix.display()
+            );
+            fs::write(prefix.join(format!("lib/pkgconfig/{name}.pc")), pc).unwrap();
+        }
+        let p = pkg_config(&top, &[top.clone(), base.clone()])
+            .unwrap()
+            .unwrap();
+        assert!(p.cflags.contains(&"-DUSE_top".to_string()), "{p:?}");
+        assert!(
+            p.cflags.contains(&"-DUSE_base".to_string()),
+            "Requires: resolved: {p:?}"
+        );
+        assert!(p.link.contains(&"-lbase".to_string()), "{p:?}");
+        assert_eq!(pkg_config(tmp.path(), &[]), Ok(None), "no .pc files");
+        assert!(
+            pkg_config(&top, std::slice::from_ref(&top)).is_err(),
+            "missing Requires: is an error"
+        );
+    }
+
+    #[test]
+    fn quiet_failures_include_cmake_output() {
+        if Command::new("cmake").arg("--version").output().is_err() {
+            assert!(std::env::var_os("CI").is_none(), "cmake is required in CI");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path().join("CMakeLists.txt"),
+            "cmake_minimum_required(VERSION 3.16)\nproject(x NONE)\nmessage(FATAL_ERROR \"boom from test\")\n",
+        )
+        .unwrap();
+        let err = build(tmp.path(), &tmp.path().join("b"), &[], false, true)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("boom from test"), "{err}");
+    }
+
+    #[test]
+    fn last_lines_keeps_the_tail() {
+        assert_eq!(last_lines("a\nb\nc", 2), "\n    b\n    c");
+        assert_eq!(last_lines("", 5), "");
+    }
+
+    #[test]
     fn installed_finds_headers_and_static_libs() {
         let tmp = tempfile::tempdir().unwrap();
         let prefix = tmp.path();
@@ -236,5 +433,6 @@ mod tests {
             p.libs,
             vec![prefix.join("lib/liba.a"), prefix.join("lib/libb.a")]
         );
+        assert_eq!(p.link.len(), 2, "every library is also a link argument");
     }
 }

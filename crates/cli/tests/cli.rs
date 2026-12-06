@@ -65,16 +65,6 @@ fn cmake_backend_without_cmakelists_explains_itself() {
     assert_fails_with(&o, "backend = \"native\"");
 }
 
-#[test]
-fn registry_versions_are_not_ready_yet() {
-    let (_tmp, dir) = fixture("hello");
-    let manifest = dir.join("cxpm.toml");
-    let mut text = fs::read_to_string(&manifest).unwrap();
-    text.push_str("\n[dependencies]\nfmt = \"^11\"\n");
-    fs::write(&manifest, text).unwrap();
-    assert_fails_with(&cxpm(&dir, &["build"]), "needs the package registry");
-}
-
 // ---------------------------------------------------------- needs ninja + c++
 
 #[test]
