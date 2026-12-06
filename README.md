@@ -3,9 +3,10 @@
 A fast, all-in-one toolchain for C++, inspired by Bun: one binary to create,
 build, run and manage dependencies of C++ projects.
 
-> **Status: Phase 2.** `cxpm add fmt` from a built-in registry, plus git,
+> **Status: Phase 3.** `cxpm add fmt` from a built-in registry, plus git,
 > tarball and path dependencies, a lockfile, a shared cache, and a CMake
-> backend for existing projects. Speed work is next.
+> backend for existing projects. No-op builds take ~10 ms. `cxpm test`,
+> `cxpm fmt` and `cxpm export cmake` are next.
 
 ## Quick start
 
@@ -170,7 +171,7 @@ cargo test --workspace --no-fail-fast
 | 0 | Native builds, `init`/`build`/`run`, `compile_commands.json` ✅ |
 | 1 | git + tarball dependencies, global store, CMake backend, lockfile ✅ |
 | 2 | Registry with verified recipes, version solver, `cxpm add`/`remove`/`search` ✅ |
-| 3 | Speed: hardlinked store, parallel fetch, benchmarks in CI |
+| 3 | Speed: parallel fetch, ~10 ms no-op builds, limits enforced by tests ✅ |
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake` |
 | 5 | Windows / MSVC |
 

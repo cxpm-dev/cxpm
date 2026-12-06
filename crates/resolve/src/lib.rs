@@ -11,7 +11,7 @@ mod lockfile;
 pub mod registry;
 
 pub use lockfile::{FILE_NAME as LOCK_FILE_NAME, LockError, LockedPackage, Lockfile};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One dependency request. `spec` identifies the request (e.g.
 /// `git+https://x/y?tag=v1`) and is all this crate compares; `source` is the
@@ -58,61 +58,90 @@ pub enum ResolveError {
 
 const ROOT: &str = "your project";
 
-/// Walk the dependency graph breadth-first from `root`.
+/// How many packages are fetched at once.
+const PARALLEL_LOADS: usize = 8;
+
+/// Walk the dependency graph breadth-first from `root`, loading each level's
+/// packages in parallel.
 ///
 /// For each package, `load` receives the request and, when the previous
 /// lockfile has the same name *and* the same spec, its pinned version, so
 /// unchanged dependencies stay exactly as they were.
-pub fn resolve<S: Clone>(
+pub fn resolve<S: Clone + Send + Sync>(
     root: Vec<Request<S>>,
     previous: Option<&Lockfile>,
-    mut load: impl FnMut(&Request<S>, Option<&str>) -> Result<Loaded<S>, String>,
+    load: impl Fn(&Request<S>, Option<&str>) -> Result<Loaded<S>, String> + Sync,
 ) -> Result<Resolution, ResolveError> {
-    let mut queue: VecDeque<(String, Request<S>)> =
+    let mut wave: Vec<(String, Request<S>)> =
         root.into_iter().map(|r| (ROOT.to_string(), r)).collect();
     // name -> (spec, who asked first)
     let mut seen: BTreeMap<String, (String, String)> = BTreeMap::new();
     let mut packages: BTreeMap<String, LockedPackage> = BTreeMap::new();
 
-    while let Some((requester, req)) = queue.pop_front() {
-        if let Some((spec, first_by)) = seen.get(&req.name) {
-            if *spec != req.spec {
-                return Err(ResolveError::Conflict {
-                    name: req.name,
-                    first_by: first_by.clone(),
-                    first: spec.clone(),
-                    second_by: requester,
-                    second: req.spec,
-                });
+    // Breadth-first, one wave (graph level) at a time: check conflicts in
+    // order, then load the wave's new packages in parallel.
+    while !wave.is_empty() {
+        let mut todo: Vec<Request<S>> = Vec::new();
+        for (requester, req) in wave {
+            if let Some((spec, first_by)) = seen.get(&req.name) {
+                if *spec != req.spec {
+                    return Err(ResolveError::Conflict {
+                        name: req.name,
+                        first_by: first_by.clone(),
+                        first: spec.clone(),
+                        second_by: requester,
+                        second: req.spec,
+                    });
+                }
+                continue;
             }
-            continue;
+            seen.insert(req.name.clone(), (req.spec.clone(), requester));
+            todo.push(req);
         }
-        seen.insert(req.name.clone(), (req.spec.clone(), requester));
 
-        let locked_pin = previous
-            .and_then(|l| l.find(&req.name))
-            .filter(|p| p.source == req.spec)
-            .and_then(|p| p.pin.as_deref());
-        let loaded = load(&req, locked_pin).map_err(|message| ResolveError::Load {
-            name: req.name.clone(),
-            message,
-        })?;
+        let locked_pin = |req: &Request<S>| {
+            previous
+                .and_then(|l| l.find(&req.name))
+                .filter(|p| p.source == req.spec)
+                .and_then(|p| p.pin.as_deref())
+        };
+        let mut results = Vec::with_capacity(todo.len());
+        for chunk in todo.chunks(PARALLEL_LOADS) {
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = chunk
+                    .iter()
+                    .map(|req| scope.spawn(|| load(req, locked_pin(req))))
+                    .collect();
+                results.extend(
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().expect("load panicked")),
+                );
+            });
+        }
 
-        let mut dependencies: Vec<String> = loaded.deps.iter().map(|d| d.name.clone()).collect();
-        dependencies.sort();
-        dependencies.dedup();
-        packages.insert(
-            req.name.clone(),
-            LockedPackage {
+        let mut next = Vec::new();
+        for (req, result) in todo.into_iter().zip(results) {
+            let loaded = result.map_err(|message| ResolveError::Load {
                 name: req.name.clone(),
-                source: req.spec.clone(),
-                pin: loaded.pin,
-                dependencies,
-            },
-        );
-        for dep in loaded.deps {
-            queue.push_back((req.name.clone(), dep));
+                message,
+            })?;
+            let mut dependencies: Vec<String> =
+                loaded.deps.iter().map(|d| d.name.clone()).collect();
+            dependencies.sort();
+            dependencies.dedup();
+            packages.insert(
+                req.name.clone(),
+                LockedPackage {
+                    name: req.name.clone(),
+                    source: req.spec.clone(),
+                    pin: loaded.pin,
+                    dependencies,
+                },
+            );
+            next.extend(loaded.deps.into_iter().map(|d| (req.name.clone(), d)));
         }
+        wave = next;
     }
 
     let order = dependents_first(&packages)?;
@@ -218,16 +247,17 @@ mod tests {
     #[test]
     fn each_package_is_loaded_once() {
         let w = world();
-        let mut calls = Vec::new();
+        let calls = std::sync::Mutex::new(Vec::new());
         resolve(
             vec![req("text", "git+t"), req("math", "git+m")],
             None,
             |r, l| {
-                calls.push(r.name.clone());
+                calls.lock().unwrap().push(r.name.clone());
                 w.load(r, l)
             },
         )
         .unwrap();
+        let mut calls = calls.into_inner().unwrap();
         calls.sort();
         assert_eq!(calls, ["greet", "math", "text"]);
     }
@@ -295,6 +325,29 @@ mod tests {
         ]));
         let err = resolve(vec![req("a", "git+a")], None, |r, l| w.load(r, l)).unwrap_err();
         assert_eq!(err, ResolveError::Cycle("a, b".into()));
+    }
+
+    #[test]
+    fn packages_on_the_same_level_load_in_parallel() {
+        let names = ["a", "b", "c", "d"];
+        let start = std::time::Instant::now();
+        resolve(
+            names.iter().map(|n| req(n, "git+x")).collect(),
+            None,
+            |_, _| {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                Ok(Loaded::<()> {
+                    pin: None,
+                    deps: vec![],
+                })
+            },
+        )
+        .unwrap();
+        let took = start.elapsed();
+        assert!(
+            took < std::time::Duration::from_millis(600),
+            "took {took:?}"
+        );
     }
 
     #[test]

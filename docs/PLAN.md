@@ -73,7 +73,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 0 | Native builds, `init`/`build`/`run`, `compile_commands.json` | ✅ done (commit 4fbe5ac) |
 | 1 | git/tarball/path deps, shared store, lockfile, CMake backend, `install`/`update`, `cmake-args` | ✅ done (commit 13304e2) |
 | 2 | Registry: version requirements, solver, built-in index of verified recipes, `add`/`remove`/`search`, CMake deps depending on each other, pkg-config usage requirements | ✅ done |
-| 3 | Speed: hardlinks/parallel fetch, no-op build under 200 ms, warm install under 1 s, benchmarks in CI | planned |
+| 3 | Speed: parallel fetch, no-op build under 200 ms, warm install under 1 s, enforced by tests | ✅ done |
 | 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake` | planned |
 | 5 | Windows / MSVC | planned |
 
@@ -83,7 +83,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
   e2e with a local fixture registry (`add`, version ranges, lock reuse, `update`, conflict,
   CMake dep that `find_package`s another CMake dep and gets its defines via pkg-config);
   `scripts/check-registry.sh` builds and runs a test program for **every** built-in recipe.
-- **Phase 3:** CI benchmark limits enforced.
+- **Phase 3 (passed):** speed limits enforced by `crates/cli/tests/perf.rs`.
 - **Phase 4:** a project written by `cxpm export cmake` builds with plain CMake.
 - **Phase 5:** full suite passes on Windows.
 
@@ -105,14 +105,31 @@ How dependencies are built (`crates/cli/src/deps.rs`):
   Debug builds add `d` suffixes that `.pc` files don't mention (hence RelWithDebInfo);
   magic_enum 0.9.6 installs headers at the include root.
 
-## Phase 3 plan (next)
+## Phase 3 as built (summary)
 
-Goal: feel instant. Measure first, then fix the biggest costs. Candidates:
-- Skip the registry solve + graph walk when `cxpm.toml` and `cxpm.lock` are unchanged since the
-  last successful install (store a hash in `build/`); today every `cxpm run` re-walks.
-- Parallel fetch of independent packages; parallel CMake dependency builds where independent.
-- Hardlink or reflink instead of copying where copies happen.
-- Benchmarks in CI with limits: no-op `cxpm build` < 200 ms, warm `cxpm install` < 1 s.
+Measured first (warm project with fmt, spdlog, nlohmann-json, release binary):
+no-op `cxpm build` 9 ms, no-op `cxpm run` 10 ms, `cxpm install` from a lockfile
+with a warm store 6 ms. Cold install ~11.5 s, almost all of it compiling the
+CMake dependencies (each build already uses every core via ninja).
+
+- `resolve::resolve` loads each level of the graph in parallel (8 at a time);
+  the loader is `Fn + Sync`. Cold downloads for 3 packages: 1.67 s → 0.92 s.
+- Gate: `crates/cli/tests/perf.rs` enforces no-op build < 200 ms and warm
+  install from a lockfile < 1 s (debug binary, generous on purpose).
+- Not done, on purpose: hardlinks (sources are used in place, never copied),
+  parallel CMake dependency builds (little gain), no-op detection (already fast).
+- The real cold-path fix is a prebuilt binary cache: that's the hosted
+  product, so it stays out of this repo.
+
+## Phase 4 plan (next)
+
+- `cxpm test`: build and run test targets. Add `type = "test"` targets
+  (default glob `tests/**/*.cpp`, each file its own binary? or one binary);
+  they link the package's libraries and dev-dependencies; run them and report.
+- `cxpm fmt`: run `clang-format` on the project's sources (`--check` for CI).
+- `cxpm export cmake`: write a `CMakeLists.txt` equivalent to `cxpm.toml`
+  (targets, include dirs, `find_package` for CMake deps) so users can leave.
+- Gate: a project written by `cxpm export cmake` builds with plain CMake.
 
 ## Known limitations / backlog
 
