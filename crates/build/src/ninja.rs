@@ -44,8 +44,9 @@ rule link
         .replace(
             "{AR}",
             if plan.windows {
-                // Quoted: `del` reads an unquoted `/` as a switch.
-                "cmd /c if exist \"$out\" del /q \"$out\" & llvm-ar crs $out $in"
+                // Quoted: `del` reads an unquoted `/` as a switch. Parenthesized:
+                // otherwise `& llvm-ar` would only run when the file existed.
+                "cmd /c (if exist \"$out\" del /q \"$out\") & llvm-ar crs $out $in"
             } else {
                 "rm -f $out && ar crs $out $in"
             },
@@ -227,7 +228,7 @@ mod tests {
         let ninja = generate(&p);
         assert!(
             ninja.contains(
-                r#"command = cmd /c if exist "$out" del /q "$out" & llvm-ar crs $out $in"#
+                r#"command = cmd /c (if exist "$out" del /q "$out") & llvm-ar crs $out $in"#
             ),
             "{ninja}"
         );

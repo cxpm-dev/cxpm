@@ -156,7 +156,7 @@ fn conflicting_sources_fail_clearly() {
     }
     let w = World::new();
     let app = w.app("app_with_deps");
-    let greet = w.greet_git.display();
+    let greet = slash(&w.greet_git);
     append(
         &app.join("cxpm.toml"),
         &format!("greet = {{ git = \"{greet}\", branch = \"main\" }}\n"),
@@ -215,7 +215,7 @@ fn cmake_project_rejects_non_cmake_dependencies() {
     }
     let w = World::new();
     let app = w.app("cmake_app");
-    let textlib = w.textlib_git.display();
+    let textlib = slash(&w.textlib_git);
     append(
         &app.join("cxpm.toml"),
         &format!("textlib = {{ git = \"{textlib}\" }}\n"),
