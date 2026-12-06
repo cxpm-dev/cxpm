@@ -7,7 +7,7 @@ the design for the next steps, and the gate each phase must pass.
 
 ## Rules
 
-- **Never add a git remote, push, or publish crates.** The owner will decide when.
+- **The repo is private at `cxpm-dev/cxpm`.** Never make it public or publish crates; the owner decides when.
   Local commits at the end of each phase are fine (end messages with the
   Co-Authored-By line from your environment).
 - **Keep it simple but functional.** No speculative features, no big dependencies
