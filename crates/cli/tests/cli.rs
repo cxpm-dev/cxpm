@@ -152,6 +152,23 @@ fn lib_and_bin_link_together() {
 }
 
 #[test]
+fn editing_a_library_rebuilds_its_archive() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let (_tmp, dir) = fixture("lib_and_bin");
+    assert_ok(&cxpm(&dir, &["build"]));
+    let lib = dir.join("lib/math.cpp");
+    let text = fs::read_to_string(&lib)
+        .unwrap()
+        .replace("return a + b;", "return a + b + 1;");
+    fs::write(&lib, text).unwrap();
+    let o = cxpm(&dir, &["run", "calc"]);
+    assert_ok(&o);
+    assert!(stdout(&o).starts_with("2 + 3 = 6\n"), "{}", stdout(&o));
+}
+
+#[test]
 fn compile_commands_json_is_written() {
     if !have(&["ninja"]) {
         return;

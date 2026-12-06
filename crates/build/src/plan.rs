@@ -94,6 +94,17 @@ pub enum PlanError {
     NonUtf8Path(PathBuf),
 }
 
+/// A path as text for generated files. On Windows, `/` separators: every tool
+/// cxpm calls accepts them, and it keeps output the same on every OS.
+pub fn path_text(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    if cfg!(windows) {
+        s.replace('\\', "/")
+    } else {
+        s.into_owned()
+    }
+}
+
 impl PlannedTarget {
     pub fn input_for(&self, source: &Path) -> PathBuf {
         self.root.join(source)
@@ -125,13 +136,8 @@ impl Plan {
                 let obj = t.object_for(src);
                 let mut args = vec![self.cxx.clone()];
                 args.extend(self.flags.cflags.iter().cloned());
-                args.extend(t.include.iter().map(|i| format!("-I{}", i.display())));
-                args.extend([
-                    "-c".into(),
-                    input.display().to_string(),
-                    "-o".into(),
-                    obj.display().to_string(),
-                ]);
+                args.extend(t.include.iter().map(|i| format!("-I{}", path_text(i))));
+                args.extend(["-c".into(), path_text(&input), "-o".into(), path_text(&obj)]);
                 out.push(Invocation {
                     file: input,
                     output: obj,
@@ -465,11 +471,12 @@ mod tests {
         if cfg!(windows) {
             expected.push("-fms-runtime-lib=dll");
         }
-        let (src, obj) = (
-            PathBuf::from("src/main.cpp").display().to_string(),
-            inv[0].output.display().to_string(),
-        );
-        expected.extend(["-c", &src, "-o", &obj]);
+        expected.extend([
+            "-c",
+            "src/main.cpp",
+            "-o",
+            "build/debug/obj/app/src/main.cpp.o",
+        ]);
         assert_eq!(inv[0].arguments, expected);
     }
 }
