@@ -1,0 +1,313 @@
+//! The cxpm package index.
+//!
+//! One TOML file per package (`<name>.toml`), listing its published versions:
+//! where to download each one, its checksum, CMake options, and the registry
+//! packages it depends on.
+//!
+//! The index comes from a directory (`$CXPM_REGISTRY`) or, by default, the
+//! built-in copy compiled from `registry/index/` in this repository.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+mod builtin {
+    include!(concat!(env!("OUT_DIR"), "/builtin.rs"));
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Package {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub homepage: Option<String>,
+    #[serde(rename = "version")]
+    pub versions: Vec<Release>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Release {
+    pub version: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub git: Option<String>,
+    #[serde(default)]
+    pub rev: Option<String>,
+    #[serde(default, rename = "cmake-args")]
+    pub cmake_args: Vec<String>,
+    /// Other registry packages, name -> version requirement.
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RegistryError {
+    #[error("registry file {file}: {message}")]
+    Invalid { file: String, message: String },
+    #[error("reading registry {path}: {source}")]
+    Io {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct Registry {
+    packages: BTreeMap<String, Package>,
+}
+
+impl Registry {
+    /// The index compiled into this binary.
+    pub fn builtin() -> Registry {
+        Self::from_files(
+            builtin::BUILTIN
+                .iter()
+                .map(|(n, t)| (n.to_string(), t.to_string())),
+        )
+        .expect("the built-in index is validated by tests")
+    }
+
+    /// Every `*.toml` file in `dir`.
+    pub fn from_dir(dir: &Path) -> Result<Registry, RegistryError> {
+        let io = |source| RegistryError::Io {
+            path: dir.display().to_string(),
+            source,
+        };
+        let mut files = Vec::new();
+        for entry in fs::read_dir(dir).map_err(io)? {
+            let path = entry.map_err(io)?.path();
+            if path.extension().is_some_and(|e| e == "toml") {
+                let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+                files.push((name, fs::read_to_string(&path).map_err(io)?));
+            }
+        }
+        Self::from_files(files.into_iter())
+    }
+
+    fn from_files(
+        files: impl Iterator<Item = (String, String)>,
+    ) -> Result<Registry, RegistryError> {
+        let mut packages = BTreeMap::new();
+        for (file, text) in files {
+            let invalid = |message: String| RegistryError::Invalid {
+                file: format!("{file}.toml"),
+                message,
+            };
+            let pkg: Package = toml::from_str(&text).map_err(|e| invalid(e.to_string()))?;
+            if pkg.name != file {
+                return Err(invalid(format!(
+                    "name `{}` must match the file name",
+                    pkg.name
+                )));
+            }
+            for r in &pkg.versions {
+                r.validate()
+                    .map_err(|m| invalid(format!("version {}: {m}", r.version)))?;
+            }
+            packages.insert(pkg.name.clone(), pkg);
+        }
+        Ok(Registry { packages })
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Package> {
+        self.packages.get(name)
+    }
+
+    pub fn len(&self) -> usize {
+        self.packages.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.packages.is_empty()
+    }
+
+    /// Packages whose name or description contains `term` (case-insensitive).
+    pub fn search(&self, term: &str) -> Vec<&Package> {
+        let term = term.to_lowercase();
+        self.packages
+            .values()
+            .filter(|p| {
+                p.name.to_lowercase().contains(&term)
+                    || p.description.to_lowercase().contains(&term)
+            })
+            .collect()
+    }
+}
+
+impl Package {
+    pub fn release(&self, version: &semver::Version) -> Option<&Release> {
+        self.versions
+            .iter()
+            .find(|r| semver::Version::parse(&r.version).is_ok_and(|v| &v == version))
+    }
+
+    pub fn latest(&self) -> Option<semver::Version> {
+        self.versions
+            .iter()
+            .filter_map(|r| semver::Version::parse(&r.version).ok())
+            .max()
+    }
+}
+
+impl Release {
+    pub fn semver(&self) -> semver::Version {
+        semver::Version::parse(&self.version).expect("validated on load")
+    }
+
+    pub fn dependency_reqs(&self) -> Vec<(String, semver::VersionReq)> {
+        self.dependencies
+            .iter()
+            .map(|(n, r)| {
+                (
+                    n.clone(),
+                    semver::VersionReq::parse(r).expect("validated on load"),
+                )
+            })
+            .collect()
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        semver::Version::parse(&self.version).map_err(|e| format!("bad version: {e}"))?;
+        for (name, req) in &self.dependencies {
+            semver::VersionReq::parse(req).map_err(|e| format!("dependency `{name}`: {e}"))?;
+        }
+        match (&self.url, &self.sha256, &self.git, &self.rev) {
+            (Some(_), Some(sha), None, None) => {
+                if sha.len() != 64 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Err("sha256 must be 64 hex characters".into());
+                }
+            }
+            (None, None, Some(_), Some(rev)) => {
+                if rev.len() != 40 || !rev.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Err("rev must be a full 40-character commit hash".into());
+                }
+            }
+            _ => return Err("needs either `url` + `sha256`, or `git` + `rev`".into()),
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load(files: &[(&str, &str)]) -> Result<Registry, RegistryError> {
+        Registry::from_files(files.iter().map(|(n, t)| (n.to_string(), t.to_string())))
+    }
+
+    const SHA: &str = "6cb1e6d37bdcb756dbbe59be438790db409cdb4868c66e888d5df9f13f7c027f";
+
+    fn pkg(name: &str, version_block: &str) -> String {
+        format!(
+            "name = \"{name}\"\ndescription = \"A {name} library\"\n\n[[version]]\n{version_block}\n"
+        )
+    }
+
+    #[test]
+    fn builtin_index_is_valid() {
+        let r = Registry::builtin();
+        assert!(!r.is_empty());
+        for p in r.packages.values() {
+            assert!(!p.description.is_empty(), "{} needs a description", p.name);
+            assert!(p.latest().is_some());
+        }
+    }
+
+    #[test]
+    fn url_and_git_releases() {
+        let r = load(&[
+            (
+                "a",
+                &pkg(
+                    "a",
+                    &format!(
+                        "version = \"1.0.0\"\nurl = \"https://x/a.tgz\"\nsha256 = \"{SHA}\"\ndependencies = {{ b = \"^2\" }}"
+                    ),
+                ),
+            ),
+            (
+                "b",
+                &pkg("b", &format!("version = \"2.1.0\"\ngit = \"https://x/b\"\nrev = \"{}\"", "a".repeat(40))),
+            ),
+        ])
+        .unwrap();
+        let a = r.get("a").unwrap();
+        assert_eq!(a.latest().unwrap().to_string(), "1.0.0");
+        let release = a.release(&"1.0.0".parse().unwrap()).unwrap();
+        assert_eq!(release.dependency_reqs()[0].0, "b");
+        assert!(r.get("b").unwrap().versions[0].git.is_some());
+    }
+
+    #[test]
+    fn invalid_files_are_rejected_with_the_file_name() {
+        let cases = [
+            (
+                "a",
+                pkg("other", "version = \"1.0.0\""),
+                "must match the file name",
+            ),
+            ("a", pkg("a", "version = \"one\""), "bad version"),
+            ("a", pkg("a", "version = \"1.0.0\""), "needs either"),
+            (
+                "a",
+                pkg("a", "version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"00\""),
+                "64 hex",
+            ),
+            (
+                "a",
+                pkg("a", "version = \"1.0.0\"\ngit = \"x\"\nrev = \"main\""),
+                "40-character",
+            ),
+            (
+                "a",
+                pkg(
+                    "a",
+                    &format!(
+                        "version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"\ndependencies = {{ b = \"!!\" }}"
+                    ),
+                ),
+                "dependency `b`",
+            ),
+            ("a", pkg("a", "version = \"1.0.0\"\nurll = \"x\""), "urll"),
+        ];
+        for (file, text, expected) in cases {
+            let err = load(&[(file, &text)]).unwrap_err().to_string();
+            assert!(err.contains("a.toml"), "{err}");
+            assert!(err.contains(expected), "{expected}: {err}");
+        }
+    }
+
+    #[test]
+    fn search_matches_names_and_descriptions() {
+        let block = format!("version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"");
+        let r = load(&[("fmt", &pkg("fmt", &block)), ("json", &pkg("json", &block))]).unwrap();
+        let names = |t| {
+            r.search(t)
+                .iter()
+                .map(|p| p.name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("FMT"), ["fmt"]);
+        assert_eq!(names("library"), ["fmt", "json"]);
+        assert!(names("zzz").is_empty());
+    }
+
+    #[test]
+    fn from_dir_reads_toml_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let block = format!("version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"");
+        fs::write(tmp.path().join("fmt.toml"), pkg("fmt", &block)).unwrap();
+        fs::write(tmp.path().join("README.md"), "ignored").unwrap();
+        let r = Registry::from_dir(tmp.path()).unwrap();
+        assert_eq!(r.len(), 1);
+    }
+}

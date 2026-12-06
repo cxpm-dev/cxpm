@@ -1,10 +1,16 @@
 //! Resolve, fetch and prepare dependencies.
 //!
-//! Each dependency is one of:
+//! Registry requirements (`fmt = "11"`) are solved to exact versions first;
+//! then the whole graph is walked with every package as a concrete source
+//! (tarball, git commit or path). If git/path packages reveal more registry
+//! requirements, they are added and the solve repeats.
+//!
+//! Each dependency is then one of:
 //! - a cxpm package (has `cxpm.toml`): its library targets are compiled inside
 //!   the project's own ninja build, with the project's flags;
 //! - a CMake package (has `CMakeLists.txt`): built once per configuration
-//!   into the shared store, then linked as static libraries;
+//!   into the shared store; usage requirements come from its pkg-config
+//!   files when it has them, otherwise from its static libraries;
 //! - header-only (neither): its `include/` dir (or root) is added to the include path.
 
 use crate::project::{Project, write_if_changed};
@@ -12,8 +18,11 @@ use anyhow::{Context, Result, anyhow, bail};
 use cxpm_build::{Prebuilt, TargetKind, TargetSpec, cmake};
 use cxpm_fetch::{GitRef, Source, Store};
 use cxpm_manifest::{DependencySource, Manifest};
-use cxpm_resolve::{LOCK_FILE_NAME, Loaded, Lockfile, Request};
-use std::collections::HashMap;
+use cxpm_registry::Registry;
+use cxpm_resolve::registry::{Candidate, Requirement, Version, VersionReq};
+use cxpm_resolve::{LOCK_FILE_NAME, Loaded, Lockfile, Request, Resolution};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -23,6 +32,8 @@ use std::process::Command;
 struct DepRequest {
     source: Source,
     cmake_args: Vec<String>,
+    /// Set for registry packages: their dependencies come from the index.
+    registry: Option<Version>,
 }
 
 #[derive(Default)]
@@ -37,6 +48,41 @@ pub struct Deps {
     pub non_cmake: Vec<String>,
 }
 
+/// `$CXPM_REGISTRY` (a directory of package files) or the built-in index.
+pub fn registry() -> Result<Registry> {
+    match std::env::var_os("CXPM_REGISTRY") {
+        Some(dir) => Ok(Registry::from_dir(Path::new(&dir))?),
+        None => Ok(Registry::builtin()),
+    }
+}
+
+/// The registry, as the solver sees it.
+struct Index<'a>(&'a Registry);
+
+impl cxpm_resolve::registry::Index for Index<'_> {
+    fn versions(&self, name: &str) -> Option<Vec<Candidate>> {
+        self.0.get(name).map(|p| {
+            p.versions
+                .iter()
+                .map(|r| Candidate {
+                    version: r.semver(),
+                    deps: r.dependency_reqs(),
+                })
+                .collect()
+        })
+    }
+}
+
+/// State shared while turning manifests into requests.
+struct Ctx<'a> {
+    registry: &'a Registry,
+    versions: &'a BTreeMap<String, Version>,
+    /// Registry requirements the current solution doesn't cover yet.
+    discovered: RefCell<Vec<Requirement>>,
+}
+
+const ROOT: &str = "your project";
+
 pub fn install(project: &Project, update: bool) -> Result<Deps> {
     let lock_path = project.root.join(LOCK_FILE_NAME);
     let lock_exists = lock_path.exists();
@@ -47,13 +93,57 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
         (false, true) => Some(fs::read_to_string(&lock_path)?.parse()?),
         _ => None,
     };
-
+    let locked = locked_versions(previous.as_ref());
+    let registry = registry()?;
     let store = Store::new(Store::default_root()?);
-    let root_requests = requests(&project.manifest, &project.root, Path::new(""))?;
-    let mut dirs: HashMap<String, PathBuf> = HashMap::new();
-    let mut cmake_args: HashMap<String, Vec<String>> = HashMap::new();
 
-    let resolution = cxpm_resolve::resolve(root_requests, previous.as_ref(), |req, pin| {
+    let mut reqs: Vec<Requirement> = registry_reqs(&project.manifest, ROOT)?;
+    let mut round = 0;
+    let (resolution, dirs, cmake_args) = loop {
+        let versions = cxpm_resolve::registry::solve(&reqs, &Index(&registry), &locked)?;
+        let ctx = Ctx {
+            registry: &registry,
+            versions: &versions,
+            discovered: RefCell::new(Vec::new()),
+        };
+        let walked = walk(project, &store, &ctx, previous.as_ref())?;
+        let discovered = ctx.discovered.into_inner();
+        if discovered.is_empty() {
+            break walked;
+        }
+        round += 1;
+        if round > 10 {
+            bail!("registry requirements did not settle after {round} rounds");
+        }
+        reqs.extend(discovered);
+    };
+    write_if_changed(&lock_path, &resolution.lock.to_toml())?;
+    prepare(project, &store, &resolution, &dirs, &cmake_args)
+}
+
+type Walked = (
+    Resolution,
+    HashMap<String, PathBuf>,
+    HashMap<String, Vec<String>>,
+);
+
+/// Fetch every package in the graph, given exact registry versions.
+fn walk(
+    project: &Project,
+    store: &Store,
+    ctx: &Ctx,
+    previous: Option<&Lockfile>,
+) -> Result<Walked> {
+    let root_requests = requests(
+        &project.manifest,
+        &project.root,
+        Some(Path::new("")),
+        ROOT,
+        ctx,
+    )?;
+    let mut dirs = HashMap::new();
+    let mut cmake_args = HashMap::new();
+    let resolution = cxpm_resolve::resolve(root_requests, previous, |req, pin| {
         let fetched = store
             .fetch(&req.name, &req.source.source, pin)
             .map_err(|e| e.to_string())?;
@@ -63,20 +153,30 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
                 .as_deref()
                 .map(|p| &p[..p.len().min(12)])
                 .unwrap_or("");
-            eprintln!("  Downloaded {} {short}", req.name);
-        }
-        let deps = match read_manifest(&fetched.dir).map_err(|e| e.to_string())? {
-            None => vec![],
-            Some(m) => {
-                // Path dependencies only make sense next to other local code.
-                let local_base = req.spec.strip_prefix("path+").map(Path::new);
-                match local_base {
-                    Some(base) => requests(&m, &fetched.dir, base),
-                    None => requests_no_paths(&m, &fetched.dir),
-                }
-                .map_err(|e| e.to_string())?
+            match &req.source.registry {
+                Some(v) => eprintln!("  Downloaded {} {v}", req.name),
+                None => eprintln!("  Downloaded {} {short}", req.name),
             }
-        };
+        }
+        let deps = match &req.source.registry {
+            Some(version) => {
+                let release = ctx.registry.get(&req.name).and_then(|p| p.release(version));
+                let reqs = release.map(|r| r.dependency_reqs()).unwrap_or_default();
+                reqs.iter()
+                    .map(|(name, _)| registry_request(name, &ctx.versions[name], &[], ctx))
+                    .collect::<Result<_>>()
+            }
+            None => match read_manifest(&fetched.dir) {
+                Ok(None) => Ok(vec![]),
+                // Path dependencies only make sense next to other local code.
+                Ok(Some(m)) => {
+                    let local_base = req.spec.strip_prefix("path+").map(Path::new);
+                    requests(&m, &fetched.dir, local_base, &req.name, ctx)
+                }
+                Err(e) => Err(e),
+            },
+        }
+        .map_err(|e| format!("{e:#}"))?;
         dirs.insert(req.name.clone(), fetched.dir);
         cmake_args.insert(req.name.clone(), req.source.cmake_args.clone());
         Ok(Loaded {
@@ -84,20 +184,27 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
             deps,
         })
     })?;
-    write_if_changed(&lock_path, &resolution.lock.to_toml())?;
+    Ok((resolution, dirs, cmake_args))
+}
 
-    // Prepare dependencies before their dependents, so CMake packages can
-    // find the packages they depend on.
+/// Build CMake dependencies (dependencies before dependents, so they can
+/// `find_package` each other) and collect what the project needs to use them.
+fn prepare(
+    project: &Project,
+    store: &Store,
+    resolution: &Resolution,
+    dirs: &HashMap<String, PathBuf>,
+    cmake_args: &HashMap<String, Vec<String>>,
+) -> Result<Deps> {
     let mut deps = Deps::default();
     let mut native = Vec::new();
-    let mut prebuilt_libs: Vec<Vec<PathBuf>> = Vec::new();
+    let mut link: Vec<(Vec<PathBuf>, Vec<String>)> = Vec::new();
     let mut compiler_version = None;
     for name in resolution.order.iter().rev() {
         let dir = &dirs[name];
         let pin = resolution.lock.find(name).and_then(|p| p.pin.clone());
         if let Some(m) = read_manifest(dir)? {
-            let specs = lib_targets(name, dir, &m)?;
-            native.push(specs);
+            native.push(lib_targets(name, dir, &m)?);
             deps.non_cmake.push(name.clone());
         } else if dir.join("CMakeLists.txt").is_file() {
             let version = compiler_version.get_or_insert_with(|| compiler_id(&project.cxx));
@@ -107,11 +214,30 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
                 pin: pin.as_deref(),
                 extra_args: &cmake_args[name],
             };
-            let prefix = build_cmake_dep(project, &store, &dep, version, &deps.cmake_prefixes)?;
-            let installed = cmake::installed(&prefix);
-            deps.prebuilt.includes.extend(installed.includes);
-            prebuilt_libs.push(installed.libs);
-            deps.cmake_prefixes.push(prefix);
+            let prefix = build_cmake_dep(project, store, &dep, version, &deps.cmake_prefixes)?;
+            deps.cmake_prefixes.push(prefix.clone());
+            let usage = match cmake::pkg_config(&prefix, &deps.cmake_prefixes) {
+                Ok(Some(usage)) => usage,
+                Ok(None) => cmake::installed(&prefix),
+                Err(e) => {
+                    eprintln!(
+                        "  warning: could not read pkg-config files of `{name}` ({e}); \
+                         its compile definitions and system libraries are missing"
+                    );
+                    cmake::installed(&prefix)
+                }
+            };
+            for inc in usage.includes {
+                if !deps.prebuilt.includes.contains(&inc) {
+                    deps.prebuilt.includes.push(inc);
+                }
+            }
+            for flag in usage.cflags {
+                if !deps.prebuilt.cflags.contains(&flag) {
+                    deps.prebuilt.cflags.push(flag);
+                }
+            }
+            link.push((usage.libs, usage.link));
         } else {
             let include = dir.join("include");
             deps.prebuilt.includes.push(if include.is_dir() {
@@ -124,8 +250,39 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
     }
     // Link order: dependents first.
     deps.native = native.into_iter().rev().flatten().collect();
-    deps.prebuilt.libs = prebuilt_libs.into_iter().rev().flatten().collect();
+    for (libs, args) in link.into_iter().rev() {
+        deps.prebuilt.libs.extend(libs);
+        deps.prebuilt.link.extend(args);
+    }
     Ok(deps)
+}
+
+/// Registry versions from the previous lockfile, preferred while they still fit.
+fn locked_versions(lock: Option<&Lockfile>) -> BTreeMap<String, Version> {
+    lock.into_iter()
+        .flat_map(|l| &l.packages)
+        .filter_map(|p| {
+            let (name, version) = p.source.strip_prefix("registry+")?.split_once('@')?;
+            Some((name.to_string(), Version::parse(version).ok()?))
+        })
+        .collect()
+}
+
+fn registry_reqs(m: &Manifest, by: &str) -> Result<Vec<Requirement>> {
+    m.dependencies
+        .iter()
+        .filter_map(|(name, dep)| match &dep.source {
+            DependencySource::Registry { version } => Some((name, version)),
+            _ => None,
+        })
+        .map(|(name, version)| {
+            Ok(Requirement {
+                name: name.clone(),
+                req: VersionReq::parse(version)?,
+                by: by.to_string(),
+            })
+        })
+        .collect()
 }
 
 fn read_manifest(dir: &Path) -> Result<Option<Manifest>> {
@@ -140,51 +297,103 @@ fn read_manifest(dir: &Path) -> Result<Option<Manifest>> {
     Ok(Some(m))
 }
 
-/// Dependency requests from a manifest. Path dependencies are resolved
-/// against `dir`, and recorded in the lockfile relative to the project
-/// (`rel_base` is `dir` relative to the project root).
-fn requests(m: &Manifest, dir: &Path, rel_base: &Path) -> Result<Vec<Request<DepRequest>>> {
-    m.dependencies
-        .iter()
-        .map(|(name, dep)| {
-            let (spec, source) = match &dep.source {
-                DependencySource::Path { path } => {
-                    let abs = dir.join(path);
-                    let abs = abs.canonicalize().with_context(|| {
-                        format!("path dependency `{name}`: {} not found", abs.display())
-                    })?;
-                    let rel = normalize(&rel_base.join(path));
-                    (format!("path+{}", rel.display()), Source::Path(abs))
+/// Dependency requests from a manifest in `dir`, required by `by`.
+///
+/// `local_base` is `dir` relative to the project root when `dir` is local
+/// code (the project or a path dependency); path dependencies are only
+/// allowed there and are recorded in the lockfile relative to the project.
+/// Registry dependencies the current solution doesn't cover are recorded in
+/// `ctx.discovered` and skipped.
+fn requests(
+    m: &Manifest,
+    dir: &Path,
+    local_base: Option<&Path>,
+    by: &str,
+    ctx: &Ctx,
+) -> Result<Vec<Request<DepRequest>>> {
+    let mut out = Vec::new();
+    for (name, dep) in &m.dependencies {
+        let plain = |source: Source, spec: String| Request {
+            name: name.clone(),
+            spec,
+            source: DepRequest {
+                source,
+                cmake_args: dep.cmake_args.clone(),
+                registry: None,
+            },
+        };
+        match &dep.source {
+            DependencySource::Registry { version } => {
+                let req = VersionReq::parse(version)?;
+                match ctx.versions.get(name) {
+                    Some(v) if req.matches(v) => {
+                        out.push(registry_request(name, v, &dep.cmake_args, ctx)?)
+                    }
+                    _ => ctx.discovered.borrow_mut().push(Requirement {
+                        name: name.clone(),
+                        req,
+                        by: by.to_string(),
+                    }),
                 }
-                other => {
-                    let source = remote_source(other);
-                    (source.spec(), source)
-                }
-            };
-            Ok(Request {
-                name: name.clone(),
-                spec,
-                source: DepRequest {
-                    source,
-                    cmake_args: dep.cmake_args.clone(),
-                },
-            })
-        })
-        .collect()
+            }
+            DependencySource::Path { path } => {
+                let Some(base) = local_base else {
+                    bail!(
+                        "{} has a path dependency `{name}`; path dependencies are only allowed in local packages",
+                        dir.display()
+                    );
+                };
+                let abs = dir.join(path);
+                let abs = abs.canonicalize().with_context(|| {
+                    format!("path dependency `{name}`: {} not found", abs.display())
+                })?;
+                let rel = normalize(&base.join(path));
+                out.push(plain(Source::Path(abs), format!("path+{}", rel.display())));
+            }
+            other => {
+                let source = remote_source(other);
+                let spec = source.spec();
+                out.push(plain(source, spec));
+            }
+        }
+    }
+    Ok(out)
 }
 
-fn requests_no_paths(m: &Manifest, dir: &Path) -> Result<Vec<Request<DepRequest>>> {
-    if let Some((name, _)) = m
-        .dependencies
-        .iter()
-        .find(|(_, d)| matches!(d.source, DependencySource::Path { .. }))
-    {
-        bail!(
-            "{} has a path dependency `{name}`; path dependencies are only allowed in local packages",
-            dir.display()
-        );
-    }
-    requests(m, dir, Path::new(""))
+/// A request for an exact registry version.
+fn registry_request(
+    name: &str,
+    version: &Version,
+    extra_cmake_args: &[String],
+    ctx: &Ctx,
+) -> Result<Request<DepRequest>> {
+    let release = ctx
+        .registry
+        .get(name)
+        .and_then(|p| p.release(version))
+        .ok_or_else(|| anyhow!("`{name}` {version} is not in the registry"))?;
+    let source = match (&release.url, &release.sha256, &release.git, &release.rev) {
+        (Some(url), Some(sha), _, _) => Source::Url {
+            url: url.clone(),
+            sha256: Some(sha.clone()),
+        },
+        (_, _, Some(git), Some(rev)) => Source::Git {
+            url: git.clone(),
+            reference: GitRef::Rev(rev.clone()),
+        },
+        _ => unreachable!("validated by the registry"),
+    };
+    let mut cmake_args = release.cmake_args.clone();
+    cmake_args.extend(extra_cmake_args.iter().cloned());
+    Ok(Request {
+        name: name.to_string(),
+        spec: format!("registry+{name}@{version}"),
+        source: DepRequest {
+            source,
+            cmake_args,
+            registry: Some(version.clone()),
+        },
+    })
 }
 
 fn remote_source(dep: &DependencySource) -> Source {
@@ -199,7 +408,9 @@ fn remote_source(dep: &DependencySource) -> Source {
             },
         },
         DependencySource::Url { url, sha256 } => Source::Url { url, sha256 },
-        DependencySource::Path { .. } => unreachable!("handled by the caller"),
+        DependencySource::Registry { .. } | DependencySource::Path { .. } => {
+            unreachable!("handled by the caller")
+        }
     }
 }
 
@@ -270,10 +481,9 @@ fn build_cmake_dep(
                 .map(|p| p.display().to_string())
                 .collect();
             let key = cmake::build_key(&[
-                "cmake-v1",
+                "cmake-v2",
                 name,
                 pin,
-                project.cfg.profile.dir_name(),
                 if project.cfg.lto { "lto" } else { "" },
                 &project.cfg.std,
                 &project.cxx,
@@ -298,7 +508,7 @@ fn build_cmake_dep(
         Some(&prefix),
     );
     args.extend(extra_args.iter().cloned());
-    cmake::build(src, &base.join("build"), &args, true).map_err(|e| {
+    cmake::build(src, &base.join("build"), &args, true, true).map_err(|e| {
         anyhow!(
             "dependency `{name}`: {e}\n  \
              If it tries to build tests or examples it doesn't ship, turn them off in \

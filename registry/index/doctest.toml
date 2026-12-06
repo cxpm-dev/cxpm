@@ -1,0 +1,9 @@
+name = "doctest"
+description = "The fastest feature-rich single-header testing framework"
+homepage = "https://github.com/doctest/doctest"
+
+[[version]]
+version = "2.4.11"
+url = "https://github.com/doctest/doctest/archive/refs/tags/v2.4.11.tar.gz"
+sha256 = "632ed2c05a7f53fa961381497bf8069093f0d6628c5f26286161fbd32a560186"
+cmake-args = ["-DDOCTEST_WITH_TESTS=OFF"]

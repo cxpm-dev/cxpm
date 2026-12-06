@@ -1,0 +1,6 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+Name: calclib
+Description: Test library
+Version: 1.0
+Cflags: -I${prefix}/include -DCALCLIB_LOUD=1
+Libs: -L${prefix}/lib -lcalclib

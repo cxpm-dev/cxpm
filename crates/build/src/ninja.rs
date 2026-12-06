@@ -40,12 +40,16 @@ rule link
     );
 
     // Every binary links all planned libraries, then the prebuilt ones.
-    let lib_paths: Vec<&Path> = plan
+    let lib_deps: Vec<String> = plan
         .lib_outputs()
         .chain(plan.extra_libs.iter().map(PathBuf::as_path))
+        .map(escape_path)
         .collect();
-    let lib_deps: Vec<String> = lib_paths.iter().map(|p| escape_path(p)).collect();
-    let mut lib_args: Vec<String> = lib_paths.iter().map(|p| p.display().to_string()).collect();
+    let mut lib_args: Vec<String> = plan
+        .lib_outputs()
+        .map(|p| p.display().to_string())
+        .chain(plan.extra_link.iter().cloned())
+        .collect();
     if plan.link_group && lib_args.len() > 1 {
         lib_args.insert(0, "-Wl,--start-group".into());
         lib_args.push("-Wl,--end-group".into());
@@ -156,6 +160,7 @@ mod tests {
                 ),
             ],
             extra_libs: vec![],
+            extra_link: vec![],
             link_group: false,
         }
     }
@@ -186,6 +191,11 @@ mod tests {
             "build/debug/deps/textlib/libtext.a",
         ));
         p.extra_libs = vec!["/store/build/mathlib-9c1e/prefix/lib/libmath.a".into()];
+        p.extra_link = vec![
+            "/store/build/mathlib-9c1e/prefix/lib/libmath.a".into(),
+            "-L/store/build/fmt-1a2b/prefix/lib".into(),
+            "-lfmt".into(),
+        ];
         p.link_group = true;
         insta::assert_snapshot!(generate(&p));
     }

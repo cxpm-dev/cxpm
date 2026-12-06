@@ -3,20 +3,22 @@
 A fast, all-in-one toolchain for C++, inspired by Bun: one binary to create,
 build, run and manage dependencies of C++ projects.
 
-> **Status: Phase 1.** Dependencies from git, tarballs and local paths, a
-> lockfile, a shared cache, and a CMake backend for existing projects.
-> The package registry (`cxpm add fmt`) is next.
+> **Status: Phase 2.** `cxpm add fmt` from a built-in registry, plus git,
+> tarball and path dependencies, a lockfile, a shared cache, and a CMake
+> backend for existing projects. Speed work is next.
 
 ## Quick start
 
 ```sh
 cxpm init hello
 cd hello
+cxpm add fmt
 cxpm run
 ```
 
 Requires a C++ compiler (`c++`, or set `CXX`) and [ninja](https://ninja-build.org).
-Dependencies also use `git`, `curl`, `tar` and, for CMake-based packages, `cmake`.
+Dependencies also use `git`, `curl`, `tar`, and for CMake-based packages
+`cmake` and `pkg-config`.
 
 ## Commands
 
@@ -25,6 +27,9 @@ Dependencies also use `git`, `curl`, `tar` and, for CMake-based packages, `cmake
 | `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` |
 | `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
 | `cxpm run [target] [build flags] [-- args]` | Build, then run a binary. Args after `--` go to the program |
+| `cxpm add <pkg>... [--git/--path/--url ...]` | Add dependencies to `cxpm.toml` and install them |
+| `cxpm remove <pkg>...` | Remove dependencies (alias `rm`) |
+| `cxpm search [term]` | List registry packages |
 | `cxpm install [build flags]` | Fetch and build dependencies only, following `cxpm.lock` |
 | `cxpm update [build flags]` | Like `install`, but re-resolve every dependency and rewrite `cxpm.lock` |
 
@@ -57,28 +62,51 @@ directories are visible to all targets.
 
 ## Dependencies
 
-```toml
-[dependencies]
-spdlog  = { git = "https://github.com/gabime/spdlog", tag = "v1.14.1" }   # or branch / rev
-fmt     = { url = "https://github.com/fmtlib/fmt/archive/refs/tags/11.0.2.tar.gz",
-            sha256 = "6cb1e6d37bdcb756dbbe59be438790db409cdb4868c66e888d5df9f13f7c027f",
-            cmake-args = ["-DFMT_TEST=OFF"] }
-mylib   = { path = "../mylib" }
+The quickest way is the registry:
+
+```sh
+cxpm search              # list packages (cxpm search json)
+cxpm add fmt spdlog      # newest versions; or fmt@10, spdlog@^1.14
+cxpm remove spdlog
 ```
 
-- **Where they come from:** straight from upstream (git repos, release tarballs).
-  Tarballs must have a `sha256`; leave it out once and cxpm prints the value to add.
-- **`cxpm.lock`** records the exact commit or checksum of every package, so the
+This writes `cxpm.toml`; you can also edit it by hand:
+
+```toml
+[dependencies]
+fmt     = "11.0.2"                         # registry: same as "^11.0.2"
+json    = { version = "^3", cmake-args = ["-DJSON_Diagnostics=ON"] }
+mylib   = { git = "https://github.com/me/mylib", tag = "v1.2" }   # or branch / rev
+zlib    = { url = "https://example.com/zlib-1.3.1.tar.gz", sha256 = "..." }
+local   = { path = "../local" }
+```
+
+`cxpm add` takes the same forms: `cxpm add mylib --git URL --tag v1.2`,
+`--path ../local`, `--url URL [--sha256 HASH]`, and `--cmake-arg -DX=ON`.
+If installing fails, `cxpm.toml` is left as it was.
+
+- **The registry** is an index of recipes: where each release is downloaded
+  from upstream, its checksum, CMake options, and what it depends on. It's
+  compiled into cxpm (see `registry/index/`); set `CXPM_REGISTRY` to a folder
+  of recipe files to use your own. Built in: catch2, cli11, doctest, fmt, glm,
+  googletest, magic-enum, nlohmann-json, spdlog, tomlplusplus.
+- **Versions** follow Cargo/npm caret rules (`"11"` = `^11` = `>=11.0.0, <12`).
+  The solver picks the newest versions that satisfy everyone, and explains who
+  asked for what when that's impossible.
+- **Where code comes from:** straight from upstream (release tarballs, git
+  repos), verified by sha256 or commit. Leave out a tarball's `sha256` once and
+  cxpm prints the value to add.
+- **`cxpm.lock`** records the exact version and checksum of every package, so the
   same lockfile always builds the same code. Commit it. `cxpm update` moves to newer versions.
 - **Shared cache:** sources and CMake builds live in `~/.cxpm` (or `$CXPM_HOME`),
   shared by all projects. Once something is cached, builds need no network.
 - **How each dependency is built:**
   - has `cxpm.toml`: its library targets compile inside your build, with your flags;
-  - has `CMakeLists.txt`: built once per configuration as a static library, then linked;
+  - has `CMakeLists.txt`: built once (optimized, with debug info) as a static
+    library; its pkg-config file, if any, supplies defines, include paths and
+    system libraries; CMake dependencies can `find_package` each other;
   - neither: treated as header-only (`include/` or the package root).
-- **`cmake-args`:** extra options for a CMake dependency. Many libraries build
-  their tests or examples unless told not to (e.g. `-DFMT_TEST=OFF`,
-  `-DJSON_BuildTests=OFF`, `-DSPDLOG_BUILD_EXAMPLE=OFF`).
+- **`cmake-args`:** extra options for a CMake dependency, added to the recipe's own.
 - **CMake projects** (`backend = "cmake"`): CMake dependencies are found with
   `find_package` as usual; cxpm passes their locations via `CMAKE_PREFIX_PATH`.
 
@@ -86,11 +114,11 @@ mylib   = { path = "../mylib" }
 
 - Each name can appear once in the dependency tree; two different sources for
   the same name is an error.
-- CMake dependencies are linked by their installed static libraries; compile
-  definitions and system libraries from their CMake config are not read yet.
-- CMake dependencies can't depend on each other yet (e.g. spdlog using an external fmt).
 - `backend = "cmake"` projects can only use CMake-based dependencies.
+- Registry packages get their dependencies from the recipe only, and may only
+  depend on other registry packages.
 - Tarballs must be a format `tar` understands (`.tar.gz`, `.tar.xz`, ...); no `.zip` yet.
+- Linux and macOS only.
 
 ## Flags mean the same thing on every backend
 
@@ -113,8 +141,9 @@ cxpm.toml ─► manifest ─► resolve ⇄ fetch ─► build ─► emit
 | Crate | Job |
 |---|---|
 | `crates/manifest` | Parse and write `cxpm.toml` (pure) |
-| `crates/resolve` | Dependency graph and `cxpm.lock` (no I/O; tested with fakes) |
+| `crates/resolve` | Dependency graph, version solver and `cxpm.lock` (no I/O; tested with fakes) |
 | `crates/fetch` | Download git repos and tarballs into the shared store |
+| `crates/registry` | Recipe format, the built-in index (`registry/index/`), search |
 | `crates/build` | `BuildConfig` → flags → plan → `build.ninja`; the CMake backend |
 | `crates/emit` | `compile_commands.json` (later CMake config, `.pc` files) |
 | `crates/cli` | The `cxpm` binary |
@@ -127,8 +156,12 @@ cargo test --workspace --no-fail-fast
 
 - Unit tests live next to the code; generated files are checked with
   [insta](https://insta.rs) snapshots (`crates/*/src/snapshots`). Review changes with `cargo insta review`.
-- End-to-end tests (`crates/cli/tests/cli.rs`) build the projects in `tests/fixtures/`.
-  They skip if ninja is missing locally, and fail if it is missing in CI.
+- End-to-end tests (`crates/cli/tests/`) build the projects in `tests/fixtures/`
+  against local git repos, tarballs and registries (no network). They skip if a
+  tool is missing locally and fail in CI; run with `CI=1` to be sure.
+- `scripts/check-registry.sh` builds and runs a test program for every built-in
+  recipe, downloading from upstream (network).
+- Plan and status for contributors: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Roadmap
 
@@ -136,7 +169,7 @@ cargo test --workspace --no-fail-fast
 |---|---|
 | 0 | Native builds, `init`/`build`/`run`, `compile_commands.json` ✅ |
 | 1 | git + tarball dependencies, global store, CMake backend, lockfile ✅ |
-| 2 | Registry (a git repo index; sources pulled from upstream), resolver, `cxpm add` |
+| 2 | Registry with verified recipes, version solver, `cxpm add`/`remove`/`search` ✅ |
 | 3 | Speed: hardlinked store, parallel fetch, benchmarks in CI |
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake` |
 | 5 | Windows / MSVC |

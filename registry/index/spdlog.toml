@@ -1,0 +1,10 @@
+name = "spdlog"
+description = "Fast C++ logging library (uses the fmt package)"
+homepage = "https://github.com/gabime/spdlog"
+
+[[version]]
+version = "1.15.0"
+url = "https://github.com/gabime/spdlog/archive/refs/tags/v1.15.0.tar.gz"
+sha256 = "9962648c9b4f1a7bbc76fd8d9172555bad1871fdb14ff4f842ef87949682caa5"
+cmake-args = ["-DSPDLOG_FMT_EXTERNAL=ON", "-DSPDLOG_BUILD_EXAMPLE=OFF"]
+dependencies = { fmt = "^11" }

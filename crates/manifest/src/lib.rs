@@ -177,6 +177,42 @@ impl std::str::FromStr for Manifest {
     }
 }
 
+/// Add or replace one dependency in `cxpm.toml` text, keeping comments and
+/// formatting. The result is validated.
+pub fn add_dependency(text: &str, name: &str, dep: &Dependency) -> Result<String, ManifestError> {
+    if !is_valid_name(name) {
+        return Err(ManifestError::Invalid(format!(
+            "dependency name `{name}` must use only letters, digits, `-` and `_`"
+        )));
+    }
+    let mut doc = edit_doc(text)?;
+    let table = doc
+        .entry("dependencies")
+        .or_insert_with(toml_edit::table)
+        .as_table_like_mut()
+        .ok_or_else(|| ManifestError::Invalid("[dependencies] must be a table".into()))?;
+    table.insert(name, toml_edit::value(dep.to_toml_value()));
+    let out = doc.to_string();
+    out.parse::<Manifest>()?;
+    Ok(out)
+}
+
+/// Remove one dependency. Returns None if it wasn't there.
+pub fn remove_dependency(text: &str, name: &str) -> Result<Option<String>, ManifestError> {
+    let mut doc = edit_doc(text)?;
+    let removed = doc
+        .get_mut("dependencies")
+        .and_then(|d| d.as_table_like_mut())
+        .and_then(|t| t.remove(name))
+        .is_some();
+    Ok(removed.then(|| doc.to_string()))
+}
+
+fn edit_doc(text: &str) -> Result<toml_edit::DocumentMut, ManifestError> {
+    text.parse()
+        .map_err(|e: toml_edit::TomlError| ManifestError::Invalid(e.to_string()))
+}
+
 pub fn is_valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
@@ -332,7 +368,8 @@ mod tests {
     #[test]
     fn invalid_dependencies_explain_themselves() {
         let cases = [
-            ("a = \"^11\"", "needs the package registry"),
+            ("a = \"not a version\"", "invalid version requirement"),
+            ("a = { version = \"^1\", git = \"x\" }", "can't be combined"),
             ("a = {}", "exactly one of"),
             ("a = { git = \"x\", url = \"y\" }", "exactly one of"),
             (
@@ -353,6 +390,72 @@ mod tests {
             let err = deps(table).expect_err(table).to_string();
             assert!(err.contains(expected), "{table}: {err}");
         }
+    }
+
+    #[test]
+    fn registry_dependencies() {
+        let m =
+            deps("fmt = \"11.0.2\"\nspdlog = { version = \"^1.14\", cmake-args = [\"-DX=1\"] }")
+                .unwrap();
+        assert_eq!(
+            m.dependencies["fmt"].source,
+            DependencySource::Registry {
+                version: "11.0.2".into()
+            }
+        );
+        assert_eq!(m.dependencies["spdlog"].cmake_args, ["-DX=1"]);
+        assert_eq!(parse(&m.to_toml()).unwrap(), m);
+    }
+
+    const BASE: &str = "# my project\n[package]\nname = \"a\" # the name\nversion = \"1\"\n";
+
+    #[test]
+    fn add_dependency_keeps_comments_and_creates_the_table() {
+        let fmt = Dependency {
+            source: DependencySource::Registry {
+                version: "11.0.2".into(),
+            },
+            cmake_args: vec![],
+        };
+        let out = add_dependency(BASE, "fmt", &fmt).unwrap();
+        assert!(out.starts_with(BASE), "{out}");
+        assert!(out.contains("[dependencies]\nfmt = \"11.0.2\"\n"), "{out}");
+
+        let git = Dependency {
+            source: DependencySource::Git {
+                git: "https://x/g".into(),
+                reference: GitRef::Tag("v1".into()),
+            },
+            cmake_args: vec!["-DT=OFF".into()],
+        };
+        let out = add_dependency(&out, "g", &git).unwrap();
+        assert!(
+            out.contains("g = { git = \"https://x/g\", tag = \"v1\", cmake-args = [\"-DT=OFF\"] }"),
+            "{out}"
+        );
+        assert_eq!(parse(&out).unwrap().dependencies["g"], git);
+    }
+
+    #[test]
+    fn add_dependency_replaces_an_existing_entry() {
+        let text = format!("{BASE}[dependencies]\nfmt = \"10\"\n");
+        let fmt = Dependency {
+            source: DependencySource::Registry {
+                version: "11".into(),
+            },
+            cmake_args: vec![],
+        };
+        let out = add_dependency(&text, "fmt", &fmt).unwrap();
+        assert!(out.ends_with("[dependencies]\nfmt = \"11\"\n"), "{out}");
+    }
+
+    #[test]
+    fn remove_dependency_reports_whether_it_existed() {
+        let text = format!("{BASE}[dependencies]\nfmt = \"11\"\njson = \"3\"\n");
+        let out = remove_dependency(&text, "fmt").unwrap().unwrap();
+        assert!(!out.contains("fmt"), "{out}");
+        assert!(out.contains("json = \"3\""), "{out}");
+        assert_eq!(remove_dependency(&out, "fmt").unwrap(), None);
     }
 
     #[test]

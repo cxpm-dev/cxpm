@@ -1,6 +1,7 @@
 //! The `cxpm` command. Glue only: each command calls the library crates in
 //! order. The library crates never call each other.
 
+mod add;
 mod build;
 mod deps;
 mod init;
@@ -55,6 +56,16 @@ enum Cmd {
         #[command(flatten)]
         opts: BuildOpts,
     },
+    /// Add dependencies to cxpm.toml and install them
+    Add(add::AddArgs),
+    /// Remove dependencies from cxpm.toml
+    #[command(alias = "rm")]
+    Remove {
+        #[arg(required = true)]
+        names: Vec<String>,
+    },
+    /// List registry packages, optionally matching a term
+    Search { term: Option<String> },
 }
 
 fn main() {
@@ -75,5 +86,8 @@ fn run_cli(cli: Cli) -> Result<()> {
         } => build::run(target, &opts, &program_args),
         Cmd::Install { opts } => build::install(&opts, false),
         Cmd::Update { opts } => build::install(&opts, true),
+        Cmd::Add(args) => add::add(args),
+        Cmd::Remove { names } => add::remove(names),
+        Cmd::Search { term } => add::search(term),
     }
 }

@@ -8,6 +8,7 @@
 //! same name is a conflict.
 
 mod lockfile;
+pub mod registry;
 
 pub use lockfile::{FILE_NAME as LOCK_FILE_NAME, LockError, LockedPackage, Lockfile};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

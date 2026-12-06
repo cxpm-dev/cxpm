@@ -16,14 +16,17 @@ cxpm-build = { path = "crates/build" }
 cxpm-emit = { path = "crates/emit" }
 cxpm-fetch = { path = "crates/fetch" }
 cxpm-resolve = { path = "crates/resolve" }
+cxpm-registry = { path = "crates/registry" }
 
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 glob = "0.3"
 insta = "1"
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
 thiserror = "2"
 toml = "1"
+toml_edit = "0.25"
