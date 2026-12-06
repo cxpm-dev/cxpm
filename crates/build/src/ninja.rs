@@ -1,4 +1,4 @@
-use crate::plan::{Plan, TargetKind};
+use crate::plan::{Plan, TargetKind, path_text};
 use crate::shell;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -44,7 +44,8 @@ rule link
         .replace(
             "{AR}",
             if plan.windows {
-                "cmd /c if exist $out del /q $out & llvm-ar crs $out $in"
+                // Quoted: `del` reads an unquoted `/` as a switch.
+                "cmd /c if exist \"$out\" del /q \"$out\" & llvm-ar crs $out $in"
             } else {
                 "rm -f $out && ar crs $out $in"
             },
@@ -60,7 +61,7 @@ rule link
         .collect();
     let mut lib_args: Vec<String> = plan
         .lib_outputs()
-        .map(|p| p.display().to_string())
+        .map(path_text)
         .chain(plan.extra_link.iter().cloned())
         .collect();
     if plan.link_group && lib_args.len() > 1 {
@@ -74,7 +75,7 @@ rule link
         let includes: Vec<String> = t
             .include
             .iter()
-            .map(|i| format!("-I{}", i.display()))
+            .map(|i| format!("-I{}", path_text(i)))
             .collect();
         let mut objects = Vec::with_capacity(t.sources.len());
         for src in &t.sources {
@@ -113,7 +114,7 @@ rule link
 
 /// Escape a path for use in a ninja `build` line.
 fn escape_path(p: &Path) -> String {
-    p.to_string_lossy()
+    path_text(p)
         .replace('$', "$$")
         .replace(' ', "$ ")
         .replace(':', "$:")
@@ -225,7 +226,9 @@ mod tests {
         p.flags.cflags.push(r"-IC:\Users\me\my libs".into());
         let ninja = generate(&p);
         assert!(
-            ninja.contains("command = cmd /c if exist $out del /q $out & llvm-ar crs $out $in"),
+            ninja.contains(
+                r#"command = cmd /c if exist "$out" del /q "$out" & llvm-ar crs $out $in"#
+            ),
             "{ninja}"
         );
         assert!(
