@@ -4,7 +4,9 @@
 //! - [`translate`]: turns a `BuildConfig` into compiler and linker flags for the native backend.
 //! - [`plan`]: expands source globs into a [`Plan`] (the only part that reads the filesystem).
 //! - [`generate_ninja`]: turns a `Plan` into a `build.ninja` file (pure).
+//! - [`cmake`]: the CMake backend, for CMake dependencies and projects.
 
+pub mod cmake;
 mod config;
 mod native;
 mod ninja;
@@ -14,4 +16,6 @@ mod shell;
 pub use config::{BuildConfig, Link, Profile};
 pub use native::{Flags, translate};
 pub use ninja::generate as generate_ninja;
-pub use plan::{Invocation, Plan, PlanError, PlannedTarget, TargetKind, TargetSpec, plan};
+pub use plan::{
+    Invocation, Plan, PlanError, PlannedTarget, Prebuilt, TargetKind, TargetSpec, plan,
+};

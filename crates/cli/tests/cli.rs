@@ -1,72 +1,13 @@
 //! End-to-end tests: run the real `cxpm` binary on fixture projects.
 //!
 //! Tests that compile C++ need `ninja`. Locally they are skipped when it is
-//! missing; in CI (`CI` env var set) a missing ninja is a failure.
+//! missing; in CI (`CI` env var set) a missing tool is a failure.
+//! Dependency tests live in `deps.rs`.
 
+mod common;
+
+use common::*;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-
-fn cxpm(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_cxpm"))
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .expect("failed to run cxpm")
-}
-
-fn stdout(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stdout).into_owned()
-}
-
-fn stderr(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stderr).into_owned()
-}
-
-#[track_caller]
-fn assert_ok(o: &Output) {
-    assert!(
-        o.status.success(),
-        "cxpm failed\n--- stdout\n{}\n--- stderr\n{}",
-        stdout(o),
-        stderr(o)
-    );
-}
-
-fn have_ninja() -> bool {
-    let found = Command::new("ninja").arg("--version").output().is_ok();
-    if !found && std::env::var_os("CI").is_some() {
-        panic!("ninja is required in CI");
-    }
-    if !found {
-        eprintln!("skipping: ninja not installed");
-    }
-    found
-}
-
-/// Copy a fixture from `tests/fixtures/<name>` into a fresh temp dir.
-fn fixture(name: &str) -> (tempfile::TempDir, PathBuf) {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures")
-        .join(name);
-    let tmp = tempfile::tempdir().unwrap();
-    let dst = tmp.path().join(name);
-    copy_dir(&src, &dst);
-    (tmp, dst)
-}
-
-fn copy_dir(src: &Path, dst: &Path) {
-    fs::create_dir_all(dst).unwrap();
-    for entry in fs::read_dir(src).unwrap() {
-        let entry = entry.unwrap();
-        let to = dst.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_dir(&entry.path(), &to);
-        } else {
-            fs::copy(entry.path(), to).unwrap();
-        }
-    }
-}
 
 // ---------------------------------------------------------- no compiler needed
 
@@ -113,7 +54,7 @@ fn build_outside_a_project_explains_itself() {
 }
 
 #[test]
-fn default_cmake_backend_is_not_ready_yet() {
+fn cmake_backend_without_cmakelists_explains_itself() {
     let tmp = tempfile::tempdir().unwrap();
     fs::write(
         tmp.path().join("cxpm.toml"),
@@ -121,27 +62,24 @@ fn default_cmake_backend_is_not_ready_yet() {
     )
     .unwrap();
     let o = cxpm(tmp.path(), &["build"]);
-    assert!(!o.status.success());
-    assert!(stderr(&o).contains("--backend native"), "{}", stderr(&o));
+    assert_fails_with(&o, "backend = \"native\"");
 }
 
 #[test]
-fn dependencies_are_not_ready_yet() {
+fn registry_versions_are_not_ready_yet() {
     let (_tmp, dir) = fixture("hello");
     let manifest = dir.join("cxpm.toml");
     let mut text = fs::read_to_string(&manifest).unwrap();
     text.push_str("\n[dependencies]\nfmt = \"^11\"\n");
     fs::write(&manifest, text).unwrap();
-    let o = cxpm(&dir, &["build"]);
-    assert!(!o.status.success());
-    assert!(stderr(&o).contains("Phase 1"), "{}", stderr(&o));
+    assert_fails_with(&cxpm(&dir, &["build"]), "needs the package registry");
 }
 
 // ---------------------------------------------------------- needs ninja + c++
 
 #[test]
 fn init_then_run() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -153,7 +91,7 @@ fn init_then_run() {
 
 #[test]
 fn hello_runs_with_program_args() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("hello");
@@ -164,7 +102,7 @@ fn hello_runs_with_program_args() {
 
 #[test]
 fn run_works_from_a_subdirectory() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("hello");
@@ -175,7 +113,7 @@ fn run_works_from_a_subdirectory() {
 
 #[test]
 fn release_builds_into_release_dir() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("hello");
@@ -186,7 +124,7 @@ fn release_builds_into_release_dir() {
 
 #[test]
 fn second_build_does_no_work() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("hello");
@@ -198,7 +136,7 @@ fn second_build_does_no_work() {
 
 #[test]
 fn editing_a_source_rebuilds() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("hello");
@@ -213,7 +151,7 @@ fn editing_a_source_rebuilds() {
 
 #[test]
 fn lib_and_bin_link_together() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("lib_and_bin");
@@ -225,7 +163,7 @@ fn lib_and_bin_link_together() {
 
 #[test]
 fn compile_commands_json_is_written() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("lib_and_bin");
@@ -245,7 +183,7 @@ fn compile_commands_json_is_written() {
 
 #[test]
 fn backend_args_are_passed_through() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("hello");
@@ -256,7 +194,7 @@ fn backend_args_are_passed_through() {
 
 #[test]
 fn compile_errors_fail_the_build() {
-    if !have_ninja() {
+    if !have(&["ninja"]) {
         return;
     }
     let (_tmp, dir) = fixture("hello");

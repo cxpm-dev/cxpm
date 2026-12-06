@@ -1,7 +1,7 @@
 use crate::plan::{Plan, TargetKind};
 use crate::shell;
 use std::fmt::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Render a [`Plan`] as a `build.ninja` file. Pure: covered by snapshot tests.
 ///
@@ -34,12 +34,22 @@ rule ar
   description = AR $out
 
 rule link
-  command = $cxx $in -o $out $ldflags
+  command = $cxx $in -o $out $libs $ldflags
   description = LINK $out
 ",
     );
 
-    let libs: Vec<String> = plan.lib_outputs().map(escape_path).collect();
+    // Every binary links all planned libraries, then the prebuilt ones.
+    let lib_paths: Vec<&Path> = plan
+        .lib_outputs()
+        .chain(plan.extra_libs.iter().map(PathBuf::as_path))
+        .collect();
+    let lib_deps: Vec<String> = lib_paths.iter().map(|p| escape_path(p)).collect();
+    let mut lib_args: Vec<String> = lib_paths.iter().map(|p| p.display().to_string()).collect();
+    if plan.link_group && lib_args.len() > 1 {
+        lib_args.insert(0, "-Wl,--start-group".into());
+        lib_args.push("-Wl,--end-group".into());
+    }
     let mut defaults = Vec::new();
 
     for t in &plan.targets {
@@ -51,8 +61,8 @@ rule link
             .collect();
         let mut objects = Vec::with_capacity(t.sources.len());
         for src in &t.sources {
-            let obj = escape_path(&t.object_for(&plan.build_dir, src));
-            let _ = writeln!(s, "build {obj}: cxx {}", escape_path(src));
+            let obj = escape_path(&t.object_for(src));
+            let _ = writeln!(s, "build {obj}: cxx {}", escape_path(&t.input_for(src)));
             if !includes.is_empty() {
                 let _ = writeln!(s, "  includes = {}", quoted(&includes));
             }
@@ -64,12 +74,14 @@ rule link
                 let _ = writeln!(s, "build {out}: ar {}", objects.join(" "));
             }
             TargetKind::Bin => {
-                let inputs: Vec<&str> = objects
-                    .iter()
-                    .chain(libs.iter())
-                    .map(String::as_str)
-                    .collect();
-                let _ = writeln!(s, "build {out}: link {}", inputs.join(" "));
+                let _ = write!(s, "build {out}: link {}", objects.join(" "));
+                if !lib_deps.is_empty() {
+                    let _ = write!(s, " | {}", lib_deps.join(" "));
+                }
+                s.push('\n');
+                if !lib_args.is_empty() {
+                    let _ = writeln!(s, "  libs = {}", quoted(&lib_args));
+                }
             }
         }
         defaults.push(out);
@@ -97,7 +109,25 @@ mod tests {
     use super::*;
     use crate::native::Flags;
     use crate::plan::PlannedTarget;
-    use std::path::PathBuf;
+
+    fn target(
+        name: &str,
+        kind: TargetKind,
+        root: &str,
+        sources: &[&str],
+        obj_dir: &str,
+        output: &str,
+    ) -> PlannedTarget {
+        PlannedTarget {
+            name: name.into(),
+            kind,
+            root: root.into(),
+            sources: sources.iter().map(PathBuf::from).collect(),
+            include: vec!["lib/include".into()],
+            obj_dir: obj_dir.into(),
+            output: output.into(),
+        }
+    }
 
     fn sample_plan() -> Plan {
         Plan {
@@ -108,21 +138,25 @@ mod tests {
                 ldflags: vec![],
             },
             targets: vec![
-                PlannedTarget {
-                    name: "mathlib".into(),
-                    kind: TargetKind::Lib,
-                    sources: vec!["lib/add.cpp".into(), "lib/mul.cpp".into()],
-                    include: vec!["lib/include".into()],
-                    output: "build/debug/libmathlib.a".into(),
-                },
-                PlannedTarget {
-                    name: "app".into(),
-                    kind: TargetKind::Bin,
-                    sources: vec!["src/main.cpp".into()],
-                    include: vec!["lib/include".into()],
-                    output: "build/debug/app".into(),
-                },
+                target(
+                    "mathlib",
+                    TargetKind::Lib,
+                    "",
+                    &["lib/add.cpp", "lib/mul.cpp"],
+                    "build/debug/obj/mathlib",
+                    "build/debug/libmathlib.a",
+                ),
+                target(
+                    "app",
+                    TargetKind::Bin,
+                    "",
+                    &["src/main.cpp"],
+                    "build/debug/obj/app",
+                    "build/debug/app",
+                ),
             ],
+            extra_libs: vec![],
+            link_group: false,
         }
     }
 
@@ -137,6 +171,22 @@ mod tests {
         p.flags.cflags.push("-DGREETING=\"hi there\"".into());
         p.flags.cflags.push("-DPRICE=$5".into());
         p.targets[1].sources = vec![PathBuf::from("src/my file:v2.cpp")];
+        insta::assert_snapshot!(generate(&p));
+    }
+
+    #[test]
+    fn dependencies_and_link_group() {
+        let mut p = sample_plan();
+        p.targets.push(target(
+            "text",
+            TargetKind::Lib,
+            "/store/src/textlib-4f2a",
+            &["src/text.cpp"],
+            "build/debug/obj/deps/textlib/text",
+            "build/debug/deps/textlib/libtext.a",
+        ));
+        p.extra_libs = vec!["/store/build/mathlib-9c1e/prefix/lib/libmath.a".into()];
+        p.link_group = true;
         insta::assert_snapshot!(generate(&p));
     }
 }

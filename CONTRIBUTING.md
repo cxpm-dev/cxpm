@@ -28,7 +28,8 @@ AI-assisted contributions are welcome, on the same terms as any other:
 
 ## Development setup
 
-You need Rust (stable), a C++ compiler, and [ninja](https://ninja-build.org).
+You need Rust (stable), a C++ compiler, [ninja](https://ninja-build.org),
+`cmake`, `git`, `curl` and `tar`.
 
 ```sh
 cargo test --workspace --no-fail-fast    # everything
@@ -54,9 +55,15 @@ diff to see exactly what changed in the output.
 
 ### End-to-end tests
 
-`crates/cli/tests/cli.rs` runs the real `cxpm` binary against the small
-projects in `tests/fixtures/`. To cover a new scenario, add a fixture there
-rather than generating files inside the test.
+`crates/cli/tests/cli.rs` and `deps.rs` run the real `cxpm` binary against
+the small projects in `tests/fixtures/`. Dependency tests build local git
+repos and tarballs from `tests/fixtures/deps/`, so they never need the network.
+To cover a new scenario, add a fixture there rather than generating files
+inside the test.
+
+Tests skip locally when a required tool is missing (they print `skipping`
+with `--nocapture`), but fail in CI. Run `CI=1 cargo test --workspace` to be
+sure nothing was skipped.
 
 ## Architecture rules
 

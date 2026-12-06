@@ -16,6 +16,8 @@ path = "src/main.rs"
 cxpm-manifest.workspace = true
 cxpm-build.workspace = true
 cxpm-emit.workspace = true
+cxpm-fetch.workspace = true
+cxpm-resolve.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 

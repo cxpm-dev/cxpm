@@ -2,6 +2,9 @@
 //!
 //! Pure data in, data out: this crate never touches the filesystem.
 
+mod dependency;
+
+pub use dependency::{Dependency, DependencySource, GitRef};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -23,9 +26,8 @@ pub struct Manifest {
     pub package: Package,
     #[serde(default, skip_serializing_if = "BuildSection::is_default")]
     pub build: BuildSection,
-    /// Reserved for Phase 1. Parsed so we can give a clear error, not yet used.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub dependencies: BTreeMap<String, toml::Value>,
+    pub dependencies: BTreeMap<String, Dependency>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub targets: BTreeMap<String, Target>,
 }
@@ -143,6 +145,13 @@ impl Manifest {
                 self.package.std,
                 SUPPORTED_STDS.join(", ")
             ));
+        }
+        for name in self.dependencies.keys() {
+            if !is_valid_name(name) {
+                return invalid(format!(
+                    "dependency name `{name}` must use only letters, digits, `-` and `_`"
+                ));
+            }
         }
         for (name, target) in &self.targets {
             if !is_valid_name(name) {
@@ -262,11 +271,108 @@ mod tests {
         assert!(err.to_string().contains("no source patterns"), "{err}");
     }
 
+    fn deps(table: &str) -> Result<Manifest, ManifestError> {
+        parse(&format!(
+            "[package]\nname = \"a\"\nversion = \"1\"\n[dependencies]\n{table}\n"
+        ))
+    }
+
     #[test]
-    fn dependencies_are_parsed_but_kept_opaque() {
-        let m = parse("[package]\nname = \"a\"\nversion = \"1\"\n[dependencies]\nfmt = \"^11\"\n")
-            .unwrap();
-        assert!(m.dependencies.contains_key("fmt"));
+    fn git_dependencies() {
+        let m = deps(
+            r#"
+            a = { git = "https://x/a" }
+            b = { git = "https://x/b", tag = "v1" }
+            c = { git = "https://x/c", branch = "dev" }
+            d = { git = "https://x/d", rev = "abc123" }
+            "#,
+        )
+        .unwrap();
+        let refs: Vec<_> = m
+            .dependencies
+            .values()
+            .map(|d| match &d.source {
+                DependencySource::Git { reference, .. } => reference.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            refs,
+            [
+                GitRef::DefaultBranch,
+                GitRef::Tag("v1".into()),
+                GitRef::Branch("dev".into()),
+                GitRef::Rev("abc123".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn url_and_path_dependencies() {
+        let sha = "AB".repeat(32);
+        let m = deps(&format!(
+            "t = {{ url = \"https://x/t.tar.gz\", sha256 = \"{sha}\" }}\np = {{ path = \"../p\" }}"
+        ))
+        .unwrap();
+        assert_eq!(
+            m.dependencies["t"].source,
+            DependencySource::Url {
+                url: "https://x/t.tar.gz".into(),
+                sha256: Some("ab".repeat(32)), // normalized to lowercase
+            }
+        );
+        assert_eq!(
+            m.dependencies["p"].source,
+            DependencySource::Path {
+                path: "../p".into()
+            }
+        );
+    }
+
+    #[test]
+    fn invalid_dependencies_explain_themselves() {
+        let cases = [
+            ("a = \"^11\"", "needs the package registry"),
+            ("a = {}", "exactly one of"),
+            ("a = { git = \"x\", url = \"y\" }", "exactly one of"),
+            (
+                "a = { git = \"x\", tag = \"1\", rev = \"2\" }",
+                "only one of",
+            ),
+            (
+                "a = { git = \"x\", sha256 = \"00\" }",
+                "only used with `url`",
+            ),
+            ("a = { url = \"x\", tag = \"1\" }", "only used with `git`"),
+            ("a = { url = \"x\", sha256 = \"xyz\" }", "64 hex"),
+            ("a = { path = \"x\", tag = \"1\" }", "no other keys"),
+            ("a = { gti = \"x\" }", "gti"),
+            ("\"bad name\" = { path = \"x\" }", "dependency name"),
+        ];
+        for (table, expected) in cases {
+            let err = deps(table).expect_err(table).to_string();
+            assert!(err.contains(expected), "{table}: {err}");
+        }
+    }
+
+    #[test]
+    fn cmake_args_work_with_any_source() {
+        let m = deps(
+            "a = { git = \"https://x/a\", cmake-args = [\"-DA_TESTS=OFF\"] }\nb = { path = \"b\" }",
+        )
+        .unwrap();
+        assert_eq!(m.dependencies["a"].cmake_args, ["-DA_TESTS=OFF"]);
+        assert!(m.dependencies["b"].cmake_args.is_empty());
+        assert_eq!(parse(&m.to_toml()).unwrap(), m);
+    }
+
+    #[test]
+    fn dependencies_round_trip() {
+        let m = deps(
+            "a = { git = \"https://x/a\", tag = \"v1\" }\nb = { url = \"https://x/b\" }\nc = { path = \"c\" }",
+        )
+        .unwrap();
+        assert_eq!(parse(&m.to_toml()).unwrap(), m);
     }
 
     #[test]

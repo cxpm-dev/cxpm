@@ -1,0 +1,14 @@
+[package]
+name = "textlib"
+version = "1.0.0"
+
+[build]
+backend = "native"
+
+[dependencies]
+greet = { git = "{{GREET_GIT}}" }
+
+[targets.textlib]
+type = "lib"
+sources = ["src/*.cpp"]
+include = ["include"]

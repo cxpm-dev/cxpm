@@ -1,0 +1,7 @@
+# No [build] section: cmake is the default backend.
+[package]
+name = "cmake_app"
+version = "0.1.0"
+
+[dependencies]
+mathlib = { url = "{{MATHLIB_URL}}", sha256 = "{{MATHLIB_SHA}}" }

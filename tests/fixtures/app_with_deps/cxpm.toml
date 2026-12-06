@@ -1,0 +1,10 @@
+[package]
+name = "app"
+version = "0.1.0"
+
+[build]
+backend = "native"
+
+[dependencies]
+textlib = { git = "{{TEXTLIB_GIT}}" }
+mathlib = { url = "{{MATHLIB_URL}}", sha256 = "{{MATHLIB_SHA}}" }

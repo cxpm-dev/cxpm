@@ -14,27 +14,50 @@ pub enum TargetKind {
 pub struct TargetSpec {
     pub name: String,
     pub kind: TargetKind,
+    /// Directory the globs and include dirs are relative to. Empty for the
+    /// project itself; an absolute store path for a cxpm dependency.
+    pub root: PathBuf,
+    /// The dependency this target comes from, or None for the project.
+    pub package: Option<String>,
     pub sources: Vec<String>,
     pub include: Vec<String>,
 }
 
-/// A target with concrete files. All paths are relative to the project root.
+/// Already-built dependencies (CMake builds, header-only libraries).
+#[derive(Debug, Clone, Default)]
+pub struct Prebuilt {
+    pub includes: Vec<PathBuf>,
+    /// In link order: dependents before their dependencies.
+    pub libs: Vec<PathBuf>,
+}
+
+/// A target with concrete files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedTarget {
     pub name: String,
     pub kind: TargetKind,
+    pub root: PathBuf,
+    /// Relative to `root`.
     pub sources: Vec<PathBuf>,
+    /// Every include dir this target compiles with.
     pub include: Vec<PathBuf>,
+    pub obj_dir: PathBuf,
     pub output: PathBuf,
 }
 
-/// Everything needed to write a ninja file. All paths are relative to the project root.
+/// Everything needed to write a ninja file. Relative paths are relative to
+/// the project root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub cxx: String,
     pub build_dir: PathBuf,
     pub flags: Flags,
     pub targets: Vec<PlannedTarget>,
+    /// Prebuilt libraries every binary links, after the planned libraries.
+    pub extra_libs: Vec<PathBuf>,
+    /// Wrap libraries in `--start-group`/`--end-group` so their order doesn't
+    /// matter (GNU ld). Not needed (or supported) on macOS.
+    pub link_group: bool,
 }
 
 /// One compiler call, for `compile_commands.json`.
@@ -55,19 +78,24 @@ pub enum PlanError {
     },
     #[error("target `{target}`: no source files match {patterns}")]
     NoSources { target: String, patterns: String },
-    #[error("project path is not valid UTF-8: {0}")]
-    NonUtf8Root(PathBuf),
+    #[error("path is not valid UTF-8: {0}")]
+    NonUtf8Path(PathBuf),
 }
 
 impl PlannedTarget {
-    pub fn object_for(&self, build_dir: &Path, source: &Path) -> PathBuf {
+    pub fn input_for(&self, source: &Path) -> PathBuf {
+        self.root.join(source)
+    }
+
+    pub fn object_for(&self, source: &Path) -> PathBuf {
         let mut file = source.as_os_str().to_owned();
         file.push(".o");
-        build_dir.join("obj").join(&self.name).join(file)
+        self.obj_dir.join(file)
     }
 }
 
 impl Plan {
+    /// Planned libraries in link order (project first, then dependencies).
     pub fn lib_outputs(&self) -> impl Iterator<Item = &Path> {
         self.targets
             .iter()
@@ -81,18 +109,19 @@ impl Plan {
         let mut out = Vec::new();
         for t in &self.targets {
             for src in &t.sources {
-                let obj = t.object_for(&self.build_dir, src);
+                let input = t.input_for(src);
+                let obj = t.object_for(src);
                 let mut args = vec![self.cxx.clone()];
                 args.extend(self.flags.cflags.iter().cloned());
                 args.extend(t.include.iter().map(|i| format!("-I{}", i.display())));
                 args.extend([
                     "-c".into(),
-                    src.display().to_string(),
+                    input.display().to_string(),
                     "-o".into(),
                     obj.display().to_string(),
                 ]);
                 out.push(Invocation {
-                    file: src.clone(),
+                    file: input,
                     output: obj,
                     arguments: args,
                 });
@@ -102,41 +131,60 @@ impl Plan {
     }
 }
 
-/// Expand each target's source globs under `root` and build a [`Plan`].
+/// Expand each target's source globs and build a [`Plan`].
 ///
-/// Rule for Phase 0: every binary links every library in the package, and
-/// library include dirs are visible to every target.
+/// Rules: every binary links every library (project and dependencies), and
+/// every library's include dirs are visible to every target. Pass project
+/// targets first, then dependency targets with dependents before dependencies.
 pub fn plan(
-    root: &Path,
+    project_root: &Path,
     specs: &[TargetSpec],
+    prebuilt: &Prebuilt,
     cfg: &BuildConfig,
     cxx: &str,
 ) -> Result<Plan, PlanError> {
     let build_dir = PathBuf::from("build").join(cfg.profile.dir_name());
-    let lib_includes: Vec<PathBuf> = specs
-        .iter()
-        .filter(|s| s.kind == TargetKind::Lib)
-        .flat_map(|s| s.include.iter().map(PathBuf::from))
-        .collect();
+
+    let mut shared_includes: Vec<PathBuf> = Vec::new();
+    let add_include = |list: &mut Vec<PathBuf>, p: PathBuf| {
+        if !list.contains(&p) {
+            list.push(p);
+        }
+    };
+    for spec in specs.iter().filter(|s| s.kind == TargetKind::Lib) {
+        for inc in &spec.include {
+            add_include(&mut shared_includes, spec.root.join(inc));
+        }
+    }
+    for inc in &prebuilt.includes {
+        add_include(&mut shared_includes, inc.clone());
+    }
 
     let mut targets = Vec::with_capacity(specs.len());
     for spec in specs {
-        let sources = expand_sources(root, spec)?;
-        let mut include: Vec<PathBuf> = spec.include.iter().map(PathBuf::from).collect();
-        for inc in &lib_includes {
-            if !include.contains(inc) {
-                include.push(inc.clone());
-            }
+        let sources = expand_sources(&project_root.join(&spec.root), spec)?;
+        let mut include: Vec<PathBuf> = spec.include.iter().map(|i| spec.root.join(i)).collect();
+        for inc in &shared_includes {
+            add_include(&mut include, inc.clone());
         }
+        let (obj_dir, out_dir) = match &spec.package {
+            None => (build_dir.join("obj").join(&spec.name), build_dir.clone()),
+            Some(pkg) => (
+                build_dir.join("obj/deps").join(pkg).join(&spec.name),
+                build_dir.join("deps").join(pkg),
+            ),
+        };
         let output = match spec.kind {
-            TargetKind::Bin => build_dir.join(&spec.name),
-            TargetKind::Lib => build_dir.join(format!("lib{}.a", spec.name)),
+            TargetKind::Bin => out_dir.join(&spec.name),
+            TargetKind::Lib => out_dir.join(format!("lib{}.a", spec.name)),
         };
         targets.push(PlannedTarget {
             name: spec.name.clone(),
             kind: spec.kind,
+            root: spec.root.clone(),
             sources,
             include,
+            obj_dir,
             output,
         });
     }
@@ -146,13 +194,15 @@ pub fn plan(
         build_dir,
         flags: native::translate(cfg),
         targets,
+        extra_libs: prebuilt.libs.clone(),
+        link_group: !cfg!(target_os = "macos"),
     })
 }
 
 fn expand_sources(root: &Path, spec: &TargetSpec) -> Result<Vec<PathBuf>, PlanError> {
     let root_str = root
         .to_str()
-        .ok_or_else(|| PlanError::NonUtf8Root(root.to_path_buf()))?;
+        .ok_or_else(|| PlanError::NonUtf8Path(root.to_path_buf()))?;
     let escaped_root = glob::Pattern::escape(root_str);
     let bad = |pattern: &str, msg: String| PlanError::BadPattern {
         target: spec.name.clone(),
@@ -207,9 +257,26 @@ mod tests {
         TargetSpec {
             name: name.into(),
             kind: TargetKind::Bin,
+            root: PathBuf::new(),
+            package: None,
             sources: vec!["src/**/*.cpp".into()],
             include: vec![],
         }
+    }
+
+    fn lib(name: &str, root: &Path, package: Option<&str>) -> TargetSpec {
+        TargetSpec {
+            name: name.into(),
+            kind: TargetKind::Lib,
+            root: root.to_path_buf(),
+            package: package.map(Into::into),
+            sources: vec!["lib/*.cpp".into()],
+            include: vec!["lib/include".into()],
+        }
+    }
+
+    fn plan_simple(root: &Path, specs: &[TargetSpec], profile: Profile) -> Result<Plan, PlanError> {
+        plan(root, specs, &Prebuilt::default(), &cfg(profile), "c++")
     }
 
     #[test]
@@ -220,7 +287,7 @@ mod tests {
         touch(dir.path(), "src/util/a.cpp");
         touch(dir.path(), "src/notes.txt");
 
-        let p = plan(dir.path(), &[bin("app")], &cfg(Profile::Debug), "c++").unwrap();
+        let p = plan_simple(dir.path(), &[bin("app")], Profile::Debug).unwrap();
         let t = &p.targets[0];
         assert_eq!(
             t.sources,
@@ -237,7 +304,7 @@ mod tests {
     fn release_uses_release_dir() {
         let dir = tempfile::tempdir().unwrap();
         touch(dir.path(), "src/main.cpp");
-        let p = plan(dir.path(), &[bin("app")], &cfg(Profile::Release), "c++").unwrap();
+        let p = plan_simple(dir.path(), &[bin("app")], Profile::Release).unwrap();
         assert_eq!(p.targets[0].output, PathBuf::from("build/release/app"));
     }
 
@@ -246,14 +313,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("weird [dir]");
         touch(&root, "src/main.cpp");
-        let p = plan(&root, &[bin("app")], &cfg(Profile::Debug), "c++").unwrap();
+        let p = plan_simple(&root, &[bin("app")], Profile::Debug).unwrap();
         assert_eq!(p.targets[0].sources, vec![PathBuf::from("src/main.cpp")]);
     }
 
     #[test]
     fn no_matching_sources_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
-        let err = plan(dir.path(), &[bin("app")], &cfg(Profile::Debug), "c++").unwrap_err();
+        let err = plan_simple(dir.path(), &[bin("app")], Profile::Debug).unwrap_err();
         assert!(err.to_string().contains("no source files match"), "{err}");
     }
 
@@ -262,22 +329,65 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         touch(dir.path(), "src/main.cpp");
         touch(dir.path(), "lib/math.cpp");
-        let lib = TargetSpec {
-            name: "math".into(),
-            kind: TargetKind::Lib,
-            sources: vec!["lib/*.cpp".into()],
-            include: vec!["lib/include".into()],
-        };
-        let p = plan(dir.path(), &[lib, bin("app")], &cfg(Profile::Debug), "c++").unwrap();
+        let specs = [lib("math", Path::new(""), None), bin("app")];
+        let p = plan_simple(dir.path(), &specs, Profile::Debug).unwrap();
         assert_eq!(p.targets[0].output, PathBuf::from("build/debug/libmath.a"));
         assert_eq!(p.targets[1].include, vec![PathBuf::from("lib/include")]);
+    }
+
+    #[test]
+    fn dependency_targets_build_from_their_own_root() {
+        let project = tempfile::tempdir().unwrap();
+        let dep = tempfile::tempdir().unwrap();
+        touch(project.path(), "src/main.cpp");
+        touch(dep.path(), "lib/text.cpp");
+        let specs = [bin("app"), lib("text", dep.path(), Some("textlib"))];
+        let prebuilt = Prebuilt {
+            includes: vec!["/store/math/include".into()],
+            libs: vec!["/store/math/lib/libmath.a".into()],
+        };
+        let p = plan(
+            project.path(),
+            &specs,
+            &prebuilt,
+            &cfg(Profile::Debug),
+            "c++",
+        )
+        .unwrap();
+
+        let t = &p.targets[1];
+        assert_eq!(t.sources, vec![PathBuf::from("lib/text.cpp")]);
+        assert_eq!(t.input_for(&t.sources[0]), dep.path().join("lib/text.cpp"));
+        assert_eq!(
+            t.object_for(&t.sources[0]),
+            PathBuf::from("build/debug/obj/deps/textlib/text/lib/text.cpp.o")
+        );
+        assert_eq!(
+            t.output,
+            PathBuf::from("build/debug/deps/textlib/libtext.a")
+        );
+
+        let dep_include = dep.path().join("lib/include");
+        let expected = vec![dep_include, "/store/math/include".into()];
+        assert_eq!(
+            p.targets[0].include, expected,
+            "bins see dependency headers"
+        );
+        assert_eq!(p.extra_libs, prebuilt.libs);
     }
 
     #[test]
     fn compile_invocations_match_targets() {
         let dir = tempfile::tempdir().unwrap();
         touch(dir.path(), "src/main.cpp");
-        let p = plan(dir.path(), &[bin("app")], &cfg(Profile::Debug), "g++").unwrap();
+        let p = plan(
+            dir.path(),
+            &[bin("app")],
+            &Prebuilt::default(),
+            &cfg(Profile::Debug),
+            "g++",
+        )
+        .unwrap();
         let inv = p.compile_invocations();
         assert_eq!(inv.len(), 1);
         assert_eq!(
