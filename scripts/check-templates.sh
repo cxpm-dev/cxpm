@@ -3,7 +3,7 @@
 # "next steps" say. Needs the network (templates use registry packages).
 #
 # Uses an isolated store unless CXPM_HOME is set (set it to reuse downloads).
-set -u
+set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -17,7 +17,8 @@ failed=0
 check() { # name, expected output, command...
   local name=$1 expected=$2; shift 2
   local out
-  if out=$(cd "$work/$name" && "$@" 2>"$work/$name.log") && [ "$out" = "$expected" ]; then
+  # tr: Windows programs end lines with \r\n.
+  if out=$(cd "$work/$name" && "$@" 2>"$work/$name.log" | tr -d '\r') && [ "$out" = "$expected" ]; then
     echo "ok       $name: $*"
   else
     echo "FAILED   $name: $* (got: $out)"; tail -25 "$work/$name.log" | sed 's/^/         /'; failed=1
