@@ -25,6 +25,42 @@ fn init_creates_project() {
 }
 
 #[test]
+fn init_offers_an_existing_cmakelists() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("CMakeLists.txt"), "project(x)\n").unwrap();
+    let o = cxpm_with_input(tmp.path(), &["init", "--name", "x"], "y\n");
+    assert_ok(&o);
+    assert!(
+        stderr(&o).contains("Found a CMakeLists.txt"),
+        "{}",
+        stderr(&o)
+    );
+    let manifest = fs::read_to_string(tmp.path().join("cxpm.toml")).unwrap();
+    assert!(!manifest.contains("native"), "{manifest}"); // cmake is the default backend
+    assert!(!tmp.path().join("src").exists());
+}
+
+#[test]
+fn init_can_ignore_an_existing_cmakelists() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("CMakeLists.txt"), "project(x)\n").unwrap();
+    let o = cxpm_with_input(tmp.path(), &["init", "--name", "x"], "n\n");
+    assert_ok(&o);
+    let manifest = fs::read_to_string(tmp.path().join("cxpm.toml")).unwrap();
+    assert!(manifest.contains("backend = \"native\""), "{manifest}");
+    assert!(tmp.path().join("src/main.cpp").is_file());
+}
+
+#[test]
+fn init_uses_cmakelists_without_input() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("CMakeLists.txt"), "project(x)\n").unwrap();
+    assert_ok(&cxpm(tmp.path(), &["init", "--name", "x"]));
+    let manifest = fs::read_to_string(tmp.path().join("cxpm.toml")).unwrap();
+    assert!(!manifest.contains("native"), "{manifest}"); // cmake is the default backend
+}
+
+#[test]
 fn init_refuses_existing_project() {
     let tmp = tempfile::tempdir().unwrap();
     assert_ok(&cxpm(tmp.path(), &["init", "p"]));

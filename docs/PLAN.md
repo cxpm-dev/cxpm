@@ -173,8 +173,6 @@ CI job (138/138 tests).
   registry.yml [-f packages="fmt glm"]`) runs `scripts/check-registry.sh` on all three OSes.
   All 10 recipes pass on Linux, macOS and Windows (run 47770461034, 2026-12-07). Run it after
   adding or changing recipes.
-- `cxpm init` in a folder that already has a `CMakeLists.txt` still writes `backend = "native"`;
-  it should probably detect it and leave the backend as `cmake`.
 - `cxpm add` UX polish from the owner's user test.
 
 ## Known limitations / backlog
@@ -188,6 +186,14 @@ CI job (138/138 tests).
 - Windows: `cl.exe` not supported (clang only).
 - Windows: Chocolatey's `pkgconfiglite` fails silently on catch2's `.pc` files; cxpm falls back to
   linking the `.lib` files, which works. A newer pkg-config (e.g. pkgconf) may fix it.
+
+## After phase 5 (small changes)
+
+- `cxpm init` in a folder with a `CMakeLists.txt` asks "Use it to build this project? [Y/n]".
+  Yes (also Enter, or no input: scripts, tests) leaves the backend at its default `cmake` and
+  writes no `src/main.cpp`; no makes the usual native project. Unknown answers ask again.
+- Windows: CMake builds use the release DLL runtime everywhere (see Phase 5), googletest recipe
+  uses the shared CRT. Registry check passes on all three OSes.
 
 ## Operational notes
 
