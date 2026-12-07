@@ -21,6 +21,8 @@ enum Need {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     Compiler,
+    /// LLVM is installed but older than Visual Studio needs (Windows).
+    NewerLlvm,
     Cmake,
     Git,
     Curl,
@@ -77,6 +79,7 @@ impl Manager {
             (Dnf, Compiler) => "gcc-c++",
             (Brew, Compiler) => return None, // xcode-select, see install_command
             (Winget, Compiler) => "LLVM.LLVM",
+            (_, NewerLlvm) => return None, // see install_command
             (Apt | Pacman | Brew | Dnf, Cmake) => "cmake",
             (Winget, Cmake) => "Kitware.CMake",
             (Winget, Git) => "Git.Git",
@@ -116,6 +119,12 @@ pub fn install_command(manager: Manager, missing: &[Tool]) -> Vec<String> {
              (https://visualstudio.microsoft.com/downloads/)"
                 .to_string(),
         );
+    }
+    if missing.contains(&Tool::NewerLlvm) {
+        commands.push(match manager {
+            Manager::Winget => "winget upgrade LLVM.LLVM".to_string(),
+            _ => "Install a newer LLVM (https://github.com/llvm/llvm-project/releases)".to_string(),
+        });
     }
     if !packages.is_empty() {
         let list = packages.join(" ");
@@ -235,8 +244,15 @@ pub fn doctor() -> Result<()> {
         .map_err(|e| format!("`{cxx}` {e} (set CXX to use another compiler)"))
         .and_then(|v| compiles(&cxx, &[]).map(|_| v));
     let compiler_ok = compiler.is_ok();
+    let old_llvm = compiler
+        .as_ref()
+        .is_err_and(|e| e.contains("install a newer LLVM"));
     checks.push(Check {
-        tool: Some(Tool::Compiler),
+        tool: Some(if old_llvm {
+            Tool::NewerLlvm
+        } else {
+            Tool::Compiler
+        }),
         name: "C++ compiler",
         need: Need::Required,
         result: compiler.map(|v| format!("{v} (`{cxx}`; compiles and runs a test program)")),
@@ -432,5 +448,9 @@ mod tests {
         assert!(win[0].contains("Visual Studio Build Tools"));
         assert_eq!(win[1], "winget install LLVM.LLVM"); // compiler and clang-format: one package
         assert!(install_command(Manager::Apt, &[Sanitizers]).is_empty());
+        assert_eq!(
+            install_command(Manager::Winget, &[NewerLlvm]),
+            ["winget upgrade LLVM.LLVM"]
+        );
     }
 }
