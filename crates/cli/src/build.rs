@@ -237,7 +237,45 @@ fn is_executable(path: &Path) -> Result<bool> {
         .is_some_and(|e| e.eq_ignore_ascii_case("exe")))
 }
 
-pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String]) -> Result<()> {
+pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String], watch: bool) -> Result<()> {
+    if watch {
+        return crate::watch::watch(&watch_roots(target.as_deref())?, || {
+            let path = build_for_run(target.clone(), opts)?;
+            let child = Command::new(&path)
+                .args(args)
+                .spawn()
+                .with_context(|| format!("running {}", path.display()))?;
+            Ok(Some(child))
+        });
+    }
+    let path = build_for_run(target, opts)?;
+    let status = Command::new(&path)
+        .args(args)
+        .status()
+        .with_context(|| format!("running {}", path.display()))?;
+    std::process::exit(status.code().unwrap_or(1));
+}
+
+/// What `--watch` watches: the project, or a single file's folder (not its
+/// subfolders: a script may live somewhere big, like the home folder).
+fn watch_roots(target: Option<&str>) -> Result<Vec<crate::watch::Root>> {
+    Ok(vec![match target {
+        Some(file) if crate::script::is_script(file) => crate::watch::Root {
+            dir: std::path::absolute(file)?
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default(),
+            recursive: false,
+        },
+        _ => crate::watch::Root {
+            dir: crate::project::find_root(&std::env::current_dir()?)?,
+            recursive: true,
+        },
+    }])
+}
+
+/// Build, then pick the program `cxpm run` should start.
+fn build_for_run(target: Option<String>, opts: &BuildOpts) -> Result<PathBuf> {
     let (built, target) = match target {
         Some(file) if crate::script::is_script(&file) => {
             (build_project(crate::script::project(&file, opts)?)?, None)
@@ -264,12 +302,20 @@ pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String]) -> Result<
             (None, _) => bail!("several binary targets; pick one: cxpm run <{}>", names()),
         },
     };
+    Ok(path.clone())
+}
 
-    let status = Command::new(path)
-        .args(args)
-        .status()
-        .with_context(|| format!("running {}", path.display()))?;
-    std::process::exit(status.code().unwrap_or(1));
+/// `cxpm test --watch`: run the tests now and after every change.
+pub fn test_watch(
+    filter: Option<String>,
+    opts: &BuildOpts,
+    verbose: bool,
+    args: &[String],
+) -> Result<()> {
+    crate::watch::watch(&watch_roots(None)?, || {
+        test(filter.clone(), opts, verbose, args)?;
+        Ok(None)
+    })
 }
 
 /// Build the test programs, run each one (optionally only names containing

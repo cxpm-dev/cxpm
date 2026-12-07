@@ -296,6 +296,7 @@ all for simple checks. Output is only shown for tests that fail.
 |---|---|
 | build and run | `cxpm run` |
 | run one file, no project | `cxpm run hello.cpp` |
+| rebuild and rerun on every save | `cxpm run --watch` (also `cxpm test --watch`, `cxpm run hello.cpp --watch`) |
 | pass arguments to your program | `cxpm run -- --my-flag value` |
 | make an optimized build | `cxpm build --release` (or `cxpm run --release`) |
 | run the tests | `cxpm test` |
@@ -308,6 +309,12 @@ all for simple checks. Output is only shown for tests that fail.
 
 Messages from cxpm go to stderr, so `cxpm run > out.txt` captures only your
 program's output.
+
+**Watch mode.** `cxpm run --watch` builds and starts your program, then
+rebuilds and restarts it every time you save a source file, header,
+`cxpm.toml` or CMake file (a program that's still running is stopped first).
+A compile error doesn't end it: fix the code, save, and it carries on.
+`cxpm test --watch` reruns the tests the same way. Stop with Ctrl+C.
 
 ---
 
@@ -412,9 +419,9 @@ than your Visual Studio. Update LLVM.
 |---|---|
 | `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` (asks to use an existing `CMakeLists.txt`) |
 | `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
-| `cxpm run [target] [build flags] [-- args]` | Build, then run a program. Args after `--` go to the program |
-| `cxpm run file.cpp [build flags] [-- args]` | Build and run one file without a project (libraries from `// cxpm:` comments) |
-| `cxpm test [filter] [-v] [-- args]` | Build and run the tests |
+| `cxpm run [target] [build flags] [-w] [-- args]` | Build, then run a program. Args after `--` go to the program. `-w`/`--watch`: rebuild and restart on changes |
+| `cxpm run file.cpp [build flags] [-w] [-- args]` | Build and run one file without a project (libraries from `// cxpm:` comments) |
+| `cxpm test [filter] [-v] [-w] [-- args]` | Build and run the tests (`-w`: again on every change) |
 | `cxpm fmt [--check]` | Format C++ files with clang-format |
 | `cxpm export cmake [--force]` | Write a `CMakeLists.txt` for plain CMake |
 | `cxpm add <pkg>... [--dev] [--git/--path/--url ...]` | Add libraries to `cxpm.toml` and install them |
@@ -520,7 +527,7 @@ cargo test --workspace --no-fail-fast
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake`, dev-dependencies ✅ |
 | 5 | Windows (clang + Visual Studio libraries), tested in CI ✅ |
 | 6 | Easy setup: ninja downloaded on demand, install scripts, prebuilt releases ✅ |
-| 7 | Bun-style workflow: `cxpm run file.cpp` ✅, watch mode, safe debug defaults |
+| 7 | Bun-style workflow: `cxpm run file.cpp` ✅, `--watch` ✅, safe debug defaults |
 
 ## Community
 

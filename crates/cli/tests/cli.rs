@@ -283,3 +283,54 @@ fn run_a_single_file_without_a_project() {
     let o = cxpm_with_home(&dir, &home, &["run", "missing.cpp"]);
     assert_fails_with(&o, "missing.cpp");
 }
+
+#[test]
+fn run_watch_rebuilds_on_change_and_survives_errors() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+    use std::time::Duration;
+    if !have(&["ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("w");
+    assert_ok(&cxpm(tmp.path(), &["init", "w"]));
+    let main = dir.join("src/main.cpp");
+    let program =
+        |text: &str| format!("#include <iostream>\nint main() {{ std::cout << \"{text}\\n\"; }}\n");
+    fs::write(&main, program("one")).unwrap();
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cxpm"))
+        .args(["run", "--watch"])
+        .current_dir(&dir)
+        .env("CXPM_HOME", tmp.path().join("home"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let (tx, rx) = mpsc::channel();
+    let stdout = child.stdout.take().unwrap();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let _ = tx.send(line);
+        }
+    });
+    let next = || {
+        rx.recv_timeout(Duration::from_secs(60))
+            .expect("no output from the program")
+    };
+
+    assert_eq!(next(), "one");
+    fs::write(&main, program("second")).unwrap();
+    assert_eq!(next(), "second");
+    // A compile error is reported, and the next fix is picked up.
+    fs::write(&main, "int main() { this is not C++ }\n").unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    fs::write(&main, program("fixed!")).unwrap();
+    assert_eq!(next(), "fixed!");
+
+    child.kill().unwrap();
+    child.wait().unwrap();
+}

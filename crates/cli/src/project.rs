@@ -91,7 +91,7 @@ impl Project {
     }
 }
 
-fn find_root(start: &Path) -> Result<PathBuf> {
+pub fn find_root(start: &Path) -> Result<PathBuf> {
     start
         .ancestors()
         .find(|d| d.join(cxpm_manifest::FILE_NAME).is_file())
