@@ -6,7 +6,10 @@
 //!
 //! Uses the `git`, `curl` and `tar` commands rather than libraries: they are
 //! installed almost everywhere, and handle proxies, credentials and archive
-//! formats the way users already expect.
+//! formats the way users already expect. Build tools cxpm downloads for
+//! itself (ninja) live in [`tools`].
+
+pub mod tools;
 
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -239,18 +242,7 @@ impl Store {
         }
         let tmp = self.temp_dir()?;
         let archive = tmp.path().join("archive");
-        run(Command::new("curl")
-            .args([
-                "--fail",
-                "--silent",
-                "--show-error",
-                "--location",
-                "--retry",
-                "2",
-                "-o",
-            ])
-            .arg(&archive)
-            .arg(url))?;
+        tools::download(url, &archive)?;
 
         let actual = sha256_file(&archive)?;
         match expected {

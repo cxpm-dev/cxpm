@@ -1,0 +1,359 @@
+//! Build tools cxpm can download for itself, so users don't install them by hand.
+//!
+//! A tool is one official release binary, pinned by version and sha256, kept
+//! in `$CXPM_HOME/tools/<name>-<version>/`. Downloaded once, then used offline.
+
+use crate::{FetchError, Store, io_err, msg, run, sha256_file};
+use std::ffi::OsStr;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// A pinned release of a tool: a zip archive holding one executable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tool {
+    pub name: &'static str,
+    pub version: &'static str,
+    pub url: String,
+    pub sha256: &'static str,
+    /// The executable's name inside the zip, and on disk.
+    pub file: &'static str,
+}
+
+pub const NINJA_VERSION: &str = "1.13.2";
+
+/// The official ninja release for `os`/`arch` (`std::env::consts` values),
+/// or None where ninja publishes no binary.
+pub fn ninja(os: &str, arch: &str) -> Option<Tool> {
+    let (asset, sha256) = match (os, arch) {
+        ("linux", "x86_64") => (
+            "ninja-linux.zip",
+            "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
+        ),
+        ("linux", "aarch64") => (
+            "ninja-linux-aarch64.zip",
+            "fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc",
+        ),
+        // A universal binary: Intel and Apple silicon.
+        ("macos", _) => (
+            "ninja-mac.zip",
+            "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
+        ),
+        ("windows", "x86_64") => (
+            "ninja-win.zip",
+            "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65",
+        ),
+        ("windows", "aarch64") => (
+            "ninja-winarm64.zip",
+            "e52f0bdef9dfb1003229dbd6508a508c4073fd017247002adc66e5e806cb0391",
+        ),
+        _ => return None,
+    };
+    Some(Tool {
+        name: "ninja",
+        version: NINJA_VERSION,
+        url: format!(
+            "https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/{asset}"
+        ),
+        sha256,
+        file: if os == "windows" {
+            "ninja.exe"
+        } else {
+            "ninja"
+        },
+    })
+}
+
+/// The first `name` (or `name.exe` on Windows) in the directories of `path`
+/// (a `PATH`-style list).
+pub fn find_on_path(name: &str, path: &OsStr) -> Option<PathBuf> {
+    let names = if cfg!(windows) {
+        vec![format!("{name}.exe"), name.to_string()]
+    } else {
+        vec![name.to_string()]
+    };
+    std::env::split_paths(path)
+        .flat_map(|dir| names.iter().map(move |n| dir.join(n)))
+        .find(|p| p.is_file())
+}
+
+impl Store {
+    /// Where `tool` lives once downloaded.
+    pub fn tool_path(&self, tool: &Tool) -> PathBuf {
+        self.root
+            .join("tools")
+            .join(format!("{}-{}", tool.name, tool.version))
+            .join(tool.file)
+    }
+
+    /// The tool's executable, downloading and verifying it the first time.
+    pub fn tool(&self, tool: &Tool) -> Result<PathBuf, FetchError> {
+        let path = self.tool_path(tool);
+        if path.is_file() {
+            return Ok(path);
+        }
+        let tmp = self.temp_dir()?;
+        let archive = tmp.path().join("archive.zip");
+        download(&tool.url, &archive)?;
+        let actual = sha256_file(&archive)?;
+        if !actual.eq_ignore_ascii_case(tool.sha256) {
+            return Err(msg(format!(
+                "checksum mismatch for {}\n  expected: {}\n  actual:   {actual}",
+                tool.url, tool.sha256
+            )));
+        }
+        let zip = fs::read(&archive).map_err(io_err("reading the download"))?;
+        let bytes = unzip_file(&zip, tool.file).map_err(|e| msg(format!("{}: {e}", tool.url)))?;
+
+        let staged = tmp.path().join("dir");
+        fs::create_dir(&staged).map_err(io_err("creating a temporary directory"))?;
+        let exe = staged.join(tool.file);
+        fs::write(&exe, bytes).map_err(io_err(format!("writing {}", exe.display())))?;
+        make_executable(&exe)?;
+
+        let dir = path.parent().expect("tool path has a parent");
+        fs::create_dir_all(dir.parent().unwrap()).map_err(io_err("creating the tools folder"))?;
+        // Another process may have finished first; then keep theirs.
+        if let Err(e) = fs::rename(&staged, dir)
+            && !path.is_file()
+        {
+            return Err(io_err(format!("moving {} into place", tool.name))(e));
+        }
+        Ok(path)
+    }
+}
+
+pub(crate) fn download(url: &str, to: &Path) -> Result<(), FetchError> {
+    run(Command::new("curl")
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--retry",
+            "2",
+            "-o",
+        ])
+        .arg(to)
+        .arg(url))
+    .map(|_| ())
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result<(), FetchError> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+        .map_err(io_err(format!("making {} executable", path.display())))
+}
+
+#[cfg(not(unix))]
+fn make_executable(_: &Path) -> Result<(), FetchError> {
+    Ok(())
+}
+
+/// The contents of the file called `name` in a zip archive (stored or
+/// deflated). Enough for release archives; not a general zip reader.
+pub fn unzip_file(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
+    let u16_at = |i: usize| -> Result<usize, String> {
+        zip.get(i..i + 2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)
+            .ok_or_else(|| "truncated zip".to_string())
+    };
+    let u32_at = |i: usize| -> Result<usize, String> {
+        zip.get(i..i + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+            .ok_or_else(|| "truncated zip".to_string())
+    };
+    // The end-of-central-directory record is the last thing in the file.
+    let eocd = (0..zip.len().saturating_sub(21))
+        .rev()
+        .find(|&i| zip[i..].starts_with(b"PK\x05\x06"))
+        .ok_or("not a zip archive")?;
+    let entries = u16_at(eocd + 10)?;
+    let mut at = u32_at(eocd + 16)?;
+    for _ in 0..entries {
+        if !zip.get(at..).is_some_and(|z| z.starts_with(b"PK\x01\x02")) {
+            return Err("corrupt zip directory".into());
+        }
+        let method = u16_at(at + 10)?;
+        let packed = u32_at(at + 20)?;
+        let size = u32_at(at + 24)?;
+        let name_len = u16_at(at + 28)?;
+        let entry_name = zip
+            .get(at + 46..at + 46 + name_len)
+            .ok_or("truncated zip")?;
+        let local = u32_at(at + 42)?;
+        at += 46 + name_len + u16_at(at + 30)? + u16_at(at + 32)?;
+        if entry_name != name.as_bytes() {
+            continue;
+        }
+        let start = local + 30 + u16_at(local + 26)? + u16_at(local + 28)?;
+        let data = zip.get(start..start + packed).ok_or("truncated zip")?;
+        let bytes = match method {
+            0 => data.to_vec(),
+            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, size)
+                .map_err(|e| format!("cannot decompress `{name}`: {e:?}"))?,
+            m => return Err(format!("unsupported zip compression method {m}")),
+        };
+        if bytes.len() != size {
+            return Err(format!("`{name}` has the wrong size"));
+        }
+        return Ok(bytes);
+    }
+    Err(format!("`{name}` is not in the archive"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A zip with one file per entry, compressed with `method` (0 or 8).
+    fn make_zip(files: &[(&str, &[u8])], method: u16) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for (name, content) in files {
+            let data = match method {
+                0 => content.to_vec(),
+                _ => miniz_oxide::deflate::compress_to_vec(content, 6),
+            };
+            let offset = out.len() as u32;
+            let header = |sig: &[u8], central_entry: bool| {
+                let mut h = sig.to_vec();
+                if central_entry {
+                    h.extend(20u16.to_le_bytes()); // made by
+                }
+                h.extend(20u16.to_le_bytes()); // version needed
+                h.extend(0u16.to_le_bytes()); // flags
+                h.extend(method.to_le_bytes());
+                h.extend([0u8; 4]); // time, date
+                h.extend(0u32.to_le_bytes()); // crc (not checked)
+                h.extend((data.len() as u32).to_le_bytes());
+                h.extend((content.len() as u32).to_le_bytes());
+                h.extend((name.len() as u16).to_le_bytes());
+                h.extend(0u16.to_le_bytes()); // extra
+                if central_entry {
+                    h.extend([0u8; 6]); // comment len, disk, internal attrs
+                    h.extend(0u32.to_le_bytes()); // external attrs
+                    h.extend(offset.to_le_bytes());
+                }
+                h.extend(name.as_bytes());
+                h
+            };
+            out.extend(header(b"PK\x03\x04", false));
+            out.extend(&data);
+            central.extend(header(b"PK\x01\x02", true));
+        }
+        let cd_offset = out.len() as u32;
+        out.extend(&central);
+        out.extend(b"PK\x05\x06");
+        out.extend([0u8; 4]); // disk numbers
+        out.extend((files.len() as u16).to_le_bytes());
+        out.extend((files.len() as u16).to_le_bytes());
+        out.extend((central.len() as u32).to_le_bytes());
+        out.extend(cd_offset.to_le_bytes());
+        out.extend(0u16.to_le_bytes()); // comment
+        out
+    }
+
+    #[test]
+    fn unzips_stored_and_deflated_files() {
+        let big = b"ninja ".repeat(1000);
+        for method in [0, 8] {
+            let zip = make_zip(&[("README", b"hi"), ("ninja", &big)], method);
+            assert_eq!(unzip_file(&zip, "ninja").unwrap(), big);
+            assert_eq!(unzip_file(&zip, "README").unwrap(), b"hi");
+            assert!(
+                unzip_file(&zip, "nope")
+                    .unwrap_err()
+                    .contains("not in the archive")
+            );
+        }
+        assert_eq!(
+            unzip_file(b"garbage", "x").unwrap_err(),
+            "not a zip archive"
+        );
+        let zip = make_zip(&[("ninja", &big)], 8);
+        assert!(unzip_file(&zip[..zip.len() - 30], "ninja").is_err());
+    }
+
+    #[test]
+    fn ninja_releases_exist_for_common_platforms() {
+        for (os, arch) in [
+            ("linux", "x86_64"),
+            ("linux", "aarch64"),
+            ("macos", "aarch64"),
+            ("macos", "x86_64"),
+            ("windows", "x86_64"),
+        ] {
+            let t = ninja(os, arch).unwrap();
+            assert!(t.url.ends_with(".zip") && t.url.contains(NINJA_VERSION));
+            assert_eq!(t.sha256.len(), 64);
+        }
+        assert_eq!(ninja("windows", "x86_64").unwrap().file, "ninja.exe");
+        assert!(ninja("freebsd", "x86_64").is_none());
+    }
+
+    #[test]
+    fn finds_programs_on_a_path_list() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let exe = if cfg!(windows) { "tool.exe" } else { "tool" };
+        fs::write(b.path().join(exe), "").unwrap();
+        let path = std::env::join_paths([a.path(), b.path()]).unwrap();
+        assert_eq!(find_on_path("tool", &path), Some(b.path().join(exe)));
+        assert_eq!(find_on_path("other", &path), None);
+    }
+
+    fn file_url(path: &Path) -> String {
+        let p = path.display().to_string().replace('\\', "/");
+        if p.starts_with('/') {
+            format!("file://{p}")
+        } else {
+            format!("file:///{p}")
+        }
+    }
+
+    #[test]
+    fn downloads_a_tool_once_and_checks_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip_path = tmp.path().join("t.zip");
+        fs::write(
+            &zip_path,
+            make_zip(&[("mytool", b"#!/bin/sh\necho hi\n")], 8),
+        )
+        .unwrap();
+        let sha = Box::leak(sha256_file(&zip_path).unwrap().into_boxed_str());
+        let store = Store::new(tmp.path().join("home"));
+        let tool = Tool {
+            name: "mytool",
+            version: "1.0",
+            url: file_url(&zip_path),
+            sha256: sha,
+            file: "mytool",
+        };
+        let exe = store.tool(&tool).unwrap();
+        assert_eq!(exe, store.tool_path(&tool));
+        assert_eq!(fs::read(&exe).unwrap(), b"#!/bin/sh\necho hi\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&exe).unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+        }
+        // Second time: no download (the archive is gone).
+        fs::remove_file(&zip_path).unwrap();
+        assert_eq!(store.tool(&tool).unwrap(), exe);
+
+        // A wrong checksum is refused and nothing is installed.
+        fs::write(&zip_path, make_zip(&[("mytool", b"x")], 0)).unwrap();
+        let bad = Tool {
+            version: "2.0",
+            ..tool
+        };
+        let err = store.tool(&bad).unwrap_err().to_string();
+        assert!(err.contains("checksum mismatch"), "{err}");
+        assert!(!store.tool_path(&bad).exists());
+    }
+}

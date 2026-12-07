@@ -43,36 +43,61 @@ And if you ever want to leave, `cxpm export cmake` writes a normal
 
 ## Install
 
-### 1. Install the tools cxpm uses
+### 1. Install cxpm
+
+**Linux and macOS:**
+
+```sh
+curl -fsSL https://github.com/cxpm-dev/cxpm/raw/main/install.sh | sh
+```
+
+**Windows** (PowerShell):
+
+```powershell
+irm https://github.com/cxpm-dev/cxpm/raw/main/install.ps1 | iex
+```
+
+This puts `cxpm` in `~/.cxpm/bin` (`%USERPROFILE%\.cxpm\bin` on Windows) and
+adds that folder to your `PATH`. Open a new terminal afterwards. Run the same
+command again to update. The script also tells you which of the tools below
+are still missing.
+
+> These commands work once cxpm has a public release. Until then, build it from
+> source: install Rust from [rustup.rs](https://rustup.rs), then run
+> `cargo install --path crates/cli` in a copy of this repository.
+
+### 2. Install the tools cxpm uses
 
 cxpm runs these for you, so they need to be on your system:
 
 | Tool | Why |
 |---|---|
 | a C++ compiler | compiles your code (`g++` or `clang++`) |
-| `ninja` | runs the build quickly |
-| `git`, `curl`, `tar` | download libraries |
+| `git`, `curl`, `tar` | download libraries (usually already installed) |
 | `cmake` | builds libraries that use CMake (most of them) |
-| `pkg-config` | tells cxpm how to link those libraries (optional on Windows) |
+| `pkg-config` | tells cxpm how to link those libraries (optional) |
 | `clang-format` | only for `cxpm fmt` |
+
+You don't need to install `ninja` (the tool that runs the build): if it isn't on
+your system, cxpm downloads its own copy the first time it builds.
 
 **Linux (Debian/Ubuntu):**
 
 ```sh
-sudo apt install build-essential ninja-build cmake pkg-config git curl clang-format
+sudo apt install build-essential cmake pkg-config git curl clang-format
 ```
 
 **Linux (Arch):**
 
 ```sh
-sudo pacman -S base-devel ninja cmake pkgconf git curl clang
+sudo pacman -S base-devel cmake pkgconf git curl clang
 ```
 
 **macOS** (with [Homebrew](https://brew.sh)):
 
 ```sh
 xcode-select --install        # the compiler
-brew install ninja cmake pkgconf clang-format
+brew install cmake pkgconf clang-format
 ```
 
 **Windows:** cxpm uses LLVM's `clang++` together with the Visual Studio C++
@@ -83,20 +108,10 @@ libraries. Install:
 2. [LLVM](https://github.com/llvm/llvm-project/releases), recent enough for your
    Visual Studio (Visual Studio 2026 needs LLVM 22 or newer), and add its `bin`
    folder to `PATH`;
-3. `ninja`, `cmake` and `git` (for example `winget install Ninja-build.Ninja Kitware.CMake Git.Git`).
+3. `cmake` and `git` (for example `winget install Kitware.CMake Git.Git`).
 
 `curl` and `tar` come with Windows 10 and later. Microsoft's own compiler
 (`cl.exe`) isn't supported yet.
-
-### 2. Install cxpm
-
-cxpm is built from source with Rust. If you don't have Rust, get it from
-[rustup.rs](https://rustup.rs). Then, from a copy of this repository:
-
-```sh
-cargo install --path crates/cli
-cxpm --version
-```
 
 ---
 
@@ -330,8 +345,12 @@ your project builds with plain CMake, with or without cxpm.
 
 ## Troubleshooting
 
-**"`ninja` was not found on PATH"** (or `cmake`, `git`, `curl`, `pkg-config`,
-`clang-format`): install that tool (see [Install](#install)) and open a new terminal.
+**"`cmake` was not found on PATH"** (or `git`, `curl`, `clang-format`): install
+that tool (see [Install](#install)) and open a new terminal.
+
+**Typing `cxpm` runs something else.** On some Linux systems the libXpm package
+installs an unrelated program also called `cxpm`. Make sure `~/.cxpm/bin` comes
+first on your `PATH` (the install script does this; open a new terminal).
 
 **A library fails to build.** cxpm shows the last lines of the library's build
 log. Common causes: a missing system package the library needs, or a compiler
@@ -417,6 +436,9 @@ doctest = "2"
 | `CXPM_HOME` | where the cache lives (default `~/.cxpm`) |
 | `CXPM_REGISTRY` | use this folder of recipes instead of the built-in registry |
 
+cxpm uses the `ninja` on your `PATH`; without one, it downloads ninja
+1.13.2 once into `~/.cxpm/tools` (checked by sha256) and uses that.
+
 ### Current limitations
 
 - Only one version of each library per project (C++ can't link two).
@@ -451,6 +473,9 @@ cargo test --workspace --no-fail-fast
 - `scripts/check-registry.sh` builds every registry library from upstream
   (needs the network). The manual "Registry check" GitHub workflow runs it on
   Linux, macOS and Windows.
+- `scripts/check-install.sh` tests `install.sh` offline. The "Release" workflow
+  builds cxpm for every platform and tests both install scripts; pushing a
+  `v*` tag also publishes the release.
 - The plan, decisions and status: [`docs/PLAN.md`](docs/PLAN.md).
   How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -462,6 +487,7 @@ cargo test --workspace --no-fail-fast
 | 3 | Speed: parallel downloads, ~10 ms no-op builds ✅ |
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake`, dev-dependencies ✅ |
 | 5 | Windows (clang + Visual Studio libraries), tested in CI ✅ |
+| 6 | Easy setup: ninja downloaded on demand, install scripts, prebuilt releases ✅ |
 
 ## Community
 

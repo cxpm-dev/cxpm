@@ -7,6 +7,7 @@ mod deps;
 mod export;
 mod fmt;
 mod init;
+mod ninja;
 mod project;
 
 use anyhow::Result;
