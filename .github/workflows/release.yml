@@ -56,12 +56,22 @@ jobs:
         run: |
           if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/check-install.sh; fi
           scripts/check-install.sh dist/cxpm-${{ matrix.target }}.tar.gz
+      # The image's Visual Studio libraries need a newer clang than it ships
+      # (without this, cxpm doctor rightly reports the compiler as broken).
+      - name: Upgrade LLVM (Windows)
+        if: matrix.test == 'ps1'
+        shell: pwsh
+        run: |
+          choco upgrade llvm -y --no-progress
+          echo "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
       - name: Test install.ps1
         if: matrix.test == 'ps1'
         shell: pwsh
         run: |
           $env:CXPM_DOWNLOAD = 'file:///' + ((Resolve-Path dist).Path -replace '\\', '/')
-          ./install.ps1
+          $log = ./install.ps1 *>&1 | Out-String
+          Write-Host $log
+          if ($log -match 'MISSING') { throw 'cxpm doctor reports missing tools' }
           $exe = Join-Path $env:USERPROFILE '.cxpm\bin\cxpm.exe'
           if (-not ((& $exe --version) -like 'cxpm *')) { throw 'installed cxpm does not run' }
           $bin = Join-Path $env:USERPROFILE '.cxpm\bin'
@@ -93,9 +103,6 @@ jobs:
         shell: pwsh
         run: |
           while ($n = Get-Command ninja -ErrorAction SilentlyContinue) { Remove-Item -Force $n.Source }
-          # The image's Visual Studio libraries need a newer clang than it ships.
-          choco upgrade llvm -y --no-progress
-          $env:Path = "C:\Program Files\LLVM\bin;$env:Path"
           $exe = Join-Path $env:USERPROFILE '.cxpm\bin\cxpm.exe'
           Set-Location $env:RUNNER_TEMP
           & $exe init hello

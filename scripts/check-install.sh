@@ -34,8 +34,9 @@ rc="$home/.bashrc"
 
 fail() { echo "FAILED: $*"; exit 1; }
 
-out=$(install) || fail "install.sh exited with an error"
+out=$(install 2>&1) || fail "install.sh exited with an error"
 echo "$out"
+case "$out" in *MISSING*) fail "cxpm doctor reports missing tools" ;; esac
 "$home/.cxpm/bin/cxpm" --version | grep -q '^cxpm ' || fail "installed cxpm doesn't run"
 [ "$(grep -c '.cxpm/bin' "$rc")" = 1 ] || fail "PATH line missing from $rc"
 
