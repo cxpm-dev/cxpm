@@ -79,11 +79,11 @@ jobs:
           Set-Content 'dist/cxpm-${{ matrix.target }}.zip.sha256' "$hash  cxpm-${{ matrix.target }}.zip" -NoNewline
           Write-Host 'ok       install.ps1'
 
-      # The runners have no ninja, so this also checks cxpm downloads its own.
+      # Remove the runner's ninja, so this also checks cxpm downloads its own.
       - name: Smoke test (Linux, macOS)
         if: matrix.test == 'sh'
         run: |
-          ! command -v ninja || { echo "ninja is installed; this test needs it missing"; exit 1; }
+          while p=$(command -v ninja); do sudo rm -f "$p"; hash -r; done
           tar -xzf dist/cxpm-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP"
           cd "$RUNNER_TEMP" && ./cxpm init hello && cd hello
           test "$(../cxpm run)" = "Hello from cxpm!"
@@ -92,7 +92,7 @@ jobs:
         if: matrix.test == 'ps1'
         shell: pwsh
         run: |
-          if (Get-Command ninja -ErrorAction SilentlyContinue) { throw 'ninja is installed; this test needs it missing' }
+          while ($n = Get-Command ninja -ErrorAction SilentlyContinue) { Remove-Item -Force $n.Source }
           # The image's Visual Studio libraries need a newer clang than it ships.
           choco upgrade llvm -y --no-progress
           $env:Path = "C:\Program Files\LLVM\bin;$env:Path"
