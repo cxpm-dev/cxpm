@@ -60,8 +60,9 @@ irm https://github.com/cxpm-dev/cxpm/raw/main/install.ps1 | iex
 
 This puts `cxpm` in `~/.cxpm/bin` (`%USERPROFILE%\.cxpm\bin` on Windows) and
 adds that folder to your `PATH`. Open a new terminal afterwards. Run the same
-command again to update. The script also tells you which of the tools below
-are still missing.
+command again to update. At the end it runs `cxpm doctor`, which checks the
+tools below and prints the command to install whatever is missing. Run
+`cxpm doctor` yourself any time.
 
 > These commands work once cxpm has a public release. Until then, build it from
 > source: install Rust from [rustup.rs](https://rustup.rs), then run
@@ -345,6 +346,7 @@ all for simple checks. Output is only shown for tests that fail.
 | find a library | `cxpm search json` |
 | download everything after cloning a project | `cxpm install` |
 | update libraries to newer versions | `cxpm update` |
+| check your setup | `cxpm doctor` |
 | see all options | `cxpm --help`, `cxpm add --help`, ... |
 
 Messages from cxpm go to stderr, so `cxpm run > out.txt` captures only your
@@ -423,6 +425,21 @@ your project builds with plain CMake, with or without cxpm.
 
 ## Troubleshooting
 
+**Start with `cxpm doctor`.** It checks your compiler (by building and running
+a tiny program), the other tools, and the sanitizers, and prints one command
+that installs whatever is missing on your system:
+
+```
+$ cxpm doctor
+  ok      C++ compiler  c++ (GCC) 15.2.1 (`c++`; compiles and runs a test program)
+  ok      sanitizers    work (debug builds catch memory bugs)
+  ok      ninja         not installed; cxpm downloads ninja 1.13.2 on the first build
+  WARN    cmake         not found (builds most libraries)
+  ...
+To install what's missing:
+  sudo apt install cmake
+```
+
 **"`cmake` was not found on PATH"** (or `git`, `curl`, `clang-format`): install
 that tool (see [Install](#install)) and open a new terminal.
 
@@ -475,6 +492,7 @@ than your Visual Studio. Update LLVM.
 | `cxpm add <pkg>... [--dev] [--git/--path/--url ...]` | Add libraries to `cxpm.toml` and install them |
 | `cxpm remove <pkg>...` | Remove libraries (alias `rm`) |
 | `cxpm search [term]` | List registry packages |
+| `cxpm doctor` | Check the tools cxpm uses (and that the compiler really works); print the command to install what's missing |
 | `cxpm install [build flags]` | Fetch and build libraries only, following `cxpm.lock` |
 | `cxpm update [build flags]` | Like `install`, but pick the newest allowed versions and rewrite `cxpm.lock` |
 
@@ -580,6 +598,7 @@ cargo test --workspace --no-fail-fast
 | 6 | Easy setup: ninja downloaded on demand, install scripts, prebuilt releases ✅ |
 | 7 | Bun-style workflow: `cxpm run file.cpp`, `--watch`, sanitizers + warnings by default ✅ |
 | 8 | Templates: `cxpm init --template app/cli/lib` ✅ |
+| 9 | `cxpm doctor`: check your setup, get the install command ✅ |
 
 ## Community
 

@@ -78,27 +78,10 @@ else
   say "Added $bin to PATH in $rc"
 fi
 
-# Another program called cxpm (libXpm ships one) must not win.
-other=$(PATH="$bin:$PATH" command -v cxpm || true)
-if [ "$other" != "$bin/cxpm" ]; then
-  say "warning: \`cxpm\` runs $other; make sure $bin comes first on PATH."
-fi
-
-# What cxpm still needs from the system.
-missing=""
-command -v c++ >/dev/null || command -v clang++ >/dev/null || command -v g++ >/dev/null \
-  || missing="$missing a C++ compiler,"
-for tool in git cmake; do command -v "$tool" >/dev/null || missing="$missing $tool,"; done
-if [ -n "$missing" ]; then
-  say ""
-  say "cxpm also needs:${missing%,}."
-  if [ "$(uname -s)" = Darwin ]; then
-    say "  Install them with: xcode-select --install && brew install cmake"
-  else
-    say "  e.g. sudo apt install build-essential git cmake   (Debian/Ubuntu)"
-    say "       sudo pacman -S base-devel git cmake           (Arch)"
-  fi
-fi
+# What cxpm still needs from the system, and how to install it. With PATH as
+# it will be in a new terminal (doctor also warns if another `cxpm` wins).
+say ""
+PATH="$bin:$PATH" "$bin/cxpm" doctor || true
 
 say ""
 say "Open a new terminal (or run: export PATH=\"$bin:\$PATH\"), then:"

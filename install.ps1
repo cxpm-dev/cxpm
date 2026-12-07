@@ -54,17 +54,10 @@ if ($env:CXPM_NO_MODIFY_PATH -eq '1') {
     }
 }
 
-# What cxpm still needs from the system.
-$missing = @()
-if (-not (Get-Command clang++ -ErrorAction SilentlyContinue)) { $missing += 'LLVM (clang++)' }
-foreach ($t in 'git', 'cmake') { if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { $missing += $t } }
-if ($missing) {
-    Write-Host ""
-    Write-Host "cxpm also needs: $($missing -join ', '), and Visual Studio (or its Build Tools)"
-    Write-Host "with the 'Desktop development with C++' workload. For example:"
-    Write-Host "  winget install LLVM.LLVM Git.Git Kitware.CMake"
-}
-
+# What cxpm still needs from the system, and how to install it.
+Write-Host ""
+$env:Path = "$bin;$env:Path"   # as it will be in a new terminal
+& $exe doctor
 Write-Host ""
 Write-Host "Open a new terminal, then:"
 Write-Host "  cxpm init hello; cd hello; cxpm run"

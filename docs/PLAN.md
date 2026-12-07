@@ -79,6 +79,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 6 | Easy setup: ninja downloaded on demand, prebuilt releases, `install.sh` / `install.ps1` | ✅ done (private release v0.1.0) |
 | 7 | Bun-style workflow from the ideas table: single-file run, watch mode, safe debug defaults | ✅ done (v0.2.0) |
 | 8 | Templates: `cxpm init --template app/cli/lib` | ✅ done |
+| 9 | `cxpm doctor` | ✅ done |
 
 ### Phase gates (must pass before moving on)
 
@@ -240,6 +241,20 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
   the lib from another project. Runs in the Registry check workflow.
 - Not done: a game template (no SDL/raylib recipe yet); user-defined/remote templates.
 
+## Phase 9 as built: `cxpm doctor`
+
+- `cli/src/doctor.rs`. Checks: the compiler (`$CXX` or `c++`, as builds use it) by compiling
+  and running a small program (catches e.g. Windows without the Visual Studio libraries);
+  sanitizers by compiling with `-fsanitize=address,undefined` (not on Windows); ninja (on PATH,
+  or "cxpm downloads it"); cmake (recommended); git, curl, tar (required); pkg-config,
+  clang-format (optional). Warns if another `cxpm` comes first on PATH (libXpm).
+- Prints one install command for everything missing: `Manager::detect` (macOS → brew, Windows →
+  winget, Linux → `/etc/os-release` `ID`/`ID_LIKE`: apt, pacman, dnf; else generic advice) and
+  `install_command` (package names per manager). Both pure and unit-tested.
+- Exit code 1 only when a required tool is missing.
+- install.sh / install.ps1 run `cxpm doctor` at the end (with the new PATH) instead of their own
+  checks.
+
 ## Ideas from Bun (besides package management), 2026-12-07
 
 Discussed with the owner; the owner picks the order. Setup (Phase 6) came first; then the owner
@@ -257,9 +272,9 @@ asked for the next item on the list (single-file run, Phase 7).
 | fast, pretty output | colors, one-line progress, short errors with a suggested fix | ongoing |
 | (setup) | `cxpm doctor`: list missing tools with the install command for this OS | small |
 
-Done: single-file run, watch mode, safe debug defaults (Phase 7), templates (Phase 8). Next
-candidates from the table: `cxpm dist` / cross-compiling, `[scripts]`, `cxpm doctor`,
-downloading a compiler when none is found, output polish.
+Done: single-file run, watch mode, safe debug defaults (Phase 7), templates (Phase 8),
+`cxpm doctor` (Phase 9). Next candidates: downloading a compiler when none is found (suggested
+next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 
 ## What's next (no phase assigned yet)
 

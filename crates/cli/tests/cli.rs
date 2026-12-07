@@ -411,3 +411,35 @@ fn init_from_a_template() {
         "{manifest}"
     );
 }
+
+#[test]
+fn doctor_reports_a_missing_compiler() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_cxpm"));
+    cmd.arg("doctor")
+        .current_dir(tmp.path())
+        .env("CXX", "no-such-compiler-xyz");
+    let o = cmd.output().unwrap();
+    assert!(!o.status.success());
+    let err = stderr(&o);
+    assert!(
+        err.contains("MISSING C++ compiler  `no-such-compiler-xyz` not found"),
+        "{err}"
+    );
+    assert!(err.contains("ninja"), "{err}");
+}
+
+#[test]
+fn doctor_passes_where_ci_has_every_tool() {
+    if !have(&["ninja", "cmake", "git", "curl", "tar"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let o = cxpm(tmp.path(), &["doctor"]);
+    assert_ok(&o);
+    assert!(
+        stderr(&o).contains("ok      C++ compiler"),
+        "{}",
+        stderr(&o)
+    );
+}

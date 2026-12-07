@@ -1,0 +1,403 @@
+//! `cxpm doctor`: check that everything cxpm needs is installed, and say how
+//! to install what's missing on this system.
+
+use anyhow::{Result, bail};
+use cxpm_fetch::{Store, tools};
+use std::path::Path;
+use std::process::Command;
+use std::{env, fs};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Need {
+    /// cxpm can't build anything without it.
+    Required,
+    /// Most libraries need it.
+    Recommended,
+    /// Only for one feature.
+    Optional,
+}
+
+/// A tool cxpm runs, and the package that provides it per package manager.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Compiler,
+    Cmake,
+    Git,
+    Curl,
+    Tar,
+    PkgConfig,
+    ClangFormat,
+    Sanitizers,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Manager {
+    Apt,
+    Pacman,
+    Dnf,
+    Brew,
+    Winget,
+}
+
+impl Manager {
+    /// The package manager for this system. `os_release` is the text of
+    /// `/etc/os-release` on Linux.
+    pub fn detect(os: &str, os_release: Option<&str>) -> Option<Manager> {
+        match os {
+            "macos" => Some(Manager::Brew),
+            "windows" => Some(Manager::Winget),
+            "linux" => {
+                let text = os_release?;
+                let ids: Vec<&str> = text
+                    .lines()
+                    .filter_map(|l| l.strip_prefix("ID=").or(l.strip_prefix("ID_LIKE=")))
+                    .flat_map(|v| v.trim_matches('"').split_whitespace())
+                    .collect();
+                let any = |names: &[&str]| ids.iter().any(|i| names.contains(i));
+                if any(&["debian", "ubuntu"]) {
+                    Some(Manager::Apt)
+                } else if any(&["arch"]) {
+                    Some(Manager::Pacman)
+                } else if any(&["fedora", "rhel", "centos"]) {
+                    Some(Manager::Dnf)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn package(self, tool: Tool) -> Option<&'static str> {
+        use Manager::*;
+        use Tool::*;
+        Some(match (self, tool) {
+            (Apt, Compiler) => "build-essential",
+            (Pacman, Compiler) => "base-devel",
+            (Dnf, Compiler) => "gcc-c++",
+            (Brew, Compiler) => return None, // xcode-select, see install_command
+            (Winget, Compiler) => "LLVM.LLVM",
+            (Apt | Pacman | Brew | Dnf, Cmake) => "cmake",
+            (Winget, Cmake) => "Kitware.CMake",
+            (Winget, Git) => "Git.Git",
+            (_, Git) => "git",
+            (Winget, Curl | Tar) => return None, // part of Windows 10+
+            (_, Curl) => "curl",
+            (_, Tar) => "tar",
+            (Apt, PkgConfig) => "pkg-config",
+            (Pacman | Brew | Dnf, PkgConfig) => "pkgconf",
+            (Winget, PkgConfig) => return None, // optional on Windows
+            (Apt | Brew, ClangFormat) => "clang-format",
+            (Pacman, ClangFormat) => "clang",
+            (Dnf, ClangFormat) => "clang-tools-extra",
+            (Winget, ClangFormat) => "LLVM.LLVM",
+            (Apt | Pacman, Sanitizers) => return None, // come with the compiler
+            (Dnf, Sanitizers) => "libasan libubsan",
+            (Brew | Winget, Sanitizers) => return None,
+        })
+    }
+}
+
+/// One command that installs every tool in `missing`.
+pub fn install_command(manager: Manager, missing: &[Tool]) -> Vec<String> {
+    let mut packages: Vec<&str> = Vec::new();
+    for p in missing.iter().filter_map(|t| manager.package(*t)) {
+        if !packages.contains(&p) {
+            packages.push(p);
+        }
+    }
+    let mut commands = Vec::new();
+    if manager == Manager::Brew && missing.contains(&Tool::Compiler) {
+        commands.push("xcode-select --install".to_string());
+    }
+    if manager == Manager::Winget && missing.contains(&Tool::Compiler) {
+        commands.push(
+            "Install Visual Studio Build Tools with \"Desktop development with C++\" \
+             (https://visualstudio.microsoft.com/downloads/)"
+                .to_string(),
+        );
+    }
+    if !packages.is_empty() {
+        let list = packages.join(" ");
+        commands.push(match manager {
+            Manager::Apt => format!("sudo apt install {list}"),
+            Manager::Pacman => format!("sudo pacman -S --needed {list}"),
+            Manager::Dnf => format!("sudo dnf install {list}"),
+            Manager::Brew => format!("brew install {list}"),
+            Manager::Winget => format!("winget install {list}"),
+        });
+    }
+    commands
+}
+
+struct Check {
+    tool: Option<Tool>,
+    name: &'static str,
+    need: Need,
+    /// Ok: what was found. Err: what's wrong.
+    result: Result<String, String>,
+}
+
+/// First line of `program --version`, or why it couldn't run.
+fn version(program: &str) -> Result<String, String> {
+    let Some(path) = tools::find_on_path(program, &env::var_os("PATH").unwrap_or_default()) else {
+        return Err("not found".into());
+    };
+    match Command::new(&path).arg("--version").output() {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let line: String = text
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim()
+                .chars()
+                .take(60)
+                .collect();
+            Ok(if line.is_empty() {
+                path.display().to_string()
+            } else {
+                line
+            })
+        }
+        Err(e) => Err(format!(
+            "found at {}, but it doesn't run: {e}",
+            path.display()
+        )),
+    }
+}
+
+/// Compile and run a tiny program with `cxx` (and `flags`), the way builds do.
+fn compiles(cxx: &str, flags: &[&str]) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let src = dir.path().join("check.cpp");
+    let exe = dir
+        .path()
+        .join(if cfg!(windows) { "check.exe" } else { "check" });
+    fs::write(
+        &src,
+        "#include <iostream>\n#include <vector>\nint main() { std::vector<int> v{1, 2}; \
+         std::cout << v.size() << '\\n'; }\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(cxx);
+    cmd.args(["-std=c++20"])
+        .args(flags)
+        .arg(&src)
+        .arg("-o")
+        .arg(&exe);
+    if cfg!(windows) {
+        cmd.arg("-fms-runtime-lib=dll");
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("`{cxx}` doesn't run: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let last: Vec<&str> = err.lines().rev().take(3).collect();
+        return Err(format!(
+            "can't compile a test program: {}",
+            last.into_iter().rev().collect::<Vec<_>>().join(" / ")
+        ));
+    }
+    match Command::new(&exe).output() {
+        Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "2" => Ok(()),
+        Ok(o) => Err(format!(
+            "the test program built but failed when run: {}",
+            String::from_utf8_lossy(&o.stderr)
+                .lines()
+                .next()
+                .unwrap_or("")
+        )),
+        Err(e) => Err(format!("the test program built but doesn't start: {e}")),
+    }
+}
+
+pub fn doctor() -> Result<()> {
+    let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
+    let mut checks = Vec::new();
+
+    let compiler = version(&cxx)
+        .map_err(|e| format!("`{cxx}` {e} (set CXX to use another compiler)"))
+        .and_then(|v| compiles(&cxx, &[]).map(|_| v));
+    let compiler_ok = compiler.is_ok();
+    checks.push(Check {
+        tool: Some(Tool::Compiler),
+        name: "C++ compiler",
+        need: Need::Required,
+        result: compiler.map(|v| format!("{v} (`{cxx}`; compiles and runs a test program)")),
+    });
+    if compiler_ok && !cfg!(windows) {
+        checks.push(Check {
+            tool: Some(Tool::Sanitizers),
+            name: "sanitizers",
+            need: Need::Recommended,
+            result: compiles(&cxx, &["-fsanitize=address,undefined"])
+                .map(|_| "work (debug builds catch memory bugs)".into())
+                .map_err(|e| format!("{e}; or set `sanitize = false` in cxpm.toml")),
+        });
+    }
+    checks.push(Check {
+        tool: None,
+        name: "ninja",
+        need: Need::Optional,
+        result: Ok(match version("ninja") {
+            Ok(v) => format!("{v} (on PATH)"),
+            Err(_) => format!(
+                "not installed; cxpm downloads ninja {} on the first build",
+                tools::NINJA_VERSION
+            ),
+        }),
+    });
+    for (tool, name, need, note) in [
+        (
+            Tool::Cmake,
+            "cmake",
+            Need::Recommended,
+            "builds most libraries",
+        ),
+        (Tool::Git, "git", Need::Required, "downloads libraries"),
+        (Tool::Curl, "curl", Need::Required, "downloads libraries"),
+        (Tool::Tar, "tar", Need::Required, "unpacks libraries"),
+        (
+            Tool::PkgConfig,
+            "pkg-config",
+            Need::Optional,
+            "link details for some libraries",
+        ),
+        (
+            Tool::ClangFormat,
+            "clang-format",
+            Need::Optional,
+            "only for `cxpm fmt`",
+        ),
+    ] {
+        checks.push(Check {
+            tool: Some(tool),
+            name,
+            need,
+            result: version(name).map_err(|e| format!("{e} ({note})")),
+        });
+    }
+
+    let me = env::current_exe().ok();
+    eprintln!(
+        "cxpm {} ({})",
+        env!("CARGO_PKG_VERSION"),
+        me.as_deref()
+            .map(Path::display)
+            .map(|d| d.to_string())
+            .unwrap_or_default()
+    );
+    if let Ok(home) = Store::default_root() {
+        eprintln!("cache: {}", home.display());
+    }
+    eprintln!();
+    for c in &checks {
+        let (mark, text) = match (&c.result, c.need) {
+            (Ok(v), _) => ("ok", v.as_str()),
+            (Err(e), Need::Optional) => ("--", e.as_str()),
+            (Err(e), Need::Recommended) => ("WARN", e.as_str()),
+            (Err(e), Need::Required) => ("MISSING", e.as_str()),
+        };
+        eprintln!("  {mark:<8}{:<14}{text}", c.name);
+    }
+
+    // Another program called `cxpm` (libXpm ships one) must not come first.
+    if let (Some(me), Some(first)) = (
+        me.and_then(|p| p.canonicalize().ok()),
+        tools::find_on_path("cxpm", &env::var_os("PATH").unwrap_or_default())
+            .and_then(|p| p.canonicalize().ok()),
+    ) && me != first
+    {
+        eprintln!(
+            "\n  WARN    `cxpm` on your PATH is {}, not this cxpm.\n          \
+             Put {} first on PATH.",
+            first.display(),
+            me.parent()
+                .map(Path::display)
+                .map(|d| d.to_string())
+                .unwrap_or_default()
+        );
+    }
+
+    let missing: Vec<Tool> = checks
+        .iter()
+        .filter(|c| c.result.is_err())
+        .filter_map(|c| c.tool)
+        .collect();
+    let required_missing = checks
+        .iter()
+        .any(|c| c.result.is_err() && c.need == Need::Required);
+    eprintln!();
+    if missing.is_empty() {
+        eprintln!("Everything cxpm uses is installed.");
+        return Ok(());
+    }
+    let os_release = fs::read_to_string("/etc/os-release").ok();
+    match Manager::detect(env::consts::OS, os_release.as_deref()) {
+        Some(m) => {
+            let commands = install_command(m, &missing);
+            if !commands.is_empty() {
+                eprintln!("To install what's missing:");
+                for c in commands {
+                    eprintln!("  {c}");
+                }
+            }
+        }
+        None => eprintln!("Install the missing tools with your system's package manager."),
+    }
+    if required_missing {
+        bail!("cxpm can't build projects until the MISSING tools are installed");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_package_managers() {
+        let detect = |text: &str| Manager::detect("linux", Some(text));
+        assert_eq!(detect("ID=ubuntu\nID_LIKE=debian\n"), Some(Manager::Apt));
+        assert_eq!(
+            detect("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n"),
+            Some(Manager::Apt)
+        );
+        assert_eq!(detect("ID=arch\n"), Some(Manager::Pacman));
+        assert_eq!(
+            detect("ID=endeavouros\nID_LIKE=arch\n"),
+            Some(Manager::Pacman)
+        );
+        assert_eq!(
+            detect("ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n"),
+            Some(Manager::Dnf)
+        );
+        assert_eq!(detect("ID=alpine\n"), None);
+        assert_eq!(Manager::detect("linux", None), None);
+        assert_eq!(Manager::detect("macos", None), Some(Manager::Brew));
+        assert_eq!(Manager::detect("windows", None), Some(Manager::Winget));
+    }
+
+    #[test]
+    fn one_install_command_per_system() {
+        use Tool::*;
+        assert_eq!(
+            install_command(Manager::Apt, &[Compiler, Cmake, ClangFormat]),
+            ["sudo apt install build-essential cmake clang-format"]
+        );
+        assert_eq!(
+            install_command(Manager::Pacman, &[Cmake, ClangFormat, Sanitizers]),
+            ["sudo pacman -S --needed cmake clang"]
+        );
+        assert_eq!(
+            install_command(Manager::Brew, &[Compiler, Cmake]),
+            ["xcode-select --install", "brew install cmake"]
+        );
+        let win = install_command(Manager::Winget, &[Compiler, ClangFormat, Curl]);
+        assert!(win[0].contains("Visual Studio Build Tools"));
+        assert_eq!(win[1], "winget install LLVM.LLVM"); // compiler and clang-format: one package
+        assert!(install_command(Manager::Apt, &[Sanitizers]).is_empty());
+    }
+}
