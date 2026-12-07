@@ -76,7 +76,8 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 3 | Speed: parallel fetch, no-op build under 200 ms, warm install under 1 s, enforced by tests | ✅ done |
 | 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake`, dev-dependencies | ✅ done |
 | 5 | Windows (clang + Visual Studio libraries), Windows CI | ✅ done |
-| 6 | Easy setup: ninja downloaded on demand, prebuilt releases, `install.sh` / `install.ps1` | 🔨 built; first release not cut yet |
+| 6 | Easy setup: ninja downloaded on demand, prebuilt releases, `install.sh` / `install.ps1` | ✅ done (private release v0.1.0) |
+| 7 | Bun-style workflow from the ideas table: single-file run, then watch mode, safe debug defaults | 🔨 single-file run done |
 
 ### Phase gates (must pass before moving on)
 
@@ -190,9 +191,23 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
   and `cxpm.dev/install.ps1` when going public.
 - No prebuilt ARM Linux / ARM Windows builds yet (no free ARM runners for private repos).
 
+## Phase 7 as built so far
+
+- **`cxpm run file.cpp`** (`cli/src/script.rs`): an argument ending in `.cpp/.cc/.cxx/.c++` is a
+  file, not a target. `// cxpm:` comment lines anywhere in the file list registry packages
+  (`fmt`, `fmt@11`; bare name = `*`) and `std=c++NN`. cxpm generates a native manifest (text,
+  parsed through the normal validation) for a hidden project at
+  `$CXPM_HOME/scripts/<name>-<hash of the absolute, dot-free path>/` (lockfile, build dir,
+  `compile_commands.json` live there). The one target has `root` = the file's folder, so
+  `#include "x.h"` next to the file works and nothing is written there. The program runs in the
+  caller's directory. Only registry packages, not git/url/path (keep it simple; use a project).
+- Known gap: clangd doesn't see the hidden `compile_commands.json`, so editors show missing
+  headers for script libraries.
+
 ## Ideas from Bun (besides package management), 2026-12-07
 
-Discussed with the owner; the owner picks the order. Setup (above) came first.
+Discussed with the owner; the owner picks the order. Setup (Phase 6) came first; then the owner
+asked for the next item on the list (single-file run, Phase 7).
 
 | Bun | cxpm idea | Size |
 |---|---|---|

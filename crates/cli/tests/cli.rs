@@ -246,3 +246,40 @@ fn compile_errors_fail_the_build() {
     assert!(!o.status.success());
     assert!(stderr(&o).contains("build failed"), "{}", stderr(&o));
 }
+
+#[test]
+fn run_a_single_file_without_a_project() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let dir = tmp.path().join("work");
+    fs::create_dir_all(dir.join("sub")).unwrap();
+    fs::write(
+        dir.join("util.h"),
+        "inline int twice(int x) { return 2 * x; }\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("hi.cpp"),
+        "// cxpm: std=c++17\n#include <iostream>\n#include \"util.h\"\n\
+         int main(int argc, char** argv) {\n\
+             std::cout << (argc > 1 ? argv[1] : \"none\") << ' ' << twice(21) << '\\n';\n\
+         #if __cplusplus == 201703L\n    std::cout << \"c++17\\n\";\n#endif\n}\n",
+    )
+    .unwrap();
+
+    let o = cxpm_with_home(&dir, &home, &["run", "hi.cpp", "--", "arg"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "arg 42\nc++17\n");
+
+    // The same file reached another way uses the same hidden project.
+    let o = cxpm_with_home(&dir.join("sub"), &home, &["run", "../hi.cpp"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "none 42\nc++17\n");
+    assert_eq!(fs::read_dir(home.join("scripts")).unwrap().count(), 1);
+
+    let o = cxpm_with_home(&dir, &home, &["run", "missing.cpp"]);
+    assert_fails_with(&o, "missing.cpp");
+}

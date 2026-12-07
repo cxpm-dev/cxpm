@@ -36,6 +36,8 @@ pub struct Project {
     pub cfg: BuildConfig,
     /// C++ compiler: `$CXX`, or `c++`.
     pub cxx: String,
+    /// `cxpm run file.cpp`: the one file this hidden project builds.
+    pub script: Option<PathBuf>,
 }
 
 impl Project {
@@ -45,7 +47,15 @@ impl Project {
         let text =
             fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
         let manifest: Manifest = text.parse()?;
+        Ok(Project::new(root, manifest, opts, extra_args))
+    }
 
+    pub fn new(
+        root: PathBuf,
+        manifest: Manifest,
+        opts: &BuildOpts,
+        extra_args: Vec<String>,
+    ) -> Project {
         let backend = match opts.backend {
             Some(BackendArg::Cmake) => Backend::Cmake,
             Some(BackendArg::Native) => Backend::Native,
@@ -66,13 +76,14 @@ impl Project {
             std: manifest.package.std.clone(),
             extra_args,
         };
-        Ok(Project {
+        Project {
             root,
             manifest,
             backend,
             cfg,
             cxx: env::var("CXX").unwrap_or_else(|_| "c++".to_string()),
-        })
+            script: None,
+        }
     }
 
     pub fn build_dir(&self) -> PathBuf {
