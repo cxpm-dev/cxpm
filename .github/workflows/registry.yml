@@ -1,0 +1,50 @@
+name: Registry check
+
+# Builds every built-in recipe from upstream on each OS (scripts/check-registry.sh).
+# Uses the network, so it only runs when started by hand:
+#   gh workflow run registry.yml            # every recipe
+#   gh workflow run registry.yml -f packages="fmt glm"
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Space-separated recipe names (empty = all)
+        required: false
+        default: ""
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: registry (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake pkg-config
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja cmake pkgconf
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ninja pkgconfiglite -y --no-progress
+          choco upgrade llvm -y --no-progress
+          echo "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
+          # Plain CMake (the export step) must use the same compiler as cxpm,
+          # not the MinGW g++ that is also on the image's PATH.
+          echo "CC=clang" >> $env:GITHUB_ENV
+          echo "CXX=clang++" >> $env:GITHUB_ENV
+      - run: scripts/check-registry.sh ${{ inputs.packages }}
