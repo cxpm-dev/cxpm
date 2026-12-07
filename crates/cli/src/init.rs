@@ -1,10 +1,11 @@
+use crate::templates::{self, Template};
 use anyhow::{Context, Result, bail};
 use cxpm_manifest::{Backend, Manifest};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
-pub fn init(path: Option<PathBuf>, name: Option<String>) -> Result<()> {
+pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Template>) -> Result<()> {
     let dir = match path {
         Some(p) => p,
         None => env::current_dir()?,
@@ -28,7 +29,8 @@ pub fn init(path: Option<PathBuf>, name: Option<String>) -> Result<()> {
     Manifest::new_bin(&name)
         .with_context(|| format!("`{name}` is not a valid package name; pass --name"))?;
 
-    let use_cmake = dir.join("CMakeLists.txt").is_file() && {
+    // Asking for a template means a new cxpm project, whatever is already there.
+    let use_cmake = template.is_none() && dir.join("CMakeLists.txt").is_file() && {
         eprintln!("Found a CMakeLists.txt in {}.", dir.display());
         ask(
             "Use it to build this project? [Y/n] ",
@@ -41,18 +43,64 @@ pub fn init(path: Option<PathBuf>, name: Option<String>) -> Result<()> {
         Backend::Native
     };
 
-    fs::write(&manifest_path, manifest_text(&name, backend))?;
+    let template = template.unwrap_or_default();
+    let rendered = templates::render(template, &name);
+    let mut text = manifest_text(&name, backend);
     if !use_cmake {
-        write_if_missing(&dir.join("src/main.cpp"), MAIN_CPP)?;
+        text = with_template(text, &rendered)?;
+    }
+    // Never write a cxpm.toml that cxpm itself would reject.
+    text.parse::<Manifest>()
+        .context("internal error: the generated cxpm.toml is invalid")?;
+
+    fs::write(&manifest_path, text)?;
+    if !use_cmake {
+        for (path, contents) in &rendered.files {
+            write_if_missing(&dir.join(path), contents)?;
+        }
     }
     write_if_missing(&dir.join(".gitignore"), GITIGNORE)?;
 
     eprintln!("Created `{name}` in {}", dir.display());
     if use_cmake {
         eprintln!("  cxpm builds it with your CMakeLists.txt (backend = \"cmake\")");
+        eprintln!("  cxpm run    build and run it");
+        return Ok(());
     }
-    eprintln!("  cxpm run    build and run it");
+    let width = rendered
+        .next
+        .iter()
+        .map(|(c, _)| c.len())
+        .max()
+        .unwrap_or(0);
+    for (command, what) in &rendered.next {
+        eprintln!("  {command:<width$}   {what}");
+    }
     Ok(())
+}
+
+/// Add a template's libraries (newest registry versions, like `cxpm add`; they
+/// download on the first build) and extra sections to the manifest text.
+fn with_template(mut text: String, rendered: &templates::Rendered) -> Result<String> {
+    let registry = crate::deps::registry()?;
+    let version = |name: &str| -> Result<String> {
+        registry
+            .get(name)
+            .and_then(|p| p.latest())
+            .map(|v| v.to_string())
+            .with_context(|| format!("the template needs `{name}`, which isn't in the registry"))
+    };
+    for dep in rendered.dependencies {
+        text.push_str(&format!("{dep} = \"{}\"\n", version(dep)?));
+    }
+    if !rendered.dev_dependencies.is_empty() {
+        text.push_str("\n# Only for tests (`cxpm add --dev`).\n[dev-dependencies]\n");
+        for dep in rendered.dev_dependencies {
+            text.push_str(&format!("{dep} = \"{}\"\n", version(dep)?));
+        }
+    }
+    text.push_str(&rendered.manifest_extra);
+    Ok(text)
 }
 
 /// The new `cxpm.toml`: every setting written out, with a comment saying what
@@ -108,13 +156,6 @@ fn ask(question: &str, input: &mut impl BufRead) -> Result<bool> {
         }
     }
 }
-
-const MAIN_CPP: &str = r#"#include <iostream>
-
-int main() {
-    std::cout << "Hello from cxpm!\n";
-}
-"#;
 
 const GITIGNORE: &str = "/build/\n/compile_commands.json\n";
 
