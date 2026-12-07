@@ -10,6 +10,7 @@ mod init;
 mod ninja;
 mod project;
 mod script;
+mod watch;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -47,6 +48,9 @@ enum Cmd {
         target: Option<String>,
         #[command(flatten)]
         opts: BuildOpts,
+        /// Rebuild and restart the program whenever a source file changes
+        #[arg(long, short)]
+        watch: bool,
         /// Arguments passed to the program
         #[arg(last = true)]
         program_args: Vec<String>,
@@ -60,6 +64,9 @@ enum Cmd {
         /// Show the output of passing tests too
         #[arg(long, short)]
         verbose: bool,
+        /// Run the tests again whenever a source file changes
+        #[arg(long, short)]
+        watch: bool,
         /// Arguments passed to every test program
         #[arg(last = true)]
         test_args: Vec<String>,
@@ -136,12 +143,21 @@ fn run_cli(cli: Cli) -> Result<()> {
         Cmd::Run {
             target,
             opts,
+            watch,
             program_args,
-        } => build::run(target, &opts, &program_args),
+        } => build::run(target, &opts, &program_args, watch),
         Cmd::Test {
             filter,
             opts,
             verbose,
+            watch: true,
+            test_args,
+        } => build::test_watch(filter, &opts, verbose, &test_args),
+        Cmd::Test {
+            filter,
+            opts,
+            verbose,
+            watch: false,
             test_args,
         } => build::test(filter, &opts, verbose, &test_args),
         Cmd::Fmt { check } => fmt::fmt(check),

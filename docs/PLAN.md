@@ -77,7 +77,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake`, dev-dependencies | ✅ done |
 | 5 | Windows (clang + Visual Studio libraries), Windows CI | ✅ done |
 | 6 | Easy setup: ninja downloaded on demand, prebuilt releases, `install.sh` / `install.ps1` | ✅ done (private release v0.1.0) |
-| 7 | Bun-style workflow from the ideas table: single-file run, then watch mode, safe debug defaults | 🔨 single-file run done |
+| 7 | Bun-style workflow from the ideas table: single-file run, then watch mode, safe debug defaults | 🔨 single-file run + watch done |
 
 ### Phase gates (must pass before moving on)
 
@@ -203,6 +203,14 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
   caller's directory. Only registry packages, not git/url/path (keep it simple; use a project).
 - Known gap: clangd doesn't see the hidden `compile_commands.json`, so editors show missing
   headers for script libraries.
+- **`--watch`** on `cxpm run` and `cxpm test` (`cli/src/watch.rs`): polls mtimes + sizes every
+  300 ms (no `notify` dependency). Watches source/header extensions, `cxpm.toml`,
+  `CMakeLists.txt`, `*.cmake` under the project root, skipping `build/`, `build-cmake/`,
+  `target/` and hidden folders; cxpm's own outputs (`cxpm.lock`, `compile_commands.json`) never
+  match, so it can't trigger itself. For `run file.cpp`: only the file's folder, not
+  subfolders. On a change the running program is killed, then rebuild + restart; build errors
+  are printed and the watch continues. Not watched: `path` dependencies' sources.
+  If cxpm itself is killed from outside (not Ctrl+C), a running program keeps running.
 
 ## Ideas from Bun (besides package management), 2026-12-07
 
