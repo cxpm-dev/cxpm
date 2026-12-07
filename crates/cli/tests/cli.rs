@@ -334,3 +334,43 @@ fn run_watch_rebuilds_on_change_and_survives_errors() {
     child.kill().unwrap();
     child.wait().unwrap();
 }
+
+#[test]
+fn debug_builds_catch_memory_bugs_and_warn() {
+    if !have(&["ninja"]) || cfg!(windows) {
+        return; // no sanitizers on Windows yet
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("bug");
+    assert_ok(&cxpm(tmp.path(), &["init", "bug"]));
+    // Reads one past the end of a heap array, and has an unused variable.
+    fs::write(
+        dir.join("src/main.cpp"),
+        "#include <cstdio>\nint main(int argc, char**) {\n  int unused = 1;\n  \
+         int* a = new int[4]{};\n  std::printf(\"%d\\n\", a[argc + 3]);\n  delete[] a;\n}\n",
+    )
+    .unwrap();
+
+    let o = cxpm(&dir, &["run"]);
+    assert!(!o.status.success(), "the bug must be caught");
+    assert!(stderr(&o).contains("AddressSanitizer"), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("unused"),
+        "warning expected: {}",
+        stderr(&o)
+    );
+
+    // Release builds have no sanitizers.
+    let o = cxpm(&dir, &["run", "--release"]);
+    assert!(!stderr(&o).contains("AddressSanitizer"), "{}", stderr(&o));
+
+    // `sanitize = false` turns them off in debug builds too.
+    let manifest = fs::read_to_string(dir.join("cxpm.toml")).unwrap();
+    fs::write(
+        dir.join("cxpm.toml"),
+        manifest.replace("sanitize = true", "sanitize = false"),
+    )
+    .unwrap();
+    let o = cxpm(&dir, &["run"]);
+    assert!(!stderr(&o).contains("AddressSanitizer"), "{}", stderr(&o));
+}

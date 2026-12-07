@@ -66,6 +66,14 @@ fn manifest_text(name: &str, backend: Backend) -> String {
         ),
     };
     let std = format!("std = \"{}\"", cxpm_manifest::DEFAULT_STD);
+    // Only the native backend adds sanitizers; CMake projects set their own flags.
+    let sanitize = match backend {
+        Backend::Native => format!(
+            "{:<22}# debug builds catch memory bugs (AddressSanitizer, UBSan)\n",
+            "sanitize = true"
+        ),
+        Backend::Cmake => String::new(),
+    };
     let backend = format!("backend = \"{value}\"");
     format!(
         "[package]\n\
@@ -75,6 +83,7 @@ fn manifest_text(name: &str, backend: Backend) -> String {
          \n\
          [build]\n\
          {backend:<22}# {comment}\n\
+         {sanitize}\
          \n\
          # Libraries: `cxpm add fmt` writes them here. See `cxpm search`.\n\
          [dependencies]\n"

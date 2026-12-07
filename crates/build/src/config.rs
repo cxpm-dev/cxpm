@@ -8,6 +8,9 @@ pub struct BuildConfig {
     pub lto: bool,
     /// C++ standard, e.g. `c++20`.
     pub std: String,
+    /// Debug builds use AddressSanitizer + UndefinedBehaviorSanitizer.
+    /// The caller turns this off where sanitizers aren't available.
+    pub sanitize: bool,
     /// Passed through to the backend unchanged (everything after `--`).
     pub extra_args: Vec<String>,
 }
