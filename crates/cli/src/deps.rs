@@ -527,6 +527,7 @@ fn build_cmake_dep(
         Some(&prefix),
         cfg!(windows),
     );
+    args.push(crate::ninja::cmake_arg()?);
     args.extend(extra_args.iter().cloned());
     cmake::build(src, &base.join("build"), &args, true, true).map_err(|e| {
         anyhow!(

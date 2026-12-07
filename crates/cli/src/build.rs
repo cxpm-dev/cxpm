@@ -134,7 +134,7 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
         &cxpm_emit::compile_commands_json(&commands),
     )?;
 
-    let mut ninja = Command::new("ninja");
+    let mut ninja = Command::new(crate::ninja::path()?);
     ninja.arg("-C").arg(root).arg("-f").arg(&ninja_file);
     if goal == Goal::Tests {
         ninja.args(
@@ -148,13 +148,7 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
         // Build progress goes to stderr so `cxpm run` stdout is only the program's.
         .stdout(std::io::stderr())
         .status()
-        .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => anyhow!(
-                "`ninja` was not found on PATH. Install it (e.g. `sudo pacman -S ninja`, \
-                 `sudo apt install ninja-build`, `brew install ninja`)"
-            ),
-            _ => anyhow::Error::new(e).context("running ninja"),
-        })?;
+        .map_err(|e| anyhow::Error::new(e).context("running ninja"))?;
     if !status.success() {
         bail!("build failed");
     }
@@ -183,13 +177,14 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         );
     }
     let build_dir = project.build_dir();
-    let args = cmake::configure_args(
+    let mut args = cmake::configure_args(
         &project.cfg,
         cmake::Role::Project,
         &deps.cmake_prefixes,
         None,
         cfg!(windows),
     );
+    args.push(crate::ninja::cmake_arg()?);
     cmake::build(root, &build_dir, &args, false, false).map_err(|e| anyhow!("{e}"))?;
 
     let db = build_dir.join("compile_commands.json");

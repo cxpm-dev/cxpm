@@ -116,6 +116,13 @@ pub fn export_cmake(force: bool) -> Result<()> {
         .collect();
     eprintln!("  Build it with plain CMake:");
     let mut command = "cmake -S . -B build-cmake -G Ninja".to_string();
+    if let Some(ninja) = crate::ninja::managed_if_needed() {
+        let _ = write!(
+            command,
+            " -DCMAKE_MAKE_PROGRAM=\"{}\"",
+            cxpm_build::path_text(&ninja)
+        );
+    }
     if !prefixes.is_empty() {
         let _ = write!(command, " -DCMAKE_PREFIX_PATH=\"{}\"", prefixes.join(";"));
     }

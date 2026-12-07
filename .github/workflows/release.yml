@@ -1,0 +1,126 @@
+name: Release
+
+# Builds cxpm for every platform install.sh / install.ps1 know about, and tests
+# both scripts against the packaged files.
+#   Run by hand (Actions tab, or `gh workflow run release.yml`): build + test only.
+#   Push a tag `v*`: also publish a GitHub release with the files.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, test: sh }
+          - { os: macos-latest, target: aarch64-apple-darwin, test: sh }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, test: ps1 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install musl tools
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --locked -p cxpm-cli --target ${{ matrix.target }}
+
+      - name: Package (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir dist
+          file=cxpm-${{ matrix.target }}.tar.gz
+          tar -czf dist/$file -C target/${{ matrix.target }}/release cxpm
+          cd dist && shasum -a 256 $file > $file.sha256
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          $file = 'cxpm-${{ matrix.target }}.zip'
+          Compress-Archive target/${{ matrix.target }}/release/cxpm.exe "dist/$file"
+          $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash.ToLower()
+          Set-Content "dist/$file.sha256" "$hash  $file" -NoNewline
+
+      - name: Test install.sh
+        if: matrix.test == 'sh'
+        run: |
+          if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/check-install.sh; fi
+          scripts/check-install.sh dist/cxpm-${{ matrix.target }}.tar.gz
+      - name: Test install.ps1
+        if: matrix.test == 'ps1'
+        shell: pwsh
+        run: |
+          $env:CXPM_DOWNLOAD = 'file:///' + ((Resolve-Path dist).Path -replace '\\', '/')
+          ./install.ps1
+          $exe = Join-Path $env:USERPROFILE '.cxpm\bin\cxpm.exe'
+          if (-not ((& $exe --version) -like 'cxpm *')) { throw 'installed cxpm does not run' }
+          $bin = Join-Path $env:USERPROFILE '.cxpm\bin'
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if ($path[0] -ne $bin) { throw "user PATH does not start with $bin" }
+          ./install.ps1   # again: must not add PATH twice
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if (@($path | Where-Object { $_ -eq $bin }).Count -ne 1) { throw 'PATH added twice' }
+          Set-Content "dist/cxpm-${{ matrix.target }}.zip.sha256" 'corrupt'
+          $failed = $false
+          try { ./install.ps1 } catch { $failed = $true }
+          if (-not $failed) { throw 'accepted a bad checksum' }
+          # Restore the real checksum file for the upload.
+          $hash = (Get-FileHash 'dist/cxpm-${{ matrix.target }}.zip' -Algorithm SHA256).Hash.ToLower()
+          Set-Content 'dist/cxpm-${{ matrix.target }}.zip.sha256' "$hash  cxpm-${{ matrix.target }}.zip" -NoNewline
+          Write-Host 'ok       install.ps1'
+
+      # The runners have no ninja, so this also checks cxpm downloads its own.
+      - name: Smoke test (Linux, macOS)
+        if: matrix.test == 'sh'
+        run: |
+          ! command -v ninja || { echo "ninja is installed; this test needs it missing"; exit 1; }
+          tar -xzf dist/cxpm-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP" && ./cxpm init hello && cd hello
+          test "$(../cxpm run)" = "Hello from cxpm!"
+          ls ~/.cxpm/tools/ninja-*/ninja
+      - name: Smoke test (Windows)
+        if: matrix.test == 'ps1'
+        shell: pwsh
+        run: |
+          if (Get-Command ninja -ErrorAction SilentlyContinue) { throw 'ninja is installed; this test needs it missing' }
+          # The image's Visual Studio libraries need a newer clang than it ships.
+          choco upgrade llvm -y --no-progress
+          $env:Path = "C:\Program Files\LLVM\bin;$env:Path"
+          $exe = Join-Path $env:USERPROFILE '.cxpm\bin\cxpm.exe'
+          Set-Location $env:RUNNER_TEMP
+          & $exe init hello
+          Set-Location hello
+          $out = & $exe run
+          if ($LASTEXITCODE -ne 0 -or $out -ne 'Hello from cxpm!') { throw "cxpm run printed: $out" }
+          Get-ChildItem (Join-Path $env:USERPROFILE '.cxpm\tools\ninja-*\ninja.exe')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cxpm-${{ matrix.target }}
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --generate-notes

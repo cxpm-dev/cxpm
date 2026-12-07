@@ -76,6 +76,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 3 | Speed: parallel fetch, no-op build under 200 ms, warm install under 1 s, enforced by tests | ✅ done |
 | 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake`, dev-dependencies | ✅ done |
 | 5 | Windows (clang + Visual Studio libraries), Windows CI | ✅ done |
+| 6 | Easy setup: ninja downloaded on demand, prebuilt releases, `install.sh` / `install.ps1` | 🔨 built; first release not cut yet |
 
 ### Phase gates (must pass before moving on)
 
@@ -165,6 +166,48 @@ CI job (138/138 tests).
 - Lessons: `cmd`'s `if … & cmd2` binds `cmd2` into the `if`; TOML and CMake both
   treat `\` as an escape, so never write raw Windows paths into them.
 
+## Phase 6 as built: easy setup (summary)
+
+Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, nothing else).
+
+- **ninja on demand** (`fetch::tools`, `cli/src/ninja.rs`): the `ninja` on PATH wins; otherwise
+  cxpm downloads the official ninja 1.13.2 release zip for this OS/arch once into
+  `$CXPM_HOME/tools/ninja-1.13.2/`, checks the sha256 pinned in `tools::ninja`, unpacks it with
+  a ~40-line zip reader (`tools::unzip_file`, `miniz_oxide` for deflate; no `unzip` needed).
+  CMake builds get `-DCMAKE_MAKE_PROGRAM=<that ninja>`; `cxpm export cmake` prints it too when
+  there's no ninja on PATH. To bump ninja: change `NINJA_VERSION` and the five sha256s
+  (`gh api repos/ninja-build/ninja/releases/latest` lists them as `digest`).
+- **Releases** (`.github/workflows/release.yml`): builds `cxpm-<target>.tar.gz` (Linux musl
+  static, macOS arm64 + x86_64) and `.zip` (Windows x64) with `.sha256` files, tests both
+  install scripts against them; publishes a GitHub release only for a pushed `v*` tag.
+  `gh workflow run release.yml` = build + test, no release.
+- **Install scripts** (`install.sh`, `install.ps1`, repo root): download the release for this
+  system (`CXPM_DOWNLOAD` overrides the location, `file://` works), verify sha256, install to
+  `~/.cxpm/bin`, put it **first** on PATH (shell rc file / user PATH; idempotent), warn if another
+  `cxpm` still wins, list missing system tools. `scripts/check-install.sh` tests install.sh offline.
+- Not possible yet: the scripts download from GitHub releases, which need the repo to be public
+  (or the files hosted elsewhere, e.g. cxpm.dev). Serve the scripts at `cxpm.dev/install.sh`
+  and `cxpm.dev/install.ps1` when going public.
+- No prebuilt ARM Linux / ARM Windows builds yet (no free ARM runners for private repos).
+
+## Ideas from Bun (besides package management), 2026-12-07
+
+Discussed with the owner; the owner picks the order. Setup (above) came first.
+
+| Bun | cxpm idea | Size |
+|---|---|---|
+| One-line install, brings what it needs | Phase 6 above. Later: offer to download a compiler (clang) when none is found; maybe cmake too | large |
+| `bun file.ts` runs one file | `cxpm run hello.cpp`: compile and run a single file, no project; libraries named in a comment (`// cxpm: fmt`) | small |
+| `--watch` / `--hot` | `cxpm run --watch`, `cxpm test --watch`: rebuild and rerun on save (no-op builds are ~10 ms) | small |
+| Sensible defaults (TS, JSX, .env just work) | Debug builds with warnings + AddressSanitizer/UBSan on by default; release stays clean | small |
+| `bun create <template>` | `cxpm init --template cli/lib/game/tests` | small |
+| `bun build --compile` | `cxpm dist` (release archive); cross-compiling to other OS/CPU via clang/zig | medium–large |
+| scripts in package.json | `[scripts]` table, `cxpm run <script>` | tiny |
+| fast, pretty output | colors, one-line progress, short errors with a suggested fix | ongoing |
+| (setup) | `cxpm doctor`: list missing tools with the install command for this OS | small |
+
+Recommended next phase (not yet chosen by the owner): single-file run, watch mode, safe debug defaults.
+
 ## What's next (no phase assigned yet)
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
@@ -198,6 +241,10 @@ CI job (138/138 tests).
   uses the shared CRT. Registry check passes on all three OSes.
 
 ## Operational notes
+
+- **Name clash:** libXpm (installed on most Linux desktops; Arch `libxpm`, Debian `xpmutils`)
+  ships an unrelated `/usr/bin/cxpm` (XPM file checker). The install scripts put `~/.cxpm/bin`
+  first on PATH and warn when another `cxpm` wins. Worth weighing before the name goes public.
 
 - Pushing: the remote is SSH. On some networks port 22 to github.com times out; pushing over HTTPS
   with `gh` credentials works, but changing anything in `.github/workflows/` needs a token with the
