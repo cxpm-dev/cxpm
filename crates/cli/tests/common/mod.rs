@@ -24,6 +24,28 @@ pub fn cxpm_with_env(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output
     cmd.output().expect("failed to run cxpm")
 }
 
+/// Run cxpm in `dir` with `input` on stdin.
+pub fn cxpm_with_input(dir: &Path, args: &[&str], input: &str) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cxpm"))
+        .args(args)
+        .current_dir(dir)
+        .env("CXPM_HOME", "/nonexistent/cxpm-home")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("failed to run cxpm");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().expect("failed to run cxpm")
+}
+
 /// Output with Windows `\r\n` line endings normalized to `\n`.
 pub fn stdout(o: &Output) -> String {
     String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n")

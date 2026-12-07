@@ -289,21 +289,24 @@ library's headers are visible to all targets. Run a specific program with
 
 ## Using cxpm with an existing CMake project
 
-cxpm can drive a project that already has a `CMakeLists.txt`. Put a
-`cxpm.toml` next to it **without** `backend = "native"`:
+cxpm can drive a project that already has a `CMakeLists.txt`. Run `cxpm init`
+in its folder:
 
-```toml
-[package]
-name = "myproject"
-version = "0.1.0"
 ```
+$ cxpm init
+Found a CMakeLists.txt in /home/you/myproject.
+Use it to build this project? [Y/n]
+```
+
+Press Enter (or `y`) and cxpm writes a `cxpm.toml` that builds with your
+`CMakeLists.txt` and leaves your files alone. Answer `n` to start a separate
+native cxpm project instead. (Without a terminal, for example in a script,
+the answer is yes.)
 
 Then `cxpm add`, `cxpm build`, `cxpm run` and `cxpm test` (which runs `ctest`)
 work as usual. Libraries you add are found with the normal `find_package(...)`
 in your `CMakeLists.txt`; cxpm tells CMake where they are. In this mode the
 libraries themselves must be CMake-based.
-
-(`cxpm init` always makes a new native project, so write this file by hand.)
 
 ---
 
@@ -353,7 +356,7 @@ than your Visual Studio. Update LLVM.
 
 | Command | What it does |
 |---|---|
-| `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` |
+| `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` (asks to use an existing `CMakeLists.txt`) |
 | `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
 | `cxpm run [target] [build flags] [-- args]` | Build, then run a program. Args after `--` go to the program |
 | `cxpm test [filter] [-v] [-- args]` | Build and run the tests |
