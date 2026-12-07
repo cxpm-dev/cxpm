@@ -204,11 +204,22 @@ pub fn pkg_config(prefix: &Path, search: &[PathBuf]) -> Result<Option<Prebuilt>,
         .output()
         .map_err(|e| format!("could not run pkg-config: {e}"))?;
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+        return Err(failure_text(&names, &output.status, &output.stderr));
     }
     Ok(Some(parse_pkg_config(&String::from_utf8_lossy(
         &output.stdout,
     ))))
+}
+
+/// pkg-config's error, or the command and exit status when it printed none
+/// (some Windows builds of pkg-config fail silently).
+fn failure_text(names: &[String], status: &std::process::ExitStatus, stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr).trim().to_string();
+    if text.is_empty() {
+        format!("`pkg-config {}` failed with {status}", names.join(" "))
+    } else {
+        text
+    }
 }
 
 fn pc_names(prefix: &Path) -> Vec<String> {
@@ -329,6 +340,25 @@ mod tests {
     fn dependencies_ignore_passthrough_args() {
         let args = configure_args(&cfg(), Role::Dependency, &[], None, false);
         assert!(!args.contains(&"-DFOO=1".to_string()));
+    }
+
+    #[test]
+    fn silent_pkg_config_failure_still_explains() {
+        let status = Command::new("cargo")
+            .arg("--no-such-flag")
+            .output()
+            .unwrap()
+            .status;
+        let names = ["catch2".to_string(), "catch2-with-main".to_string()];
+        let text = failure_text(&names, &status, b"  \n");
+        assert!(
+            text.starts_with("`pkg-config catch2 catch2-with-main` failed with"),
+            "{text}"
+        );
+        assert_eq!(
+            failure_text(&names, &status, b"no such package\n"),
+            "no such package"
+        );
     }
 
     #[test]

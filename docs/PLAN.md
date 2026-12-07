@@ -157,6 +157,11 @@ CI job (138/138 tests).
 - Requirements: Visual Studio (or Build Tools) for the C++ libraries, LLVM new enough
   for that Visual Studio (VS 2026 needs clang 22+), ninja, cmake, git; pkg-config is
   optional (without it, CMake dependencies link by their `.lib` files only).
+- Every CMake build on Windows (dependencies and `backend = "cmake"` projects) gets
+  `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL`, and `cxpm export cmake` sets it too: the
+  MSVC libraries refuse to link debug-runtime and release-runtime objects together
+  (`_ITERATOR_DEBUG_LEVEL` / `RuntimeLibrary` mismatch), and dependencies are always release.
+  googletest needs `-Dgtest_force_shared_crt=ON` (in its recipe) or it picks the static runtime.
 - Lessons: `cmd`'s `if … & cmd2` binds `cmd2` into the `if`; TOML and CMake both
   treat `\` as an escape, so never write raw Windows paths into them.
 
@@ -164,9 +169,10 @@ CI job (138/138 tests).
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
 - Grow the registry: more recipes, a vcpkg port importer, the `cxpm-dev/index` repo.
-- Registry on macOS/Windows: `.github/workflows/registry.yml` (manual, `gh workflow run registry.yml
-  [-f packages="fmt glm"]`) runs `scripts/check-registry.sh` on all three OSes. Linux: all 10 pass
-  (2026-12-07). macOS/Windows: first run pending; record results here.
+- Registry on macOS/Windows: done. `.github/workflows/registry.yml` (manual, `gh workflow run
+  registry.yml [-f packages="fmt glm"]`) runs `scripts/check-registry.sh` on all three OSes.
+  All 10 recipes pass on Linux, macOS and Windows (run 47770461034, 2026-12-07). Run it after
+  adding or changing recipes.
 - `cxpm init` in a folder that already has a `CMakeLists.txt` still writes `backend = "native"`;
   it should probably detect it and leave the backend as `cmake`.
 - `cxpm add` UX polish from the owner's user test.
@@ -179,7 +185,9 @@ CI job (138/138 tests).
 - More recipes; a vcpkg port importer to grow the index; the `cxpm-dev/index` repo (git-hosted
   index, cached in `$CXPM_HOME/index`, built-in copy as offline fallback).
 - `cxpm add` only knows the built-in/`$CXPM_REGISTRY` index; no remote index yet.
-- Windows: `cl.exe` not supported (clang only); recipes not yet verified on Windows.
+- Windows: `cl.exe` not supported (clang only).
+- Windows: Chocolatey's `pkgconfiglite` fails silently on catch2's `.pc` files; cxpm falls back to
+  linking the `.lib` files, which works. A newer pkg-config (e.g. pkgconf) may fix it.
 
 ## Operational notes
 
