@@ -157,12 +157,13 @@ fn unknown_packages_and_versions_are_reported() {
     let w = World::new();
     w.standard_index();
     let app = w.new_project("app", MATH_MAIN);
+    let before = read(&app.join("cxpm.toml"));
     assert_fails_with(&w.cxpm(&app, &["add", "mathlb"]), "similar: mathlib");
     assert_fails_with(
         &w.cxpm(&app, &["add", "mathlib@3"]),
         "available: 1.0.0, 2.0.0",
     );
-    assert!(!read(&app.join("cxpm.toml")).contains("[dependencies]"));
+    assert_eq!(read(&app.join("cxpm.toml")), before);
 }
 
 #[test]

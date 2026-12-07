@@ -25,7 +25,7 @@ pub fn init(path: Option<PathBuf>, name: Option<String>) -> Result<()> {
             .context("cannot infer a package name from the directory; pass --name")?
             .to_string(),
     };
-    let mut manifest = Manifest::new_bin(&name)
+    Manifest::new_bin(&name)
         .with_context(|| format!("`{name}` is not a valid package name; pass --name"))?;
 
     let use_cmake = dir.join("CMakeLists.txt").is_file() && {
@@ -35,11 +35,13 @@ pub fn init(path: Option<PathBuf>, name: Option<String>) -> Result<()> {
             &mut io::stdin().lock(),
         )?
     };
-    if use_cmake {
-        manifest.build.backend = Backend::Cmake;
-    }
+    let backend = if use_cmake {
+        Backend::Cmake
+    } else {
+        Backend::Native
+    };
 
-    fs::write(&manifest_path, manifest.to_toml())?;
+    fs::write(&manifest_path, manifest_text(&name, backend))?;
     if !use_cmake {
         write_if_missing(&dir.join("src/main.cpp"), MAIN_CPP)?;
     }
@@ -51,6 +53,32 @@ pub fn init(path: Option<PathBuf>, name: Option<String>) -> Result<()> {
     }
     eprintln!("  cxpm run    build and run it");
     Ok(())
+}
+
+/// The new `cxpm.toml`: every setting written out, with a comment saying what
+/// it does, so a newcomer can read the file instead of the docs.
+fn manifest_text(name: &str, backend: Backend) -> String {
+    let (value, comment) = match backend {
+        Backend::Cmake => ("cmake", "build with your CMakeLists.txt"),
+        Backend::Native => (
+            "native",
+            "cxpm builds src/**/*.cpp itself (no CMake needed)",
+        ),
+    };
+    let std = format!("std = \"{}\"", cxpm_manifest::DEFAULT_STD);
+    let backend = format!("backend = \"{value}\"");
+    format!(
+        "[package]\n\
+         name = \"{name}\"\n\
+         version = \"0.1.0\"\n\
+         {std:<22}# C++ standard: c++17, c++20, c++23, ...\n\
+         \n\
+         [build]\n\
+         {backend:<22}# {comment}\n\
+         \n\
+         # Libraries: `cxpm add fmt` writes them here. See `cxpm search`.\n\
+         [dependencies]\n"
+    )
 }
 
 /// Ask a yes/no question on stderr; Enter means yes. With no input at all
@@ -93,7 +121,19 @@ fn write_if_missing(path: &Path, contents: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::ask;
+    use super::{ask, manifest_text};
+    use cxpm_manifest::{Backend, Manifest};
+
+    #[test]
+    fn new_manifests_are_explicit_and_valid() {
+        for backend in [Backend::Native, Backend::Cmake] {
+            let text = manifest_text("hello", backend);
+            let m: Manifest = text.parse().unwrap();
+            assert_eq!(m.package.name, "hello");
+            assert_eq!(m.build.backend, backend);
+            insta::assert_snapshot!(format!("{backend:?}"), text);
+        }
+    }
 
     #[test]
     fn answers() {
