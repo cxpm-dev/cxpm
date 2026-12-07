@@ -254,6 +254,10 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
 - Exit code 1 only when a required tool is missing.
 - install.sh / install.ps1 run `cxpm doctor` at the end (with the new PATH) instead of their own
   checks.
+- Found on the first Windows run: the runner's stock clang 20 fails against its Visual Studio
+  (`STL1000 ... expected Clang 22.0.0`); doctor shows that line (`compile_error`) plus "install a
+  newer LLVM". And `tools::find_on_path` matched Strawberry Perl's extensionless `pkg-config`
+  script; on Windows it now only accepts `name.exe`, like `std::process::Command`.
 
 ## Ideas from Bun (besides package management), 2026-12-07
 

@@ -64,16 +64,17 @@ pub fn ninja(os: &str, arch: &str) -> Option<Tool> {
     })
 }
 
-/// The first `name` (or `name.exe` on Windows) in the directories of `path`
-/// (a `PATH`-style list).
+/// The program `name` would start: the first match in the directories of
+/// `path` (a `PATH`-style list). On Windows only `name.exe`, like
+/// `std::process::Command` (a `pkg-config` Perl script without `.exe` can't run).
 pub fn find_on_path(name: &str, path: &OsStr) -> Option<PathBuf> {
-    let names = if cfg!(windows) {
-        vec![format!("{name}.exe"), name.to_string()]
+    let file = if cfg!(windows) && !name.to_ascii_lowercase().ends_with(".exe") {
+        format!("{name}.exe")
     } else {
-        vec![name.to_string()]
+        name.to_string()
     };
     std::env::split_paths(path)
-        .flat_map(|dir| names.iter().map(move |n| dir.join(n)))
+        .map(|dir| dir.join(&file))
         .find(|p| p.is_file())
 }
 
@@ -302,6 +303,13 @@ mod tests {
         let path = std::env::join_paths([a.path(), b.path()]).unwrap();
         assert_eq!(find_on_path("tool", &path), Some(b.path().join(exe)));
         assert_eq!(find_on_path("other", &path), None);
+        // Windows: a file without .exe isn't a program Command can start.
+        fs::write(a.path().join("script"), "").unwrap();
+        assert_eq!(
+            find_on_path("script", &path).is_some(),
+            !cfg!(windows),
+            "extensionless files only count outside Windows"
+        );
     }
 
     fn file_url(path: &Path) -> String {

@@ -193,11 +193,9 @@ fn compiles(cxx: &str, flags: &[&str]) -> Result<(), String> {
         .output()
         .map_err(|e| format!("`{cxx}` doesn't run: {e}"))?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let last: Vec<&str> = err.lines().rev().take(3).collect();
         return Err(format!(
             "can't compile a test program: {}",
-            last.into_iter().rev().collect::<Vec<_>>().join(" / ")
+            compile_error(&String::from_utf8_lossy(&out.stderr))
         ));
     }
     match Command::new(&exe).output() {
@@ -211,6 +209,22 @@ fn compiles(cxx: &str, flags: &[&str]) -> Result<(), String> {
         )),
         Err(e) => Err(format!("the test program built but doesn't start: {e}")),
     }
+}
+
+/// The line of compiler output that explains the failure, plus advice for
+/// failures with a known fix.
+fn compile_error(stderr: &str) -> String {
+    let line = stderr
+        .lines()
+        .find(|l| l.contains("error"))
+        .or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()))
+        .unwrap_or("no error message")
+        .trim();
+    let mut text: String = line.chars().take(240).collect();
+    if line.contains("STL1000") || line.contains("Unexpected compiler version") {
+        text.push_str(" (your LLVM is older than your Visual Studio: install a newer LLVM)");
+    }
+    text
 }
 
 pub fn doctor() -> Result<()> {
@@ -378,6 +392,25 @@ mod tests {
         assert_eq!(Manager::detect("linux", None), None);
         assert_eq!(Manager::detect("macos", None), Some(Manager::Brew));
         assert_eq!(Manager::detect("windows", None), Some(Manager::Winget));
+    }
+
+    #[test]
+    fn compile_errors_are_summarized() {
+        let windows = "In file included from check.cpp:1:\n\
+            C:/VS/include/yvals_core.h:910:1: error: static assertion failed: error STL1000: \
+            Unexpected compiler version, expected Clang 22.0.0 or newer.\n  \
+            537 | #define _EMIT_STL_ERROR(NUMBER, MESSAGE) static_assert(false)\n1 error generated.\n";
+        let text = compile_error(windows);
+        assert!(text.contains("expected Clang 22.0.0 or newer"), "{text}");
+        assert!(text.ends_with("install a newer LLVM)"), "{text}");
+        assert_eq!(
+            compile_error("check.cpp:1:10: fatal error: iostream: No such file or directory\n"),
+            "check.cpp:1:10: fatal error: iostream: No such file or directory"
+        );
+        assert_eq!(
+            compile_error("ld: cannot find -lstdc++\n\n"),
+            "ld: cannot find -lstdc++"
+        );
     }
 
     #[test]
