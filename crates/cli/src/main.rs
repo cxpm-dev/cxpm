@@ -10,6 +10,7 @@ mod init;
 mod ninja;
 mod project;
 mod script;
+mod templates;
 mod watch;
 
 use anyhow::Result;
@@ -32,6 +33,9 @@ enum Cmd {
         /// Package name (default: directory name)
         #[arg(long)]
         name: Option<String>,
+        /// Start from a template
+        #[arg(long, short, value_enum)]
+        template: Option<templates::Template>,
     },
     /// Fetch and build dependencies, then build the project
     Build {
@@ -138,7 +142,11 @@ fn default_compilers() {
 
 fn run_cli(cli: Cli) -> Result<()> {
     match cli.cmd {
-        Cmd::Init { path, name } => init::init(path, name),
+        Cmd::Init {
+            path,
+            name,
+            template,
+        } => init::init(path, name, template),
         Cmd::Build { opts, backend_args } => build::build(&opts, backend_args).map(|_| ()),
         Cmd::Run {
             target,

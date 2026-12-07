@@ -77,7 +77,8 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake`, dev-dependencies | ✅ done |
 | 5 | Windows (clang + Visual Studio libraries), Windows CI | ✅ done |
 | 6 | Easy setup: ninja downloaded on demand, prebuilt releases, `install.sh` / `install.ps1` | ✅ done (private release v0.1.0) |
-| 7 | Bun-style workflow from the ideas table: single-file run, watch mode, safe debug defaults | ✅ done |
+| 7 | Bun-style workflow from the ideas table: single-file run, watch mode, safe debug defaults | ✅ done (v0.2.0) |
+| 8 | Templates: `cxpm init --template app/cli/lib` | ✅ done |
 
 ### Phase gates (must pass before moving on)
 
@@ -225,6 +226,20 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
   - LeakSanitizer is on (Linux): leaking programs exit non-zero. Intended, documented in README
     troubleshooting with the `ASAN_OPTIONS=detect_leaks=0` escape for debuggers.
 
+## Phase 8 as built: templates
+
+- `cli/src/templates.rs`: `Template` enum (clap `ValueEnum`, doc comments = `--help` text),
+  `render(template, name)` → files with `{{name}}` / `{{ident}}` (name with `-` → `_`) filled in,
+  registry deps / dev-deps, extra manifest text (lib's `[targets.<name>]`), next-step hints.
+- `init --template` (`-t`): template deps are written at the registry's newest version (like
+  `cxpm add`, no download until the first build, so `init` stays offline); the generated
+  manifest is parsed before writing. A template skips the "use CMakeLists.txt?" question.
+- Templates: `app` (default, unchanged), `cli` (CLI11 + fmt), `lib` (lib target with
+  `include/<name>/<name>.hpp`, test in `tests/` with doctest; usable via `--path`).
+- `scripts/check-templates.sh` (network): creates each template, runs its next steps, and uses
+  the lib from another project. Runs in the Registry check workflow.
+- Not done: a game template (no SDL/raylib recipe yet); user-defined/remote templates.
+
 ## Ideas from Bun (besides package management), 2026-12-07
 
 Discussed with the owner; the owner picks the order. Setup (Phase 6) came first; then the owner
@@ -242,9 +257,9 @@ asked for the next item on the list (single-file run, Phase 7).
 | fast, pretty output | colors, one-line progress, short errors with a suggested fix | ongoing |
 | (setup) | `cxpm doctor`: list missing tools with the install command for this OS | small |
 
-Done in Phase 7: single-file run, watch mode, safe debug defaults. Next candidates from the
-table: templates (`cxpm init --template`), `cxpm doctor`, `[scripts]`, `cxpm dist` /
-cross-compiling, downloading a compiler when none is found.
+Done: single-file run, watch mode, safe debug defaults (Phase 7), templates (Phase 8). Next
+candidates from the table: `cxpm dist` / cross-compiling, `[scripts]`, `cxpm doctor`,
+downloading a compiler when none is found, output polish.
 
 ## What's next (no phase assigned yet)
 

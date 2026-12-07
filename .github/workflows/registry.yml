@@ -48,3 +48,6 @@ jobs:
           echo "CC=clang" >> $env:GITHUB_ENV
           echo "CXX=clang++" >> $env:GITHUB_ENV
       - run: scripts/check-registry.sh ${{ inputs.packages }}
+      - name: Templates (cxpm init --template)
+        if: inputs.packages == ''
+        run: scripts/check-templates.sh

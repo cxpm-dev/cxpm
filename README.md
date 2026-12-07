@@ -183,6 +183,25 @@ cxpm also writes `compile_commands.json` on every build, so editors with
 clangd (VS Code, CLion, Neovim, ...) understand your code and its libraries
 without any setup.
 
+### Starting from a template
+
+`cxpm init` can also give you a ready-made starting point:
+
+```sh
+cxpm init greeter --template cli     # a command-line tool (CLI11 + fmt)
+cxpm init mylib --template lib       # a library with a header and tests (doctest)
+```
+
+| Template | What you get | Try |
+|---|---|---|
+| `app` (default) | `src/main.cpp` printing a greeting | `cxpm run` |
+| `cli` | a tool with options and `--help`, using CLI11 and fmt | `cxpm run -- --help` |
+| `lib` | `include/mylib/mylib.hpp`, `src/mylib.cpp`, a test in `tests/` | `cxpm test` |
+
+The libraries a template uses are added to `cxpm.toml` like `cxpm add` would,
+and downloaded on the first build. A `lib` project can be used from another
+project with `cxpm add mylib --path ../mylib`.
+
 ---
 
 ## Run a single file
@@ -446,7 +465,7 @@ than your Visual Studio. Update LLVM.
 
 | Command | What it does |
 |---|---|
-| `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` (asks to use an existing `CMakeLists.txt`) |
+| `cxpm init [path] [--name N] [-t app/cli/lib]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` (asks to use an existing `CMakeLists.txt`); `-t` picks a template |
 | `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
 | `cxpm run [target] [build flags] [-w] [-- args]` | Build, then run a program. Args after `--` go to the program. `-w`/`--watch`: rebuild and restart on changes |
 | `cxpm run file.cpp [build flags] [-w] [-- args]` | Build and run one file without a project (libraries from `// cxpm:` comments) |
@@ -542,6 +561,8 @@ cargo test --workspace --no-fail-fast
 - `scripts/check-registry.sh` builds every registry library from upstream
   (needs the network). The manual "Registry check" GitHub workflow runs it on
   Linux, macOS and Windows.
+- `scripts/check-templates.sh` creates and runs a project from every template
+  (network; also part of the "Registry check" workflow).
 - `scripts/check-install.sh` tests `install.sh` offline. The "Release" workflow
   builds cxpm for every platform and tests both install scripts; pushing a
   `v*` tag also publishes the release.
@@ -558,6 +579,7 @@ cargo test --workspace --no-fail-fast
 | 5 | Windows (clang + Visual Studio libraries), tested in CI ✅ |
 | 6 | Easy setup: ninja downloaded on demand, install scripts, prebuilt releases ✅ |
 | 7 | Bun-style workflow: `cxpm run file.cpp`, `--watch`, sanitizers + warnings by default ✅ |
+| 8 | Templates: `cxpm init --template app/cli/lib` ✅ |
 
 ## Community
 

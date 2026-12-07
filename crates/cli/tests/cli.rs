@@ -374,3 +374,40 @@ fn debug_builds_catch_memory_bugs_and_warn() {
     let o = cxpm(&dir, &["run"]);
     assert!(!stderr(&o).contains("AddressSanitizer"), "{}", stderr(&o));
 }
+
+#[test]
+fn init_from_a_template() {
+    let tmp = tempfile::tempdir().unwrap();
+    let o = cxpm(tmp.path(), &["init", "my-lib", "--template", "lib"]);
+    assert_ok(&o);
+    assert!(stderr(&o).contains("cxpm test"), "{}", stderr(&o));
+    let dir = tmp.path().join("my-lib");
+    for f in [
+        "include/my-lib/my-lib.hpp",
+        "src/my-lib.cpp",
+        "tests/my_lib.cpp",
+    ] {
+        assert!(dir.join(f).is_file(), "{f}");
+    }
+    assert!(!dir.join("src/main.cpp").exists());
+    let manifest = fs::read_to_string(dir.join("cxpm.toml")).unwrap();
+    assert!(manifest.contains("[targets.my-lib]"), "{manifest}");
+    assert!(
+        manifest.contains("[dev-dependencies]\ndoctest = \""),
+        "{manifest}"
+    );
+
+    // A template means a new cxpm project: no CMakeLists.txt question.
+    let cm = tmp.path().join("cm");
+    fs::create_dir_all(&cm).unwrap();
+    fs::write(cm.join("CMakeLists.txt"), "project(x)\n").unwrap();
+    let o = cxpm(&cm, &["init", "-t", "cli"]);
+    assert_ok(&o);
+    assert!(!stderr(&o).contains("CMakeLists"), "{}", stderr(&o));
+    let manifest = fs::read_to_string(cm.join("cxpm.toml")).unwrap();
+    assert!(manifest.contains("backend = \"native\""), "{manifest}");
+    assert!(
+        manifest.contains("cli11 = \"") && manifest.contains("fmt = \""),
+        "{manifest}"
+    );
+}
