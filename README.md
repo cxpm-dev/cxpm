@@ -1,209 +1,458 @@
 # cxpm
 
-A fast, all-in-one toolchain for C++, inspired by Bun: one binary to create,
-build, run and manage dependencies of C++ projects.
+**One tool to create, build, run, test and add libraries to C++ projects.**
 
-> **Status: Phase 5.** `cxpm add fmt` from a built-in registry, git/tarball/path
-> dependencies with a lockfile and shared cache, `cxpm test`, `cxpm fmt`, and
-> `cxpm export cmake` (so you're never locked in). Linux, macOS and Windows.
+If you've used `npm`, `cargo` or `bun`, you know the idea: one command makes a
+project, one command adds a library, one command runs it. C++ usually needs a
+build system, a package manager and a lot of glue between them. cxpm is
+all of that in one fast binary:
 
-## Quick start
+```sh
+cxpm init hello      # make a project
+cd hello
+cxpm add fmt         # add a library
+cxpm run             # build and run it
+```
+
+No CMake files to write, no manual downloads, no "how do I link this?".
+And if you ever want to leave, `cxpm export cmake` writes a normal
+`CMakeLists.txt` for you.
+
+> **Status: early.** It works on Linux, macOS and Windows and is tested on all
+> three, but it's young. The built-in registry has 10 popular libraries
+> (listed [below](#which-libraries-can-i-add)), and you can add almost any
+> other library straight from git or a download link.
+
+---
+
+## Contents
+
+- [Install](#install)
+- [Your first project](#your-first-project)
+- [Adding libraries](#adding-libraries)
+- [Writing tests](#writing-tests)
+- [Everyday commands](#everyday-commands)
+- [Bigger projects](#bigger-projects)
+- [Using cxpm with an existing CMake project](#using-cxpm-with-an-existing-cmake-project)
+- [Leaving cxpm](#leaving-cxpm)
+- [Troubleshooting](#troubleshooting)
+- [Reference](#reference)
+- [Contributing](#contributing)
+
+---
+
+## Install
+
+### 1. Install the tools cxpm uses
+
+cxpm runs these for you, so they need to be on your system:
+
+| Tool | Why |
+|---|---|
+| a C++ compiler | compiles your code (`g++` or `clang++`) |
+| `ninja` | runs the build quickly |
+| `git`, `curl`, `tar` | download libraries |
+| `cmake` | builds libraries that use CMake (most of them) |
+| `pkg-config` | tells cxpm how to link those libraries (optional on Windows) |
+| `clang-format` | only for `cxpm fmt` |
+
+**Linux (Debian/Ubuntu):**
+
+```sh
+sudo apt install build-essential ninja-build cmake pkg-config git curl clang-format
+```
+
+**Linux (Arch):**
+
+```sh
+sudo pacman -S base-devel ninja cmake pkgconf git curl clang
+```
+
+**macOS** (with [Homebrew](https://brew.sh)):
+
+```sh
+xcode-select --install        # the compiler
+brew install ninja cmake pkgconf clang-format
+```
+
+**Windows:** cxpm uses LLVM's `clang++` together with the Visual Studio C++
+libraries. Install:
+
+1. [Visual Studio](https://visualstudio.microsoft.com/) or its Build Tools, with
+   the **"Desktop development with C++"** workload;
+2. [LLVM](https://github.com/llvm/llvm-project/releases), recent enough for your
+   Visual Studio (Visual Studio 2026 needs LLVM 22 or newer), and add its `bin`
+   folder to `PATH`;
+3. `ninja`, `cmake` and `git` (for example `winget install Ninja-build.Ninja Kitware.CMake Git.Git`).
+
+`curl` and `tar` come with Windows 10 and later. Microsoft's own compiler
+(`cl.exe`) isn't supported yet.
+
+### 2. Install cxpm
+
+cxpm is built from source with Rust. If you don't have Rust, get it from
+[rustup.rs](https://rustup.rs). Then, from a copy of this repository:
+
+```sh
+cargo install --path crates/cli
+cxpm --version
+```
+
+---
+
+## Your first project
 
 ```sh
 cxpm init hello
 cd hello
-cxpm add fmt
 cxpm run
 ```
 
-Requires a C++ compiler (`c++`, or set `CXX`) and [ninja](https://ninja-build.org).
-Dependencies also use `git`, `curl`, `tar`, and for CMake-based packages
-`cmake` and `pkg-config`.
+```
+[1/2] CXX src/main.cpp
+[2/2] LINK build/debug/hello
+Hello from cxpm!
+```
 
-**Windows:** cxpm uses [LLVM](https://github.com/llvm/llvm-project/releases)'s
-`clang++` with the Visual Studio C++ libraries (install Visual Studio or its Build
-Tools with the C++ workload, and an LLVM release new enough for it; VS 2026 needs
-clang 22+). `curl` and `tar` come with Windows 10+. `pkg-config` is optional.
-Microsoft's `cl.exe` is not supported yet.
+`cxpm init` made three files:
 
-## Commands
+```
+hello/
+├── cxpm.toml        # describes your project (like package.json or Cargo.toml)
+├── src/main.cpp     # your code
+└── .gitignore
+```
 
-| Command | What it does |
-|---|---|
-| `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` |
-| `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
-| `cxpm run [target] [build flags] [-- args]` | Build, then run a binary. Args after `--` go to the program |
-| `cxpm test [filter] [-v] [-- args]` | Build and run the tests (`tests/*.cpp`, one program per file) |
-| `cxpm fmt [--check]` | Format C++ files with clang-format (`--check` for CI) |
-| `cxpm export cmake [--force]` | Write a `CMakeLists.txt` that builds the project with plain CMake |
-| `cxpm add <pkg>... [--dev] [--git/--path/--url ...]` | Add dependencies to `cxpm.toml` and install them |
-| `cxpm remove <pkg>...` | Remove dependencies (alias `rm`) |
-| `cxpm search [term]` | List registry packages |
-| `cxpm install [build flags]` | Fetch and build dependencies only, following `cxpm.lock` |
-| `cxpm update [build flags]` | Like `install`, but re-resolve every dependency and rewrite `cxpm.lock` |
-
-Build progress goes to stderr, so `cxpm run` stdout contains only your program's output.
-Every build writes `compile_commands.json` to the project root for clangd and IDEs.
-
-## cxpm.toml
+`cxpm.toml` is short:
 
 ```toml
 [package]
-name = "calc"
+name = "hello"
 version = "0.1.0"
-std = "c++23"            # default c++20
+std = "c++20"        # the C++ standard to compile with
 
 [build]
-backend = "native"       # default "cmake" (needs a CMakeLists.txt)
+backend = "native"   # cxpm builds it itself (see "Using cxpm with an existing CMake project")
+```
 
-# Optional. Without [targets], the package is one binary built from src/**/*.cpp.
+Any `.cpp` file you add under `src/` is compiled automatically; there's no list
+to keep up to date. The program ends up in `build/debug/hello`
+(`build/release/hello` with `--release`).
+
+cxpm also writes `compile_commands.json` on every build, so editors with
+clangd (VS Code, CLion, Neovim, ...) understand your code and its libraries
+without any setup.
+
+---
+
+## Adding libraries
+
+```sh
+cxpm add fmt
+```
+
+Now use it in `src/main.cpp`:
+
+```cpp
+#include <fmt/core.h>
+
+int main() {
+    fmt::print("Hello, {}!\n", "world");
+}
+```
+
+```sh
+cxpm run
+```
+
+The first time, cxpm downloads and builds the library, which takes a little
+while. After that it's cached and shared by all your projects, so the next
+build is instant and works offline.
+
+### Which libraries can I add?
+
+`cxpm search` lists the built-in registry:
+
+| Name | What it is |
+|---|---|
+| `fmt` | string formatting (`fmt::print`) |
+| `spdlog` | logging |
+| `nlohmann-json` | JSON |
+| `tomlplusplus` | TOML config files |
+| `cli11` | command-line arguments |
+| `magic-enum` | enum ↔ string |
+| `glm` | math for graphics |
+| `catch2`, `doctest`, `googletest` | testing frameworks |
+
+You can ask for a version: `cxpm add fmt@11` or `cxpm add spdlog@^1.14`.
+To remove a library: `cxpm remove fmt`.
+
+### Libraries that aren't in the registry
+
+Almost any library on GitHub (or anywhere else) works:
+
+```sh
+cxpm add mylib --git https://github.com/someone/mylib --tag v1.2.0
+cxpm add zlib  --url https://example.com/zlib-1.3.1.tar.gz
+cxpm add utils --path ../utils                 # a folder on your computer
+```
+
+For a download link, cxpm prints a checksum the first time; add it with
+`--sha256` (or in `cxpm.toml`) so the file can't change under you.
+
+cxpm works out how to build it: libraries with a `CMakeLists.txt` are built
+with CMake, other cxpm projects are built as part of yours, and anything else
+is treated as header-only.
+
+### The lockfile
+
+`cxpm add` also writes `cxpm.lock`, which records the exact version and checksum
+of every library. **Commit it**: anyone who builds your project gets exactly the
+same code. To move to newer versions, run `cxpm update`.
+
+---
+
+## Writing tests
+
+Add a test framework as a *dev-dependency* (used for your tests only):
+
+```sh
+cxpm add --dev doctest
+```
+
+Every file in `tests/` is its own test program. Create `tests/math.cpp`:
+
+```cpp
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+TEST_CASE("adding") {
+    CHECK(1 + 1 == 2);
+}
+```
+
+```sh
+cxpm test             # build and run every test
+cxpm test math        # only tests whose name contains "math"
+cxpm test -v          # also show the output of passing tests
+```
+
+A test passes when its program exits with 0, so you don't need a framework at
+all for simple checks. Output is only shown for tests that fail.
+
+---
+
+## Everyday commands
+
+| You want to... | Run |
+|---|---|
+| build and run | `cxpm run` |
+| pass arguments to your program | `cxpm run -- --my-flag value` |
+| make an optimized build | `cxpm build --release` (or `cxpm run --release`) |
+| run the tests | `cxpm test` |
+| format all your code | `cxpm fmt` (`cxpm fmt --check` in CI) |
+| add / remove a library | `cxpm add NAME`, `cxpm remove NAME` |
+| find a library | `cxpm search json` |
+| download everything after cloning a project | `cxpm install` |
+| update libraries to newer versions | `cxpm update` |
+| see all options | `cxpm --help`, `cxpm add --help`, ... |
+
+Messages from cxpm go to stderr, so `cxpm run > out.txt` captures only your
+program's output.
+
+---
+
+## Bigger projects
+
+By default a project is one program built from `src/**/*.cpp`. When you want
+a library plus programs that use it, list *targets* in `cxpm.toml`:
+
+```toml
 [targets.mathlib]
 type = "lib"
 sources = ["lib/**/*.cpp"]
-include = ["lib/include"]
+include = ["lib/include"]      # headers other targets can #include
 
 [targets.calc]
-type = "bin"             # sources default to src/**/*.cpp
+type = "bin"                   # sources default to src/**/*.cpp
 
-# Optional. Without test targets, every tests/*.cpp file is its own test program.
 [targets.unit]
 type = "test"
 sources = ["tests/unit/*.cpp"]
 ```
 
-Every binary and test links every library in the package, and library include
-directories are visible to all targets.
+Every program and test links every library in the project, and every
+library's headers are visible to all targets. Run a specific program with
+`cxpm run calc`.
 
-## Tests
+---
 
-```sh
-cxpm add --dev catch2     # test frameworks go in [dev-dependencies]
-cxpm test                 # builds and runs every tests/*.cpp
-cxpm test parser -v       # only tests whose name contains "parser", show all output
+## Using cxpm with an existing CMake project
+
+cxpm can drive a project that already has a `CMakeLists.txt`. Put a
+`cxpm.toml` next to it **without** `backend = "native"`:
+
+```toml
+[package]
+name = "myproject"
+version = "0.1.0"
 ```
 
-A test passes when its program exits with 0. Output is shown only for failing
-tests (or with `-v`). Tests are not built by `cxpm build`. Dev-dependencies are
-only used by your own project, never passed on to packages that depend on it.
-With `backend = "cmake"`, `cxpm test` builds and runs `ctest`.
+Then `cxpm add`, `cxpm build`, `cxpm run` and `cxpm test` (which runs `ctest`)
+work as usual. Libraries you add are found with the normal `find_package(...)`
+in your `CMakeLists.txt`; cxpm tells CMake where they are. In this mode the
+libraries themselves must be CMake-based.
+
+(`cxpm init` always makes a new native project, so write this file by hand.)
+
+---
 
 ## Leaving cxpm
 
-`cxpm export cmake` writes a `CMakeLists.txt` with your targets, exact source
-lists, and `find_package` calls for registry dependencies, then prints the
-`cmake` command to build it against the dependencies cxpm already built.
-
-## Dependencies
-
-The quickest way is the registry:
+You're never locked in:
 
 ```sh
-cxpm search              # list packages (cxpm search json)
-cxpm add fmt spdlog      # newest versions; or fmt@10, spdlog@^1.14
-cxpm remove spdlog
+cxpm export cmake
 ```
 
-This writes `cxpm.toml`; you can also edit it by hand:
+writes a normal `CMakeLists.txt` for your project and prints the `cmake` command
+that builds it using the libraries cxpm already downloaded. Commit that file and
+your project builds with plain CMake, with or without cxpm.
+
+---
+
+## Troubleshooting
+
+**"`ninja` was not found on PATH"** (or `cmake`, `git`, `curl`, `pkg-config`,
+`clang-format`): install that tool (see [Install](#install)) and open a new terminal.
+
+**A library fails to build.** cxpm shows the last lines of the library's build
+log. Common causes: a missing system package the library needs, or a compiler
+too old/new for that version. Try another version (`cxpm add fmt@11`) or pass a
+CMake option: `cxpm add NAME --cmake-arg -DSOME_OPTION=OFF`.
+
+**"no version of `X` satisfies every requirement"** Two libraries want incompatible versions of the
+same thing. The message says who asked for what; change one of the versions
+in `cxpm.toml`.
+
+**My editor can't find headers.** Run `cxpm build` once; it writes
+`compile_commands.json` at the project root, which clangd reads.
+
+**Start fresh.** Delete the `build/` folder in your project. Downloaded and
+built libraries live in `~/.cxpm` (`%USERPROFILE%\.cxpm` on Windows; or
+`$CXPM_HOME`); deleting it is safe, cxpm downloads them again when needed.
+
+**Windows: errors inside Visual Studio's headers.** Your LLVM is probably older
+than your Visual Studio. Update LLVM.
+
+---
+
+## Reference
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` |
+| `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
+| `cxpm run [target] [build flags] [-- args]` | Build, then run a program. Args after `--` go to the program |
+| `cxpm test [filter] [-v] [-- args]` | Build and run the tests |
+| `cxpm fmt [--check]` | Format C++ files with clang-format |
+| `cxpm export cmake [--force]` | Write a `CMakeLists.txt` for plain CMake |
+| `cxpm add <pkg>... [--dev] [--git/--path/--url ...]` | Add libraries to `cxpm.toml` and install them |
+| `cxpm remove <pkg>...` | Remove libraries (alias `rm`) |
+| `cxpm search [term]` | List registry packages |
+| `cxpm install [build flags]` | Fetch and build libraries only, following `cxpm.lock` |
+| `cxpm update [build flags]` | Like `install`, but pick the newest allowed versions and rewrite `cxpm.lock` |
+
+### Dependencies in `cxpm.toml`
+
+`cxpm add` writes these for you, but you can edit them by hand:
 
 ```toml
 [dependencies]
-fmt     = "11.0.2"                         # registry: same as "^11.0.2"
+fmt     = "12.2.1"                         # registry: means "^12.2.1"
 json    = { version = "^3", cmake-args = ["-DJSON_Diagnostics=ON"] }
 mylib   = { git = "https://github.com/me/mylib", tag = "v1.2" }   # or branch / rev
 zlib    = { url = "https://example.com/zlib-1.3.1.tar.gz", sha256 = "..." }
 local   = { path = "../local" }
+
+[dev-dependencies]                         # only for your tests
+doctest = "2"
 ```
 
-`cxpm add` takes the same forms: `cxpm add mylib --git URL --tag v1.2`,
-`--path ../local`, `--url URL [--sha256 HASH]`, and `--cmake-arg -DX=ON`.
-If installing fails, `cxpm.toml` is left as it was.
+- **Versions** follow Cargo/npm rules: `"11"` = `"^11"` = at least 11.0.0, below 12.
+  cxpm picks the newest versions that satisfy everyone.
+- **Where code comes from:** straight from each project's own releases or git
+  repository, checked against a sha256 or commit. cxpm hosts no code.
+- **The registry** is a set of recipes in [`registry/index/`](registry/index),
+  built into cxpm. Set `CXPM_REGISTRY` to a folder of recipe files to use your own.
+- **Cache:** sources and built libraries live in `~/.cxpm` (or `$CXPM_HOME`),
+  shared by all projects.
+- **How a library is built:** if it has a `cxpm.toml`, it's compiled inside your
+  build with your flags; if it has a `CMakeLists.txt`, it's built once as a
+  static library (optimized, with debug info) and linked using its pkg-config
+  file when it has one; otherwise it's header-only (`include/` or its root).
 
-- **The registry** is an index of recipes: where each release is downloaded
-  from upstream, its checksum, CMake options, and what it depends on. It's
-  compiled into cxpm (see `registry/index/`); set `CXPM_REGISTRY` to a folder
-  of recipe files to use your own. Built in: catch2, cli11, doctest, fmt, glm,
-  googletest, magic-enum, nlohmann-json, spdlog, tomlplusplus.
-- **Versions** follow Cargo/npm caret rules (`"11"` = `^11` = `>=11.0.0, <12`).
-  The solver picks the newest versions that satisfy everyone, and explains who
-  asked for what when that's impossible.
-- **Where code comes from:** straight from upstream (release tarballs, git
-  repos), verified by sha256 or commit. Leave out a tarball's `sha256` once and
-  cxpm prints the value to add.
-- **`cxpm.lock`** records the exact version and checksum of every package, so the
-  same lockfile always builds the same code. Commit it. `cxpm update` moves to newer versions.
-- **Shared cache:** sources and CMake builds live in `~/.cxpm` (or `$CXPM_HOME`),
-  shared by all projects. Once something is cached, builds need no network.
-- **How each dependency is built:**
-  - has `cxpm.toml`: its library targets compile inside your build, with your flags;
-  - has `CMakeLists.txt`: built once (optimized, with debug info) as a static
-    library; its pkg-config file, if any, supplies defines, include paths and
-    system libraries; CMake dependencies can `find_package` each other;
-  - neither: treated as header-only (`include/` or the package root).
-- **`cmake-args`:** extra options for a CMake dependency, added to the recipe's own.
-- **CMake projects** (`backend = "cmake"`): CMake dependencies are found with
-  `find_package` as usual; cxpm passes their locations via `CMAKE_PREFIX_PATH`.
+### Build flags mean the same thing everywhere
 
-### Current limitations
-
-- Each name can appear once in the dependency tree; two different sources for
-  the same name is an error.
-- `backend = "cmake"` projects can only use CMake-based dependencies.
-- Registry packages get their dependencies from the recipe only, and may only
-  depend on other registry packages.
-- Tarballs must be a format `tar` understands (`.tar.gz`, `.tar.xz`, ...); no `.zip` yet.
-- Windows uses clang only (no `cl.exe` yet).
-
-## Flags mean the same thing on every backend
-
-Flags describe *what you want*; each backend translates them:
-
-| cxpm | native | cmake |
+| cxpm | native backend | cmake backend |
 |---|---|---|
 | `--release` | `-O2 -DNDEBUG` | `-DCMAKE_BUILD_TYPE=Release` |
 | `--static` | `-static` | `-DBUILD_SHARED_LIBS=OFF` |
 | `--lto` | `-flto` | `-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON` |
 
-## Architecture
+### Environment variables
 
-A straight pipeline of small crates. They never depend on each other; only the CLI connects them.
-
-```
-cxpm.toml ─► manifest ─► resolve ⇄ fetch ─► build ─► emit
-```
-
-| Crate | Job |
+| Variable | Effect |
 |---|---|
-| `crates/manifest` | Parse and write `cxpm.toml` (pure) |
-| `crates/resolve` | Dependency graph, version solver and `cxpm.lock` (no I/O; tested with fakes) |
-| `crates/fetch` | Download git repos and tarballs into the shared store |
-| `crates/registry` | Recipe format, the built-in index (`registry/index/`), search |
-| `crates/build` | `BuildConfig` → flags → plan → `build.ninja`; the CMake backend |
-| `crates/emit` | `compile_commands.json` (later CMake config, `.pc` files) |
-| `crates/cli` | The `cxpm` binary |
+| `CXX`, `CC` | compiler to use (default `c++`; `clang++` on Windows) |
+| `CXPM_HOME` | where the cache lives (default `~/.cxpm`) |
+| `CXPM_REGISTRY` | use this folder of recipes instead of the built-in registry |
 
-## Development
+### Current limitations
+
+- Only one version of each library per project (C++ can't link two).
+- CMake-backend projects can only use CMake-based libraries.
+- Registry recipes can only depend on other registry recipes.
+- Downloads must be tar archives (`.tar.gz`, `.tar.xz`, ...); no `.zip` yet.
+- Windows: clang only, no `cl.exe` yet.
+- No prebuilt binaries: each library is compiled once on your machine.
+
+---
+
+## Contributing
 
 ```sh
 cargo test --workspace --no-fail-fast
 ```
 
-- Unit tests live next to the code; generated files are checked with
-  [insta](https://insta.rs) snapshots (`crates/*/src/snapshots`). Review changes with `cargo insta review`.
-- End-to-end tests (`crates/cli/tests/`) build the projects in `tests/fixtures/`
-  against local git repos, tarballs and registries (no network). They skip if a
-  tool is missing locally and fail in CI; run with `CI=1` to be sure.
-- `scripts/check-registry.sh` builds and runs a test program for every built-in
-  recipe, downloading from upstream (network).
-- Plan and status for contributors: [`docs/PLAN.md`](docs/PLAN.md).
+- cxpm is a set of small Rust crates that never depend on each other; only
+  `crates/cli` connects them:
 
-## Roadmap
+  ```
+  cxpm.toml ─► manifest ─► resolve ⇄ fetch ─► build ─► emit
+                              ▲
+                           registry
+  ```
+
+- Unit tests live next to the code; generated files are checked with
+  [insta](https://insta.rs) snapshots (`cargo insta review`).
+- End-to-end tests (`crates/cli/tests/`) build real projects against local git
+  repos, tarballs and registries, with no network. They skip when a tool is missing;
+  run with `CI=1` to make that a failure.
+- `scripts/check-registry.sh` builds every registry library from upstream
+  (needs the network). The manual "Registry check" GitHub workflow runs it on
+  Linux, macOS and Windows.
+- The plan, decisions and status: [`docs/PLAN.md`](docs/PLAN.md).
+  How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Phase | Scope |
 |---|---|
 | 0 | Native builds, `init`/`build`/`run`, `compile_commands.json` ✅ |
-| 1 | git + tarball dependencies, global store, CMake backend, lockfile ✅ |
-| 2 | Registry with verified recipes, version solver, `cxpm add`/`remove`/`search` ✅ |
-| 3 | Speed: parallel fetch, ~10 ms no-op builds, limits enforced by tests ✅ |
+| 1 | git + tarball dependencies, shared cache, CMake backend, lockfile ✅ |
+| 2 | Registry with verified recipes, version solver, `add`/`remove`/`search` ✅ |
+| 3 | Speed: parallel downloads, ~10 ms no-op builds ✅ |
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake`, dev-dependencies ✅ |
 | 5 | Windows (clang + Visual Studio libraries), tested in CI ✅ |
 
@@ -215,8 +464,8 @@ cargo test --workspace --no-fail-fast
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). Contributions are
-welcome from anyone, including AI-assisted ones. See [CONTRIBUTING.md](CONTRIBUTING.md).
+[Apache License 2.0](LICENSE). Contributions are welcome from anyone, including
+AI-assisted ones.
 
-"cxpm" is a project name, not a licensed asset: the Apache-2.0 license does not
-grant rights to use it for forks or derived products (section 6).
+"cxpm" is the project's name, not a licensed asset: the license doesn't grant
+the right to use it for forks or derived products (section 6).
