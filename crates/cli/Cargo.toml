@@ -22,6 +22,7 @@ cxpm-registry.workspace = true
 anyhow.workspace = true
 semver.workspace = true
 clap.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

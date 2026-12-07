@@ -4,6 +4,7 @@
 mod add;
 mod build;
 mod deps;
+mod doctor;
 mod export;
 mod fmt;
 mod init;
@@ -106,6 +107,8 @@ enum Cmd {
     },
     /// List registry packages, optionally matching a term
     Search { term: Option<String> },
+    /// Check that the tools cxpm uses are installed, and how to install what's missing
+    Doctor,
 }
 
 #[derive(Subcommand)]
@@ -177,5 +180,6 @@ fn run_cli(cli: Cli) -> Result<()> {
         Cmd::Add(args) => add::add(args),
         Cmd::Remove { names } => add::remove(names),
         Cmd::Search { term } => add::search(term),
+        Cmd::Doctor => doctor::doctor(),
     }
 }
