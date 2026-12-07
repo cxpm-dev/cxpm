@@ -8,3 +8,6 @@ cmake-targets = ["GTest::gtest_main", "GTest::gmock"]
 version = "1.15.2"
 url = "https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz"
 sha256 = "7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926"
+# Windows: googletest picks the static C runtime (/MT) by default, which can't
+# link with code using the DLL runtime (/MD) like everything else cxpm builds.
+cmake-args = ["-Dgtest_force_shared_crt=ON"]
