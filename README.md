@@ -29,6 +29,7 @@ And if you ever want to leave, `cxpm export cmake` writes a normal
 
 - [Install](#install)
 - [Your first project](#your-first-project)
+- [Run a single file](#run-a-single-file)
 - [Adding libraries](#adding-libraries)
 - [Writing tests](#writing-tests)
 - [Everyday commands](#everyday-commands)
@@ -163,6 +164,35 @@ without any setup.
 
 ---
 
+## Run a single file
+
+For a quick experiment you don't need a project at all:
+
+```sh
+cxpm run hello.cpp
+cxpm run hello.cpp -- some arguments
+```
+
+Need a library? Name it in a comment at the top of the file, and cxpm fetches it:
+
+```cpp
+// cxpm: fmt
+#include <fmt/core.h>
+
+int main() {
+    fmt::print("Hello, {}!\n", "world");
+}
+```
+
+The comment takes registry packages (`fmt`, `fmt@11`) and the C++ standard
+(`std=c++23`), separated by spaces: `// cxpm: fmt spdlog std=c++23`.
+`#include "..."` of headers next to the file works as usual. cxpm builds in a
+hidden folder (`~/.cxpm/scripts`), so nothing appears next to your file, and
+running it again is instant if nothing changed. When the file grows into a real
+program, make a project with `cxpm init`.
+
+---
+
 ## Adding libraries
 
 ```sh
@@ -265,6 +295,7 @@ all for simple checks. Output is only shown for tests that fail.
 | You want to... | Run |
 |---|---|
 | build and run | `cxpm run` |
+| run one file, no project | `cxpm run hello.cpp` |
 | pass arguments to your program | `cxpm run -- --my-flag value` |
 | make an optimized build | `cxpm build --release` (or `cxpm run --release`) |
 | run the tests | `cxpm test` |
@@ -382,6 +413,7 @@ than your Visual Studio. Update LLVM.
 | `cxpm init [path] [--name N]` | Create `cxpm.toml`, `src/main.cpp`, `.gitignore` (asks to use an existing `CMakeLists.txt`) |
 | `cxpm build [--release] [--static] [--lto] [--backend B] [-- args]` | Build. Args after `--` go straight to the backend |
 | `cxpm run [target] [build flags] [-- args]` | Build, then run a program. Args after `--` go to the program |
+| `cxpm run file.cpp [build flags] [-- args]` | Build and run one file without a project (libraries from `// cxpm:` comments) |
 | `cxpm test [filter] [-v] [-- args]` | Build and run the tests |
 | `cxpm fmt [--check]` | Format C++ files with clang-format |
 | `cxpm export cmake [--force]` | Write a `CMakeLists.txt` for plain CMake |
@@ -488,6 +520,7 @@ cargo test --workspace --no-fail-fast
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake`, dev-dependencies ✅ |
 | 5 | Windows (clang + Visual Studio libraries), tested in CI ✅ |
 | 6 | Easy setup: ninja downloaded on demand, install scripts, prebuilt releases ✅ |
+| 7 | Bun-style workflow: `cxpm run file.cpp` ✅, watch mode, safe debug defaults |
 
 ## Community
 

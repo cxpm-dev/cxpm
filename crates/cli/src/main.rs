@@ -9,6 +9,7 @@ mod fmt;
 mod init;
 mod ninja;
 mod project;
+mod script;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -41,7 +42,8 @@ enum Cmd {
     },
     /// Build, then run a binary target
     Run {
-        /// Binary target to run (default: the one named like the package, or the only one)
+        /// Binary target to run (default: the one named like the package, or the
+        /// only one), or a single .cpp file to build and run without a project
         target: Option<String>,
         #[command(flatten)]
         opts: BuildOpts,

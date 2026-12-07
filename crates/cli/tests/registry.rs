@@ -215,3 +215,32 @@ fn builtin_registry_is_used_without_cxpm_registry() {
     assert_ok(&o);
     assert!(stdout(&o).contains("fmt"), "{}", stdout(&o));
 }
+
+#[test]
+fn single_file_with_a_registry_package() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let dir = w.root.join("scratch");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("sum.cpp"),
+        format!("// cxpm: mathlib@1\n{MATH_MAIN}"),
+    )
+    .unwrap();
+    let o = w.cxpm(&dir, &["run", "sum.cpp"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "5\n");
+    // Nothing written next to the file.
+    let names: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(names, ["sum.cpp"]);
+
+    fs::write(dir.join("bad.cpp"), "// cxpm: nosuchlib\nint main() {}\n").unwrap();
+    assert_fails_with(&w.cxpm(&dir, &["run", "bad.cpp"]), "nosuchlib");
+}

@@ -28,7 +28,10 @@ pub struct Built {
 }
 
 pub fn build(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
-    let project = Project::load(opts, backend_args)?;
+    build_project(Project::load(opts, backend_args)?)
+}
+
+fn build_project(project: Project) -> Result<Built> {
     let deps = deps::install(&project, false)?;
     let programs = match project.backend {
         Backend::Native => build_native(&project, deps, Goal::Default)?,
@@ -43,6 +46,9 @@ pub fn build(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
 /// The project's targets, plus one test per `tests/*.cpp` file when
 /// `cxpm.toml` declares no test targets.
 pub(crate) fn project_specs(project: &Project) -> Result<Vec<TargetSpec>> {
+    if let Some(file) = &project.script {
+        return Ok(vec![crate::script::target(project, file)]);
+    }
     let targets = project.manifest.effective_targets();
     let has_tests = targets
         .values()
@@ -232,7 +238,12 @@ fn is_executable(path: &Path) -> Result<bool> {
 }
 
 pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String]) -> Result<()> {
-    let built = build(opts, Vec::new())?;
+    let (built, target) = match target {
+        Some(file) if crate::script::is_script(&file) => {
+            (build_project(crate::script::project(&file, opts)?)?, None)
+        }
+        target => (build(opts, Vec::new())?, target),
+    };
     let names = || {
         built
             .programs
