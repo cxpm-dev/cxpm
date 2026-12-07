@@ -164,7 +164,11 @@ CI job (138/138 tests).
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
 - Grow the registry: more recipes, a vcpkg port importer, the `cxpm-dev/index` repo.
-- Run `scripts/check-registry.sh` on Windows and macOS (e.g. a manual CI workflow).
+- Registry on macOS/Windows: `.github/workflows/registry.yml` (manual, `gh workflow run registry.yml
+  [-f packages="fmt glm"]`) runs `scripts/check-registry.sh` on all three OSes. Linux: all 10 pass
+  (2026-12-07). macOS/Windows: first run pending; record results here.
+- `cxpm init` in a folder that already has a `CMakeLists.txt` still writes `backend = "native"`;
+  it should probably detect it and leave the backend as `cmake`.
 - `cxpm add` UX polish from the owner's user test.
 
 ## Known limitations / backlog
@@ -176,6 +180,16 @@ CI job (138/138 tests).
   index, cached in `$CXPM_HOME/index`, built-in copy as offline fallback).
 - `cxpm add` only knows the built-in/`$CXPM_REGISTRY` index; no remote index yet.
 - Windows: `cl.exe` not supported (clang only); recipes not yet verified on Windows.
+
+## Operational notes
+
+- Pushing: the remote is SSH. On some networks port 22 to github.com times out; pushing over HTTPS
+  with `gh` credentials works, but changing anything in `.github/workflows/` needs a token with the
+  `workflow` scope (`gh auth refresh -h github.com -s workflow`).
+- The registry workflow sets `CC=clang`/`CXX=clang++` on Windows so the plain-CMake export step
+  doesn't pick up the image's MinGW `g++` (cxpm sets these itself, plain CMake doesn't).
+- README is written for beginners (walkthrough first, reference after). Every example in it was run
+  by hand; keep it that way when changing commands or output.
 
 ## How the owner will judge it
 
