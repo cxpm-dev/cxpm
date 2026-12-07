@@ -36,7 +36,7 @@ fn init_offers_an_existing_cmakelists() {
         stderr(&o)
     );
     let manifest = fs::read_to_string(tmp.path().join("cxpm.toml")).unwrap();
-    assert!(!manifest.contains("native"), "{manifest}"); // cmake is the default backend
+    assert!(manifest.contains("backend = \"cmake\""), "{manifest}");
     assert!(!tmp.path().join("src").exists());
 }
 
@@ -57,7 +57,7 @@ fn init_uses_cmakelists_without_input() {
     fs::write(tmp.path().join("CMakeLists.txt"), "project(x)\n").unwrap();
     assert_ok(&cxpm(tmp.path(), &["init", "--name", "x"]));
     let manifest = fs::read_to_string(tmp.path().join("cxpm.toml")).unwrap();
-    assert!(!manifest.contains("native"), "{manifest}"); // cmake is the default backend
+    assert!(manifest.contains("backend = \"cmake\""), "{manifest}");
 }
 
 #[test]

@@ -190,8 +190,10 @@ CI job (138/138 tests).
 ## After phase 5 (small changes)
 
 - `cxpm init` in a folder with a `CMakeLists.txt` asks "Use it to build this project? [Y/n]".
-  Yes (also Enter, or no input: scripts, tests) leaves the backend at its default `cmake` and
-  writes no `src/main.cpp`; no makes the usual native project. Unknown answers ask again.
+  Yes (also Enter, or no input: scripts, tests) writes `backend = "cmake"` and no `src/main.cpp`;
+  no makes the usual native project. Unknown answers ask again.
+- `cxpm init` writes `cxpm.toml` from a commented template (`init::manifest_text`), every setting
+  explicit, like `npm init`'s package.json. Snapshot-tested; `cxpm add`/`remove` keep the comments.
 - Windows: CMake builds use the release DLL runtime everywhere (see Phase 5), googletest recipe
   uses the shared CRT. Registry check passes on all three OSes.
 

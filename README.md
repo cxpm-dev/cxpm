@@ -123,16 +123,19 @@ hello/
 └── .gitignore
 ```
 
-`cxpm.toml` is short:
+`cxpm.toml` is short, and every line says what it does:
 
 ```toml
 [package]
 name = "hello"
 version = "0.1.0"
-std = "c++20"        # the C++ standard to compile with
+std = "c++20"         # C++ standard: c++17, c++20, c++23, ...
 
 [build]
-backend = "native"   # cxpm builds it itself (see "Using cxpm with an existing CMake project")
+backend = "native"    # cxpm builds src/**/*.cpp itself (no CMake needed)
+
+# Libraries: `cxpm add fmt` writes them here. See `cxpm search`.
+[dependencies]
 ```
 
 Any `.cpp` file you add under `src/` is compiled automatically; there's no list
@@ -298,8 +301,9 @@ Found a CMakeLists.txt in /home/you/myproject.
 Use it to build this project? [Y/n]
 ```
 
-Press Enter (or `y`) and cxpm writes a `cxpm.toml` that builds with your
-`CMakeLists.txt` and leaves your files alone. Answer `n` to start a separate
+Press Enter (or `y`) and cxpm writes a `cxpm.toml` with
+`backend = "cmake"`, so it builds with your `CMakeLists.txt` and leaves your
+files alone. Answer `n` to start a separate
 native cxpm project instead. (Without a terminal, for example in a script,
 the answer is yes.)
 
