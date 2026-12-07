@@ -23,6 +23,14 @@ pub fn translate(cfg: &BuildConfig) -> Flags {
     if cfg.link == Link::Static {
         f.ldflags.push("-static".into());
     }
+    // Catch memory errors and undefined behavior while developing. Not with
+    // `-static`: the sanitizer runtimes can't be linked statically.
+    if cfg.sanitize && cfg.profile == Profile::Debug && cfg.link != Link::Static {
+        let sanitize = "-fsanitize=address,undefined".to_string();
+        f.cflags
+            .extend([sanitize.clone(), "-fno-omit-frame-pointer".into()]);
+        f.ldflags.push(sanitize);
+    }
     // Passthrough args go last so they can override anything above.
     f.cflags.extend(cfg.extra_args.iter().cloned());
     f
@@ -38,6 +46,7 @@ mod tests {
             link: Link::Dynamic,
             lto: false,
             std: "c++20".into(),
+            sanitize: true,
             extra_args: vec![],
         }
     }
@@ -56,6 +65,29 @@ mod tests {
             ..cfg()
         };
         insta::assert_debug_snapshot!(translate(&c));
+    }
+
+    #[test]
+    fn sanitizers_only_in_dynamic_debug_builds() {
+        let has = |c: &BuildConfig| {
+            let f = translate(c);
+            let on = f.cflags.iter().any(|x| x.starts_with("-fsanitize"));
+            assert_eq!(on, f.ldflags.iter().any(|x| x.starts_with("-fsanitize")));
+            on
+        };
+        assert!(has(&cfg()));
+        assert!(!has(&BuildConfig {
+            sanitize: false,
+            ..cfg()
+        }));
+        assert!(!has(&BuildConfig {
+            profile: Profile::Release,
+            ..cfg()
+        }));
+        assert!(!has(&BuildConfig {
+            link: Link::Static,
+            ..cfg()
+        }));
     }
 
     #[test]

@@ -77,7 +77,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 | 4 | `cxpm test`, `cxpm fmt` (clang-format), `cxpm export cmake`, dev-dependencies | ✅ done |
 | 5 | Windows (clang + Visual Studio libraries), Windows CI | ✅ done |
 | 6 | Easy setup: ninja downloaded on demand, prebuilt releases, `install.sh` / `install.ps1` | ✅ done (private release v0.1.0) |
-| 7 | Bun-style workflow from the ideas table: single-file run, then watch mode, safe debug defaults | 🔨 single-file run + watch done |
+| 7 | Bun-style workflow from the ideas table: single-file run, watch mode, safe debug defaults | ✅ done |
 
 ### Phase gates (must pass before moving on)
 
@@ -211,6 +211,19 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
   subfolders. On a change the running program is killed, then rebuild + restart; build errors
   are printed and the watch continues. Not watched: `path` dependencies' sources.
   If cxpm itself is killed from outside (not Ctrl+C), a running program keeps running.
+- **Safe debug defaults** (native backend only; CMake projects own their flags):
+  - `BuildConfig.sanitize` (from `[build] sanitize`, default true, omitted from the file when
+    true; `cxpm init` writes it explicitly). `native::translate` adds
+    `-fsanitize=address,undefined -fno-omit-frame-pointer` (+ link flag) for Debug, not with
+    `--static` (runtimes can't link statically). Off on Windows (`project.rs`): clang's
+    sanitizers with the MSVC runtime need more setup; revisit with `cl.exe` support.
+    Prebuilt CMake dependencies aren't instrumented (fine for ASan/UBSan).
+  - Warnings: `PlannedTarget.warnings` (= project's own targets, `package == None`) adds
+    `plan::WARNINGS` (`-Wall -Wextra`) via a per-edge ninja variable, in every profile; never for
+    dependencies. Also in `compile_commands.json`.
+  - ninja runs with `current_dir(root)` instead of `-C`, so no "Entering directory" line.
+  - LeakSanitizer is on (Linux): leaking programs exit non-zero. Intended, documented in README
+    troubleshooting with the `ASAN_OPTIONS=detect_leaks=0` escape for debuggers.
 
 ## Ideas from Bun (besides package management), 2026-12-07
 
@@ -229,7 +242,9 @@ asked for the next item on the list (single-file run, Phase 7).
 | fast, pretty output | colors, one-line progress, short errors with a suggested fix | ongoing |
 | (setup) | `cxpm doctor`: list missing tools with the install command for this OS | small |
 
-Recommended next phase (not yet chosen by the owner): single-file run, watch mode, safe debug defaults.
+Done in Phase 7: single-file run, watch mode, safe debug defaults. Next candidates from the
+table: templates (`cxpm init --template`), `cxpm doctor`, `[scripts]`, `cxpm dist` /
+cross-compiling, downloading a compiler when none is found.
 
 ## What's next (no phase assigned yet)
 

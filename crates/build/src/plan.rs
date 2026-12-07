@@ -50,7 +50,12 @@ pub struct PlannedTarget {
     pub include: Vec<PathBuf>,
     pub obj_dir: PathBuf,
     pub output: PathBuf,
+    /// The project's own code compiles with [`WARNINGS`]; dependencies don't.
+    pub warnings: bool,
 }
+
+/// Warnings for the project's own code (not its dependencies').
+pub const WARNINGS: &[&str] = &["-Wall", "-Wextra"];
 
 /// Everything needed to write a ninja file. Relative paths are relative to
 /// the project root.
@@ -136,6 +141,9 @@ impl Plan {
                 let obj = t.object_for(src);
                 let mut args = vec![self.cxx.clone()];
                 args.extend(self.flags.cflags.iter().cloned());
+                if t.warnings {
+                    args.extend(WARNINGS.iter().map(|w| w.to_string()));
+                }
                 args.extend(t.include.iter().map(|i| format!("-I{}", path_text(i))));
                 args.extend(["-c".into(), path_text(&input), "-o".into(), path_text(&obj)]);
                 out.push(Invocation {
@@ -217,6 +225,7 @@ pub fn plan(
             include,
             obj_dir,
             output,
+            warnings: spec.package.is_none(),
         });
     }
 
@@ -284,6 +293,7 @@ mod tests {
             link: Link::Dynamic,
             lto: false,
             std: "c++20".into(),
+            sanitize: false,
             extra_args: vec![],
         }
     }
@@ -471,6 +481,7 @@ mod tests {
         if cfg!(windows) {
             expected.push("-fms-runtime-lib=dll");
         }
+        expected.extend(WARNINGS);
         expected.extend([
             "-c",
             "src/main.cpp",

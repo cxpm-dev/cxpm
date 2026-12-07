@@ -64,11 +64,32 @@ pub struct Package {
     pub std: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BuildSection {
     #[serde(default)]
     pub backend: Backend,
+    /// Debug builds use AddressSanitizer and UndefinedBehaviorSanitizer
+    /// (native backend, where supported). On unless set to false.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub sanitize: bool,
+}
+
+impl Default for BuildSection {
+    fn default() -> Self {
+        BuildSection {
+            backend: Backend::default(),
+            sanitize: true,
+        }
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
 }
 
 impl BuildSection {
@@ -125,6 +146,7 @@ impl Manifest {
             // Phase 0 only ships the native backend, so new projects opt into it.
             build: BuildSection {
                 backend: Backend::Native,
+                sanitize: true,
             },
             dependencies: BTreeMap::new(),
             dev_dependencies: BTreeMap::new(),

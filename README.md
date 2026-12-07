@@ -149,6 +149,7 @@ std = "c++20"         # C++ standard: c++17, c++20, c++23, ...
 
 [build]
 backend = "native"    # cxpm builds src/**/*.cpp itself (no CMake needed)
+sanitize = true       # debug builds catch memory bugs (AddressSanitizer, UBSan)
 
 # Libraries: `cxpm add fmt` writes them here. See `cxpm search`.
 [dependencies]
@@ -157,6 +158,26 @@ backend = "native"    # cxpm builds src/**/*.cpp itself (no CMake needed)
 Any `.cpp` file you add under `src/` is compiled automatically; there's no list
 to keep up to date. The program ends up in `build/debug/hello`
 (`build/release/hello` with `--release`).
+
+### cxpm catches bugs for you
+
+C++ lets you read past the end of an array or use memory after freeing it,
+and usually the program just misbehaves later. In debug builds (the default
+for `cxpm run` and `cxpm test`), cxpm turns on the compiler's
+**sanitizers**: the moment such a bug happens, the program stops with a report
+that names the file and line:
+
+```
+==33286==ERROR: AddressSanitizer: heap-use-after-free ...
+    #0 in main src/main.cpp:7
+```
+
+They also catch undefined behavior (like signed integer overflow) and, on
+Linux, memory leaks. Your own code is also compiled with warnings on
+(`-Wall -Wextra`), so mistakes like unused variables show up early. Release
+builds (`--release`) have no sanitizers and run at full speed. To turn the
+sanitizers off, set `sanitize = false` in `cxpm.toml`. (Not on Windows yet, and
+not with `--static`.)
 
 cxpm also writes `compile_commands.json` on every build, so editors with
 clangd (VS Code, CLion, Neovim, ...) understand your code and its libraries
@@ -406,6 +427,14 @@ in `cxpm.toml`.
 built libraries live in `~/.cxpm` (`%USERPROFILE%\.cxpm` on Windows; or
 `$CXPM_HOME`); deleting it is safe, cxpm downloads them again when needed.
 
+**"AddressSanitizer" / "LeakSanitizer" / "runtime error" when running.**
+That's a real bug the sanitizers found (see [cxpm catches bugs for
+you](#cxpm-catches-bugs-for-you)); the report's first `#0 ... file.cpp:LINE`
+line in your code is where it happened. "LeakSanitizer" means memory was
+allocated and never freed. If you run the program under a debugger and the leak
+checker complains it can't run there, set `ASAN_OPTIONS=detect_leaks=0`. To
+turn sanitizers off for a project, set `sanitize = false` in `cxpm.toml`.
+
 **Windows: errors inside Visual Studio's headers.** Your LLVM is probably older
 than your Visual Studio. Update LLVM.
 
@@ -466,6 +495,7 @@ doctest = "2"
 | `--release` | `-O2 -DNDEBUG` | `-DCMAKE_BUILD_TYPE=Release` |
 | `--static` | `-static` | `-DBUILD_SHARED_LIBS=OFF` |
 | `--lto` | `-flto` | `-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON` |
+| (debug build) | `-O0 -g`, plus `-fsanitize=address,undefined` unless `sanitize = false` | `-DCMAKE_BUILD_TYPE=Debug` (your CMakeLists.txt decides the rest) |
 
 ### Environment variables
 
@@ -527,7 +557,7 @@ cargo test --workspace --no-fail-fast
 | 4 | `cxpm test`, `cxpm fmt`, `cxpm export cmake`, dev-dependencies ✅ |
 | 5 | Windows (clang + Visual Studio libraries), tested in CI ✅ |
 | 6 | Easy setup: ninja downloaded on demand, install scripts, prebuilt releases ✅ |
-| 7 | Bun-style workflow: `cxpm run file.cpp` ✅, `--watch` ✅, safe debug defaults |
+| 7 | Bun-style workflow: `cxpm run file.cpp`, `--watch`, sanitizers + warnings by default ✅ |
 
 ## Community
 

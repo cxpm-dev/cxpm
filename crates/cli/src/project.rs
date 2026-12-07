@@ -74,6 +74,9 @@ impl Project {
             },
             lto: opts.lto,
             std: manifest.package.std.clone(),
+            // clang's sanitizers with the MSVC libraries need clang-cl style
+            // setup; not supported on Windows yet.
+            sanitize: manifest.build.sanitize && !cfg!(windows),
             extra_args,
         };
         Project {

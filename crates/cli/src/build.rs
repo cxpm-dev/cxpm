@@ -141,7 +141,8 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
     )?;
 
     let mut ninja = Command::new(crate::ninja::path()?);
-    ninja.arg("-C").arg(root).arg("-f").arg(&ninja_file);
+    // current_dir, not `-C`: same effect without the "Entering directory" line.
+    ninja.current_dir(root).arg("-f").arg(&ninja_file);
     if goal == Goal::Tests {
         ninja.args(
             plan.targets

@@ -28,7 +28,7 @@ pub fn generate(plan: &Plan) -> String {
     s.push_str(
         "
 rule cxx
-  command = $cxx -MD -MF $out.d $cflags $includes -c $in -o $out
+  command = $cxx -MD -MF $out.d $cflags $warnings $includes -c $in -o $out
   depfile = $out.d
   deps = gcc
   description = CXX $in
@@ -82,6 +82,9 @@ rule link
         for src in &t.sources {
             let obj = escape_path(&t.object_for(src));
             let _ = writeln!(s, "build {obj}: cxx {}", escape_path(&t.input_for(src)));
+            if t.warnings {
+                let _ = writeln!(s, "  warnings = {}", crate::plan::WARNINGS.join(" "));
+            }
             if !includes.is_empty() {
                 let _ = writeln!(s, "  includes = {}", quoted(&includes));
             }
@@ -148,6 +151,7 @@ mod tests {
             include: vec!["lib/include".into()],
             obj_dir: obj_dir.into(),
             output: output.into(),
+            warnings: root.is_empty(),
         }
     }
 

@@ -306,6 +306,7 @@ mod tests {
             link: Link::Dynamic,
             lto: false,
             std: "c++20".into(),
+            sanitize: false,
             extra_args: vec!["-DFOO=1".into()],
         }
     }
