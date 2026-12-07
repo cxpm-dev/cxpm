@@ -34,11 +34,17 @@ pub enum CmakeError {
 }
 
 /// Translate a [`BuildConfig`] into CMake configure arguments. Pure.
+///
+/// `windows`: building with the MSVC libraries, where every object in a program
+/// must use the same C runtime. Everything then uses the release DLL runtime
+/// (`/MD`), as cxpm's native builds do, so a Debug project links with
+/// `RelWithDebInfo` dependencies.
 pub fn configure_args(
     cfg: &BuildConfig,
     role: Role,
     prefix_path: &[PathBuf],
     install_prefix: Option<&Path>,
+    windows: bool,
 ) -> Vec<String> {
     // Dependencies are always optimized with debug info: faster, shared by
     // debug and release builds, and free of Debug-only library name suffixes
@@ -68,6 +74,11 @@ pub fn configure_args(
     }
     if cfg.lto {
         args.push("-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON".into());
+    }
+    if windows {
+        args.push("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL".into());
+        // Makes the variable work for projects that declare a minimum below 3.15.
+        args.push("-DCMAKE_POLICY_DEFAULT_CMP0091=NEW".into());
     }
     match role {
         Role::Dependency => args.extend([
@@ -300,6 +311,7 @@ mod tests {
             Role::Dependency,
             &["/store/a".into(), "/store/b".into()],
             Some(Path::new("/store/prefix")),
+            false,
         );
         insta::assert_debug_snapshot!(args);
     }
@@ -310,13 +322,22 @@ mod tests {
             link: Link::Static,
             ..cfg()
         };
-        insta::assert_debug_snapshot!(configure_args(&c, Role::Project, &[], None));
+        insta::assert_debug_snapshot!(configure_args(&c, Role::Project, &[], None, false));
     }
 
     #[test]
     fn dependencies_ignore_passthrough_args() {
-        let args = configure_args(&cfg(), Role::Dependency, &[], None);
+        let args = configure_args(&cfg(), Role::Dependency, &[], None, false);
         assert!(!args.contains(&"-DFOO=1".to_string()));
+    }
+
+    #[test]
+    fn windows_uses_the_release_dll_runtime_everywhere() {
+        let runtime = "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL".to_string();
+        for role in [Role::Project, Role::Dependency] {
+            assert!(configure_args(&cfg(), role, &[], None, true).contains(&runtime));
+            assert!(!configure_args(&cfg(), role, &[], None, false).contains(&runtime));
+        }
     }
 
     #[test]

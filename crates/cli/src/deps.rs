@@ -525,6 +525,7 @@ fn build_cmake_dep(
         cmake::Role::Dependency,
         dep_prefixes,
         Some(&prefix),
+        cfg!(windows),
     );
     args.extend(extra_args.iter().cloned());
     cmake::build(src, &base.join("build"), &args, true, true).map_err(|e| {

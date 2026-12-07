@@ -157,6 +157,12 @@ pub fn cmake_lists(
         std.trim_start_matches("c++")
     );
     let _ = writeln!(s, "set(CMAKE_CXX_STANDARD_REQUIRED ON)");
+    let _ = writeln!(
+        s,
+        "# Windows (MSVC libraries): use the release runtime in every build, like the\n\
+         # dependencies cxpm built, so Debug builds link with them.\n\
+         set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)"
+    );
 
     let mut packages: BTreeMap<&str, ()> = BTreeMap::new();
     let mut todo = Vec::new();

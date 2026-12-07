@@ -188,6 +188,7 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cmake::Role::Project,
         &deps.cmake_prefixes,
         None,
+        cfg!(windows),
     );
     cmake::build(root, &build_dir, &args, false, false).map_err(|e| anyhow!("{e}"))?;
 
