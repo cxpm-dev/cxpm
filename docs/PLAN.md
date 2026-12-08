@@ -292,6 +292,10 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
   them plus the CMake dependencies' link args. The prefix goes on `CMAKE_PREFIX_PATH`; packages
   of removed dependencies are deleted. Still open: `cxpm export cmake` writes a TODO for these
   dependencies instead of using the generated packages.
+- **Zip downloads** (2026-12-08). `url` dependencies may be `.zip` (detected by the first bytes,
+  not the URL). Unpacked in-process by `tools::unzip_all` (same reader as the ninja download;
+  GNU tar can't read zips): refuses `..`/absolute/drive paths and symlinks, keeps Unix exec bits,
+  no zip64. Checked by hand with `git archive --format=zip` (GitHub's layout) and bsdtar zips.
 
 ## What's next (no phase assigned yet)
 
@@ -305,7 +309,7 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 
 ## Known limitations / backlog
 
-- No `.zip` archives. No binary cache.
+- No binary cache.
 - Tests that skip locally count as passed; always confirm with `CI=1`.
 - More recipes; a vcpkg port importer to grow the index; the `cxpm-dev/index` repo (git-hosted
   index, cached in `$CXPM_HOME/index`, built-in copy as offline fallback).

@@ -286,7 +286,8 @@ cxpm add zlib  --url https://example.com/zlib-1.3.1.tar.gz
 cxpm add utils --path ../utils                 # a folder on your computer
 ```
 
-For a download link, cxpm prints a checksum the first time; add it with
+A download link can be a `.tar.gz` / `.tar.xz` / `.tar.bz2` or a `.zip`.
+cxpm prints a checksum the first time; add it with
 `--sha256` (or in `cxpm.toml`) so the file can't change under you.
 
 cxpm works out how to build it: libraries with a `CMakeLists.txt` are built
@@ -558,7 +559,6 @@ cxpm uses the `ninja` on your `PATH`; without one, it downloads ninja
 
 - Only one version of each library per project (C++ can't link two).
 - Registry recipes can only depend on other registry recipes.
-- Downloads must be tar archives (`.tar.gz`, `.tar.xz`, ...); no `.zip` yet.
 - Windows: clang only, no `cl.exe` yet.
 - No prebuilt binaries: each library is compiled once on your machine.
 

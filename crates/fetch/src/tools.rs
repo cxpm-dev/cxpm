@@ -152,9 +152,39 @@ fn make_executable(_: &Path) -> Result<(), FetchError> {
     Ok(())
 }
 
-/// The contents of the file called `name` in a zip archive (stored or
-/// deflated). Enough for release archives; not a general zip reader.
-pub fn unzip_file(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
+/// One file or folder in a zip archive.
+struct ZipEntry<'a> {
+    name: &'a [u8],
+    method: usize,
+    size: usize,
+    /// The compressed bytes.
+    data: &'a [u8],
+    /// Unix permission bits and file type, when a Unix tool made the archive.
+    mode: Option<u32>,
+}
+
+impl ZipEntry<'_> {
+    fn name(&self) -> String {
+        String::from_utf8_lossy(self.name).into_owned()
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        let bytes = match self.method {
+            0 => self.data.to_vec(),
+            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(self.data, self.size)
+                .map_err(|e| format!("cannot decompress `{}`: {e:?}", self.name()))?,
+            m => return Err(format!("unsupported zip compression method {m}")),
+        };
+        if bytes.len() != self.size {
+            return Err(format!("`{}` has the wrong size", self.name()));
+        }
+        Ok(bytes)
+    }
+}
+
+/// The entries of a zip archive (stored or deflated, not zip64). Enough for
+/// release and source archives; not a general zip reader.
+fn zip_entries(zip: &[u8]) -> Result<Vec<ZipEntry<'_>>, String> {
     let u16_at = |i: usize| -> Result<usize, String> {
         zip.get(i..i + 2)
             .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)
@@ -170,38 +200,91 @@ pub fn unzip_file(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
         .rev()
         .find(|&i| zip[i..].starts_with(b"PK\x05\x06"))
         .ok_or("not a zip archive")?;
-    let entries = u16_at(eocd + 10)?;
+    let count = u16_at(eocd + 10)?;
     let mut at = u32_at(eocd + 16)?;
-    for _ in 0..entries {
+    if count == 0xFFFF || at == 0xFFFF_FFFF {
+        return Err("zip64 archives are not supported".into());
+    }
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
         if !zip.get(at..).is_some_and(|z| z.starts_with(b"PK\x01\x02")) {
             return Err("corrupt zip directory".into());
         }
+        let made_by_unix = zip.get(at + 5) == Some(&3);
         let method = u16_at(at + 10)?;
         let packed = u32_at(at + 20)?;
         let size = u32_at(at + 24)?;
         let name_len = u16_at(at + 28)?;
-        let entry_name = zip
+        let attrs = u32_at(at + 38)?;
+        let name = zip
             .get(at + 46..at + 46 + name_len)
             .ok_or("truncated zip")?;
         let local = u32_at(at + 42)?;
         at += 46 + name_len + u16_at(at + 30)? + u16_at(at + 32)?;
-        if entry_name != name.as_bytes() {
-            continue;
+        if packed == 0xFFFF_FFFF || size == 0xFFFF_FFFF || local == 0xFFFF_FFFF {
+            return Err("zip64 archives are not supported".into());
         }
         let start = local + 30 + u16_at(local + 26)? + u16_at(local + 28)?;
         let data = zip.get(start..start + packed).ok_or("truncated zip")?;
-        let bytes = match method {
-            0 => data.to_vec(),
-            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(data, size)
-                .map_err(|e| format!("cannot decompress `{name}`: {e:?}"))?,
-            m => return Err(format!("unsupported zip compression method {m}")),
-        };
-        if bytes.len() != size {
-            return Err(format!("`{name}` has the wrong size"));
-        }
-        return Ok(bytes);
+        entries.push(ZipEntry {
+            name,
+            method,
+            size,
+            data,
+            mode: made_by_unix.then_some((attrs >> 16) as u32),
+        });
     }
-    Err(format!("`{name}` is not in the archive"))
+    Ok(entries)
+}
+
+/// The contents of the file called `name` in a zip archive.
+pub fn unzip_file(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
+    zip_entries(zip)?
+        .into_iter()
+        .find(|e| e.name == name.as_bytes())
+        .ok_or_else(|| format!("`{name}` is not in the archive"))?
+        .bytes()
+}
+
+/// Unpack a whole zip archive into `dest`. Refuses entries that would land
+/// outside `dest` and symbolic links; keeps Unix executable bits.
+pub fn unzip_all(zip: &[u8], dest: &Path) -> Result<(), String> {
+    for entry in zip_entries(zip)? {
+        let name = entry.name();
+        // Zip paths use `/`; some Windows tools write `\`.
+        let parts: Vec<&str> = name
+            .split(['/', '\\'])
+            .filter(|p| !p.is_empty() && *p != ".")
+            .collect();
+        let unsafe_part = |p: &&str| *p == ".." || p.contains(':');
+        if name.starts_with(['/', '\\']) || parts.iter().any(unsafe_part) {
+            return Err(format!("unsafe path in zip archive: `{name}`"));
+        }
+        let path = parts
+            .iter()
+            .fold(dest.to_path_buf(), |p, part| p.join(part));
+        const TYPE: u32 = 0o170000;
+        let mode = entry.mode.unwrap_or(0);
+        if mode & TYPE == 0o120000 {
+            return Err(format!(
+                "symbolic links in zip archives are not supported: `{name}`"
+            ));
+        }
+        if name.ends_with(['/', '\\']) || mode & TYPE == 0o040000 {
+            fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        fs::write(&path, entry.bytes()?).map_err(|e| format!("{}: {e}", path.display()))?;
+        #[cfg(unix)]
+        if mode & 0o111 != 0 {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o755));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -210,9 +293,15 @@ mod tests {
 
     /// A zip with one file per entry, compressed with `method` (0 or 8).
     fn make_zip(files: &[(&str, &[u8])], method: u16) -> Vec<u8> {
+        let files: Vec<_> = files.iter().map(|&(n, c)| (n, c, None)).collect();
+        make_zip_with_modes(&files, method)
+    }
+
+    /// Like [`make_zip`]; entries with a mode are marked as made on Unix.
+    fn make_zip_with_modes(files: &[(&str, &[u8], Option<u32>)], method: u16) -> Vec<u8> {
         let mut out = Vec::new();
         let mut central = Vec::new();
-        for (name, content) in files {
+        for &(name, content, mode) in files {
             let data = match method {
                 0 => content.to_vec(),
                 _ => miniz_oxide::deflate::compress_to_vec(content, 6),
@@ -221,7 +310,8 @@ mod tests {
             let header = |sig: &[u8], central_entry: bool| {
                 let mut h = sig.to_vec();
                 if central_entry {
-                    h.extend(20u16.to_le_bytes()); // made by
+                    let host: u16 = if mode.is_some() { 3 } else { 0 };
+                    h.extend((20 | host << 8).to_le_bytes()); // made by
                 }
                 h.extend(20u16.to_le_bytes()); // version needed
                 h.extend(0u16.to_le_bytes()); // flags
@@ -234,7 +324,7 @@ mod tests {
                 h.extend(0u16.to_le_bytes()); // extra
                 if central_entry {
                     h.extend([0u8; 6]); // comment len, disk, internal attrs
-                    h.extend(0u32.to_le_bytes()); // external attrs
+                    h.extend((mode.unwrap_or(0) << 16).to_le_bytes()); // external attrs
                     h.extend(offset.to_le_bytes());
                 }
                 h.extend(name.as_bytes());
@@ -319,6 +409,74 @@ mod tests {
         } else {
             format!("file:///{p}")
         }
+    }
+
+    #[test]
+    fn unzips_whole_archives() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip = make_zip_with_modes(
+            &[
+                ("lib-1.0/", b"", Some(0o040755)),
+                ("lib-1.0/include/lib.h", b"int f();", Some(0o100644)),
+                ("lib-1.0/configure", b"#!/bin/sh", Some(0o100755)),
+                ("lib-1.0\\win\\note.txt", b"hi", None),
+            ],
+            8,
+        );
+        unzip_all(&zip, tmp.path()).unwrap();
+        let root = tmp.path().join("lib-1.0");
+        assert_eq!(fs::read(root.join("include/lib.h")).unwrap(), b"int f();");
+        assert_eq!(fs::read(root.join("win/note.txt")).unwrap(), b"hi");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &str| fs::metadata(root.join(p)).unwrap().permissions().mode();
+            assert_ne!(mode("configure") & 0o111, 0);
+            assert_eq!(mode("include/lib.h") & 0o111, 0);
+        }
+    }
+
+    #[test]
+    fn unzip_refuses_unsafe_entries() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in ["../evil", "a/../../evil", "/abs", "C:/x", "a\\..\\..\\evil"] {
+            let zip = make_zip(&[(name, b"x")], 0);
+            let err = unzip_all(&zip, tmp.path()).unwrap_err();
+            assert!(err.contains("unsafe path"), "{name}: {err}");
+        }
+        let link = make_zip_with_modes(&[("l", b"target", Some(0o120777))], 0);
+        assert!(
+            unzip_all(&link, tmp.path())
+                .unwrap_err()
+                .contains("symbolic")
+        );
+        assert!(!tmp.path().join("evil").exists());
+        assert!(!tmp.path().parent().unwrap().join("evil").exists());
+    }
+
+    #[test]
+    fn fetches_zip_dependencies() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip_path = tmp.path().join("lib.zip");
+        fs::write(
+            &zip_path,
+            make_zip(&[("lib-1.0/include/lib.h", b"int f();")], 8),
+        )
+        .unwrap();
+        let sha = sha256_file(&zip_path).unwrap();
+        let store = Store::new(tmp.path().join("home"));
+        let source = crate::Source::Url {
+            url: file_url(&zip_path),
+            sha256: Some(sha.clone()),
+        };
+        let got = store.fetch("lib", &source, None).unwrap();
+        assert_eq!(got.pin.as_deref(), Some(sha.as_str()));
+        // The single top-level folder becomes the package root, as with tarballs.
+        assert!(
+            got.dir.join("include/lib.h").is_file(),
+            "{}",
+            got.dir.display()
+        );
     }
 
     #[test]
