@@ -9,6 +9,7 @@ mod export;
 mod fmt;
 mod init;
 mod ninja;
+mod packages;
 mod project;
 mod script;
 mod templates;

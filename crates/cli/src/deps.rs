@@ -44,8 +44,8 @@ pub struct Deps {
     pub prebuilt: Prebuilt,
     /// Install prefixes of CMake dependencies (for `find_package`).
     pub cmake_prefixes: Vec<PathBuf>,
-    /// Dependencies that are not CMake packages.
-    pub non_cmake: Vec<String>,
+    /// Header-only dependencies (neither cxpm nor CMake): name and include dir.
+    pub header_only: Vec<(String, PathBuf)>,
 }
 
 /// `$CXPM_REGISTRY` (a directory of package files) or the built-in index.
@@ -213,7 +213,6 @@ fn prepare(
         let pin = resolution.lock.find(name).and_then(|p| p.pin.clone());
         if let Some(m) = read_manifest(dir)? {
             native.push(lib_targets(name, dir, &m)?);
-            deps.non_cmake.push(name.clone());
         } else if dir.join("CMakeLists.txt").is_file() {
             let version = compiler_version.get_or_insert_with(|| compiler_id(&project.cxx));
             let dep = CmakeDep {
@@ -248,12 +247,13 @@ fn prepare(
             link.push((usage.libs, usage.link));
         } else {
             let include = dir.join("include");
-            deps.prebuilt.includes.push(if include.is_dir() {
+            let include = if include.is_dir() {
                 include
             } else {
                 dir.clone()
-            });
-            deps.non_cmake.push(name.clone());
+            };
+            deps.prebuilt.includes.push(include.clone());
+            deps.header_only.push((name.clone(), include));
         }
     }
     // Link order: dependents first.
