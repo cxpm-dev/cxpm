@@ -6,8 +6,9 @@
 //!
 //! Uses the `git`, `curl` and `tar` commands rather than libraries: they are
 //! installed almost everywhere, and handle proxies, credentials and archive
-//! formats the way users already expect. Build tools cxpm downloads for
-//! itself (ninja) live in [`tools`].
+//! formats the way users already expect. Zip archives are unpacked in-process
+//! (GNU tar can't read them). Build tools cxpm downloads for itself (ninja)
+//! live in [`tools`].
 
 pub mod tools;
 
@@ -22,7 +23,7 @@ pub enum Source {
         url: String,
         reference: GitRef,
     },
-    /// A tarball. Without `sha256` the fetch fails and reports the actual hash to add.
+    /// A tarball or zip archive. Without `sha256` the fetch fails and reports the actual hash to add.
     Url {
         url: String,
         sha256: Option<String>,
@@ -261,11 +262,17 @@ impl Store {
 
         let unpack = tmp.path().join("unpack");
         fs::create_dir(&unpack).map_err(io_err("creating unpack directory"))?;
-        run(Command::new("tar")
-            .arg("-xf")
-            .arg(&archive)
-            .arg("-C")
-            .arg(&unpack))?;
+        // Zip archives are recognized by their first bytes, not the URL.
+        let bytes = fs::read(&archive).map_err(io_err("reading the download"))?;
+        if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") {
+            tools::unzip_all(&bytes, &unpack).map_err(|e| msg(format!("{url}: {e}")))?;
+        } else {
+            run(Command::new("tar")
+                .arg("-xf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(&unpack))?;
+        }
         let root = single_subdir(&unpack)?.unwrap_or(unpack);
 
         let dir = self.install(&root, name, &actual)?;

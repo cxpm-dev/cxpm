@@ -31,10 +31,10 @@ pub struct AddArgs {
     /// Local directory
     #[arg(long, conflicts_with = "url")]
     path: Option<String>,
-    /// Tarball URL
+    /// Archive URL (.tar.gz, .tar.xz, .zip, ...)
     #[arg(long)]
     url: Option<String>,
-    /// Tarball checksum (cxpm prints it if you leave it out)
+    /// Archive checksum (cxpm prints it if you leave it out)
     #[arg(long, requires = "url")]
     sha256: Option<String>,
     /// Add to [dev-dependencies] (only for this project's tests)
