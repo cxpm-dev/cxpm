@@ -209,24 +209,45 @@ fn cmake_project_finds_cmake_dependencies() {
 }
 
 #[test]
-fn cmake_project_rejects_non_cmake_dependencies() {
+fn cmake_project_uses_cxpm_and_header_only_dependencies() {
     if !have(TOOLS) {
         return;
     }
     let w = World::new();
     let app = w.app("cmake_app");
     let textlib = slash(&w.textlib_git);
+    // textlib is a cxpm library that needs greet, a header-only library.
     append(
         &app.join("cxpm.toml"),
         &format!("textlib = {{ git = \"{textlib}\" }}\n"),
     );
-    let o = w.cxpm(&app, &["build"]);
-    assert_fails_with(&o, "only use CMake-based dependencies");
-    assert!(
-        stderr(&o).contains("greet, textlib") || stderr(&o).contains("textlib"),
-        "{}",
-        stderr(&o)
+    append(
+        &app.join("CMakeLists.txt"),
+        "find_package(textlib REQUIRED)\n\
+         find_package(greet REQUIRED)\n\
+         target_link_libraries(cmake_app PRIVATE textlib::textlib greet::greet)\n",
     );
+    fs::write(
+        app.join("main.cpp"),
+        "#include <iostream>\n#include \"greet/greet.hpp\"\n#include \"textlib/text.hpp\"\n\
+         int main() { std::cout << textlib::shout(\"cmake\") << ' ' << greet::hello(\"you\") << '\\n'; }\n",
+    )
+    .unwrap();
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "HELLO, CMAKE! Hello, you!\n");
+
+    // Removing the dependency removes its package: find_package fails again.
+    let manifest = fs::read_to_string(app.join("cxpm.toml")).unwrap();
+    let without: String = manifest
+        .lines()
+        .filter(|l| !l.starts_with("textlib"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    fs::write(app.join("cxpm.toml"), without).unwrap();
+    let o = w.cxpm(&app, &["build"]);
+    assert!(!o.status.success());
+    assert!(stderr(&o).contains("textlib"), "{}", stderr(&o));
 }
 
 #[test]

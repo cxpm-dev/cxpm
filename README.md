@@ -404,8 +404,17 @@ the answer is yes.)
 
 Then `cxpm add`, `cxpm build`, `cxpm run` and `cxpm test` (which runs `ctest`)
 work as usual. Libraries you add are found with the normal `find_package(...)`
-in your `CMakeLists.txt`; cxpm tells CMake where they are. In this mode the
-libraries themselves must be CMake-based.
+in your `CMakeLists.txt`; cxpm tells CMake where they are.
+
+That includes libraries that aren't CMake projects themselves (cxpm libraries
+and header-only folders): cxpm builds them and generates a CMake package for
+each, with one target per library named `<package>::<library>`. Usually that's
+just the package name twice:
+
+```cmake
+find_package(textlib REQUIRED)
+target_link_libraries(myapp PRIVATE textlib::textlib)
+```
 
 ---
 
@@ -548,7 +557,6 @@ cxpm uses the `ninja` on your `PATH`; without one, it downloads ninja
 ### Current limitations
 
 - Only one version of each library per project (C++ can't link two).
-- CMake-backend projects can only use CMake-based libraries.
 - Registry recipes can only depend on other registry recipes.
 - Downloads must be tar archives (`.tar.gz`, `.tar.xz`, ...); no `.zip` yet.
 - Windows: clang only, no `cl.exe` yet.

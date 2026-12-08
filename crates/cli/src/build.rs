@@ -176,18 +176,13 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
             root.display()
         );
     }
-    if !deps.non_cmake.is_empty() {
-        bail!(
-            "the cmake backend can only use CMake-based dependencies for now; \
-             these are not: {}",
-            deps.non_cmake.join(", ")
-        );
-    }
+    let mut prefixes = deps.cmake_prefixes.clone();
+    prefixes.extend(crate::packages::generate(project, deps)?);
     let build_dir = project.build_dir();
     let mut args = cmake::configure_args(
         &project.cfg,
         cmake::Role::Project,
-        &deps.cmake_prefixes,
+        &prefixes,
         None,
         cfg!(windows),
     );

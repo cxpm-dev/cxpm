@@ -280,6 +280,19 @@ Done: single-file run, watch mode, safe debug defaults (Phase 7), templates (Pha
 `cxpm doctor` (Phase 9). Next candidates: downloading a compiler when none is found (suggested
 next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 
+## Gaps closed after Phase 9
+
+- **CMake projects use any dependency** (`cli/src/packages.rs`, 2026-12-08). For a
+  `backend = "cmake"` project, cxpm-library dependencies are built by the native planner in
+  `build/<profile>/cxpm-deps/` (no sanitizers, `-fPIC`, no backend args), and every non-CMake
+  dependency (cxpm library or header-only folder) gets
+  `cxpm-deps/prefix/lib/cmake/<name>/<name>-config.cmake` with one IMPORTED target per library
+  (`<package>::<library>`; header-only: INTERFACE `<name>::<name>`). Every target carries all
+  dependency include dirs and cflags (cxpm's native rule); libraries link the libraries after
+  them plus the CMake dependencies' link args. The prefix goes on `CMAKE_PREFIX_PATH`; packages
+  of removed dependencies are deleted. Still open: `cxpm export cmake` writes a TODO for these
+  dependencies instead of using the generated packages.
+
 ## What's next (no phase assigned yet)
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
@@ -292,7 +305,6 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 
 ## Known limitations / backlog
 
-- `backend = "cmake"` projects only accept CMake-based dependencies.
 - No `.zip` archives. No binary cache.
 - Tests that skip locally count as passed; always confirm with `CI=1`.
 - More recipes; a vcpkg port importer to grow the index; the `cxpm-dev/index` repo (git-hosted
