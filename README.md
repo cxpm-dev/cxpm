@@ -228,8 +228,11 @@ int main() {
 The comment takes registry packages (`fmt`, `fmt@11`) and the C++ standard
 (`std=c++23`), separated by spaces: `// cxpm: fmt spdlog std=c++23`.
 `#include "..."` of headers next to the file works as usual. cxpm builds in a
-hidden folder (`~/.cxpm/scripts`), so nothing appears next to your file, and
-running it again is instant if nothing changed. When the file grows into a real
+hidden folder (`~/.cxpm/scripts`), and running it again is instant if nothing
+changed. The only file it writes next to yours is a `compile_commands.json`, so
+your editor (clangd) knows the libraries and the C++ standard too; scripts in
+one folder share it. cxpm never overwrites one that another tool made, and
+writes none inside a project that already has one. When the file grows into a real
 program, make a project with `cxpm init`.
 
 ---
