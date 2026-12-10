@@ -1,0 +1,11 @@
+name = "cpp-httplib"
+description = "Header-only HTTP server and client (plain HTTP; no TLS)"
+homepage = "https://github.com/yhirose/cpp-httplib"
+cmake-package = "httplib"
+cmake-targets = ["httplib::httplib"]
+
+[[version]]
+version = "0.70.0"
+url = "https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.70.0.tar.gz"
+sha256 = "8692d235059c79e96967688f172e9db0ae3a3aebceeeadbe8606f28418775a48"
+cmake-args = ["-DHTTPLIB_USE_OPENSSL_IF_AVAILABLE=OFF", "-DHTTPLIB_USE_ZLIB_IF_AVAILABLE=OFF", "-DHTTPLIB_USE_BROTLI_IF_AVAILABLE=OFF", "-DHTTPLIB_USE_ZSTD_IF_AVAILABLE=OFF"]

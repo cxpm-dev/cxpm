@@ -1,0 +1,10 @@
+name = "pugixml"
+description = "Light-weight XML parser with XPath"
+homepage = "https://pugixml.org"
+cmake-package = "pugixml"
+cmake-targets = ["pugixml::pugixml"]
+
+[[version]]
+version = "1.16.0"
+url = "https://github.com/zeux/pugixml/archive/refs/tags/v1.16.tar.gz"
+sha256 = "357bcab8877dc9943f355d3a72daba1b053238ba955f50fa81586afb65090219"

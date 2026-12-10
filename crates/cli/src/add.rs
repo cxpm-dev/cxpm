@@ -191,10 +191,17 @@ pub fn search(term: Option<String>) -> Result<()> {
     if found.is_empty() {
         bail!("no packages match `{}`", term.unwrap_or_default());
     }
-    let width = found.iter().map(|p| p.name.len()).max().unwrap_or(0);
-    for p in found {
-        let latest = p.latest().map(|v| v.to_string()).unwrap_or_default();
-        println!("{:width$}  {latest:8}  {}", p.name, p.description);
+    let rows: Vec<_> = found
+        .iter()
+        .map(|p| {
+            let latest = p.latest().map(|v| v.to_string()).unwrap_or_default();
+            (p.name.as_str(), latest, p.description.as_str())
+        })
+        .collect();
+    let width = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
+    let version_width = rows.iter().map(|r| r.1.len()).max().unwrap_or(0);
+    for (name, latest, description) in rows {
+        println!("{name:width$}  {latest:version_width$}  {description}");
     }
     Ok(())
 }

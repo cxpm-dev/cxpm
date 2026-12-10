@@ -1,0 +1,11 @@
+name = "benchmark"
+description = "Google Benchmark: microbenchmarks"
+homepage = "https://github.com/google/benchmark"
+cmake-package = "benchmark"
+cmake-targets = ["benchmark::benchmark"]
+
+[[version]]
+version = "1.10.0"
+url = "https://github.com/google/benchmark/archive/refs/tags/v1.10.0.tar.gz"
+sha256 = "acc5c7c0fbed855c4aaa2d7c3c36fb82b0c15c28f4e151e3f679c2fc0aa404af"
+cmake-args = ["-DBENCHMARK_ENABLE_TESTING=OFF", "-DBENCHMARK_ENABLE_GTEST_TESTS=OFF", "-DBENCHMARK_ENABLE_WERROR=OFF", "-DBENCHMARK_INSTALL_DOCS=OFF"]

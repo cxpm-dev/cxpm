@@ -1,0 +1,11 @@
+name = "taskflow"
+description = "Parallel task graphs (needs C++20)"
+homepage = "https://taskflow.github.io"
+cmake-package = "Taskflow"
+cmake-targets = ["Taskflow::Taskflow"]
+
+[[version]]
+version = "4.1.0"
+url = "https://github.com/taskflow/taskflow/archive/refs/tags/v4.1.0.tar.gz"
+sha256 = "2107f90e315e48a676922010b036357ff2b0c6b9160ce17fa9396e5860b1d715"
+cmake-args = ["-DTF_BUILD_TESTS=OFF", "-DTF_BUILD_EXAMPLES=OFF"]
