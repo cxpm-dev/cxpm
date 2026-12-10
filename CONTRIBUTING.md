@@ -8,7 +8,7 @@ Rust developers, and people working with AI tools.
 - **Report a bug.** Include the `cxpm.toml`, the command you ran, the full
   output, your OS, and your compiler version (`c++ --version`).
 - **Suggest a feature.** Open an issue and describe the problem first, then
-  your proposed solution. Check the roadmap in the README to see where it fits.
+  your proposed solution. Check [`docs/PLAN.md`](docs/PLAN.md) to see where it fits.
 - **Send a pull request.** For anything bigger than a small fix, open an issue
   first so we can agree on the approach before you spend time on it.
 
@@ -65,6 +65,16 @@ Tests skip locally when a required tool is missing (they print `skipping`
 with `--nocapture`), but fail in CI. Run `CI=1 cargo test --workspace` to be
 sure nothing was skipped.
 
+### Checks that need the network
+
+- `scripts/check-registry.sh` builds every registry library from upstream. The
+  manual "Registry check" GitHub workflow runs it on Linux, macOS and Windows.
+- `scripts/check-templates.sh` creates and runs a project from every template
+  (also part of the "Registry check" workflow).
+- `scripts/check-install.sh` tests `install.sh` offline. The "Release" workflow
+  builds cxpm for every platform and tests both install scripts; pushing a
+  `v*` tag also publishes the release.
+
 ## Adding a package to the registry
 
 Each package is one file in `registry/index/<name>.toml` plus a small test
@@ -98,7 +108,16 @@ cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/doc
 
 ## Architecture rules
 
-cxpm is a pipeline of small crates (see the README). To keep it that way:
+cxpm is a pipeline of small crates; [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)
+explains what each command does behind the scenes.
+
+```
+cxpm.toml ─► manifest ─► resolve ⇄ fetch ─► build ─► emit
+                            ▲
+                         registry
+```
+
+To keep it that way:
 
 - **Crates don't depend on each other.** Only `crates/cli` connects them.
 - **Keep logic pure where possible.** Data in, data out; filesystem and
