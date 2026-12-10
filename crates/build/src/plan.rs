@@ -241,10 +241,10 @@ pub fn plan(
                     // Microsoft's C++ library refuses to link AddressSanitizer
                     // code with code built without it (the dependencies)
                     // unless its container annotations are off.
-                    f.cflags.extend([
-                        "-D_DISABLE_VECTOR_ANNOTATION".into(),
-                        "-D_DISABLE_STRING_ANNOTATION".into(),
-                    ]);
+                    f.cflags.push("-D_DISABLE_STL_ANNOTATION".into());
+                    // The link step must pick the DLL sanitizer runtime too;
+                    // the static one clashes with the DLL C runtime (malloc).
+                    f.ldflags.push("-fms-runtime-lib=dll".into());
                 }
             }
             f.cflags.extend(prebuilt.cflags.iter().cloned());
