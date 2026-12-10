@@ -220,9 +220,17 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
   - `BuildConfig.sanitize` (from `[build] sanitize`, default true, omitted from the file when
     true; `cxpm init` writes it explicitly). `native::translate` adds
     `-fsanitize=address,undefined -fno-omit-frame-pointer` (+ link flag) for Debug, not with
-    `--static` (runtimes can't link statically). Off on Windows (`project.rs`): clang's
-    sanitizers with the MSVC runtime need more setup; revisit with `cl.exe` support.
-    Prebuilt CMake dependencies aren't instrumented (fine for ASan/UBSan).
+    `--static` (runtimes can't link statically). Prebuilt CMake dependencies aren't
+    instrumented (fine for ASan/UBSan).
+  - Windows (2026-12-10, `plan.rs` + `build.rs`): also on. Compile with
+    `-D_DISABLE_STL_ANNOTATION` (MSVC's STL otherwise refuses, via `/failifmismatch`, to link
+    sanitized code with the unsanitized CMake deps: string/vector/optional). Link with
+    `-fms-runtime-lib=dll -D_DLL -Qunused-arguments`: clang's MSVC driver picks the DLL ASan
+    thunk only for `/MD` or `-D_DLL` (else duplicate malloc with ucrt). The ASan runtime DLL
+    (`clang_rt.asan_dynamic*.dll`, from `-print-runtime-dir` or `<resource-dir>/lib/windows`) is
+    copied next to the built programs once per folder. `cxpm doctor` still skips the sanitizer
+    check on Windows (its test program would need the DLL copy too). Registry check with all 10
+    recipes passes on all three OSes with this (run 48558327050).
   - Warnings: `PlannedTarget.warnings` (= project's own targets, `package == None`) adds
     `plan::WARNINGS` (`-Wall -Wextra`) via a per-edge ninja variable, in every profile; never for
     dependencies. Also in `compile_commands.json`.
@@ -248,7 +256,7 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
 
 - `cli/src/doctor.rs`. Checks: the compiler (`$CXX` or `c++`, as builds use it) by compiling
   and running a small program (catches e.g. Windows without the Visual Studio libraries);
-  sanitizers by compiling with `-fsanitize=address,undefined` (not on Windows); ninja (on PATH,
+  sanitizers by compiling with `-fsanitize=address,undefined` (not on Windows: see Phase 7); ninja (on PATH,
   or "cxpm downloads it"); cmake (recommended); git, curl, tar (required); pkg-config,
   clang-format (optional). Warns if another `cxpm` comes first on PATH (libXpm).
 - Prints one install command for everything missing: `Manager::detect` (macOS → brew, Windows →
@@ -339,7 +347,8 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
   first on PATH and warn when another `cxpm` wins. Worth weighing before the name goes public.
 
 - Pushing: the remote is SSH. On some networks port 22 to github.com times out; pushing over HTTPS
-  with `gh` credentials works, but changing anything in `.github/workflows/` needs a token with the
+  with `gh` credentials works (e.g. a `GIT_ASKPASS` script answering `x-access-token` /
+  `gh auth token`, then `git push https://github.com/cxpm-dev/cxpm.git main`), but changing anything in `.github/workflows/` needs a token with the
   `workflow` scope (`gh auth refresh -h github.com -s workflow`).
 - The registry workflow sets `CC=clang`/`CXX=clang++` on Windows so the plain-CMake export step
   doesn't pick up the image's MinGW `g++` (cxpm sets these itself, plain CMake doesn't).
