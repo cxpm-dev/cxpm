@@ -162,12 +162,71 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
     if !status.success() {
         bail!("build failed");
     }
+    if cfg!(windows)
+        && plan
+            .flags
+            .cflags
+            .iter()
+            .any(|c| c.starts_with("-fsanitize="))
+    {
+        for t in plan.targets.iter().filter(|t| t.kind != TargetKind::Lib) {
+            if let Some(dir) = root.join(&t.output).parent() {
+                copy_sanitizer_runtime(&project.cxx, dir)?;
+            }
+        }
+    }
     Ok(plan
         .targets
         .iter()
         .filter(|t| t.kind == wanted)
         .map(|t| (t.name.clone(), root.join(&t.output)))
         .collect())
+}
+
+/// Windows: programs built with AddressSanitizer need its runtime DLL, which
+/// LLVM doesn't put on PATH. Copy it next to them (once per folder).
+fn copy_sanitizer_runtime(cxx: &str, dir: &Path) -> Result<()> {
+    let is_runtime = |p: &Path| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        name.starts_with("clang_rt.asan_dynamic") && name.ends_with(".dll")
+    };
+    let has_runtime = |d: &Path| -> Vec<PathBuf> {
+        fs::read_dir(d)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| is_runtime(p))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    if !has_runtime(dir).is_empty() {
+        return Ok(());
+    }
+    let print = |flag: &str| -> Option<PathBuf> {
+        let out = Command::new(cxx).arg(flag).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success() && !text.is_empty()).then(|| PathBuf::from(text))
+    };
+    let candidates = [
+        print("-print-runtime-dir"),
+        print("-print-resource-dir").map(|r| r.join("lib").join("windows")),
+    ];
+    let Some(dll) = candidates
+        .into_iter()
+        .flatten()
+        .flat_map(|d| has_runtime(&d))
+        .next()
+    else {
+        bail!(
+            "AddressSanitizer's runtime DLL (clang_rt.asan_dynamic*.dll) isn't in LLVM's \
+             folders. Reinstall LLVM, or set `sanitize = false` in cxpm.toml"
+        );
+    };
+    fs::copy(&dll, dir.join(dll.file_name().unwrap()))
+        .with_context(|| format!("copying {}", dll.display()))?;
+    Ok(())
 }
 
 fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>> {

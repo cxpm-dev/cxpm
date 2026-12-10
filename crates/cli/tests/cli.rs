@@ -391,8 +391,8 @@ fn run_watch_rebuilds_on_change_and_survives_errors() {
 
 #[test]
 fn debug_builds_catch_memory_bugs_and_warn() {
-    if !have(&["ninja"]) || cfg!(windows) {
-        return; // no sanitizers on Windows yet
+    if !have(&["ninja"]) {
+        return;
     }
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("bug");
