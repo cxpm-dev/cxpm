@@ -169,7 +169,8 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
             .iter()
             .any(|c| c.starts_with("-fsanitize="))
     {
-        for t in plan.targets.iter().filter(|t| t.kind != TargetKind::Lib) {
+        // Next to the programs this build made (`build` skips the tests).
+        for t in plan.targets.iter().filter(|t| t.kind == wanted) {
             if let Some(dir) = root.join(&t.output).parent() {
                 copy_sanitizer_runtime(&project.cxx, dir)?;
             }
