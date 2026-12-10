@@ -201,7 +201,7 @@ fn search_lists_matching_packages() {
     let o = w.cxpm(&w.root, &["search", "sums"]);
     assert_ok(&o);
     assert!(
-        stdout(&o).starts_with("calclib  1.0.0     Describes sums"),
+        stdout(&o).starts_with("calclib  1.0.0  Describes sums"),
         "{}",
         stdout(&o)
     );

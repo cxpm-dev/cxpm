@@ -1,0 +1,11 @@
+name = "re2"
+description = "Fast, safe regular expressions (uses abseil)"
+homepage = "https://github.com/google/re2"
+cmake-package = "re2"
+cmake-targets = ["re2::re2"]
+
+[[version]]
+version = "2026.12.8"
+url = "https://github.com/google/re2/archive/refs/tags/2026-12-08.tar.gz"
+sha256 = "d1f900f69d85bf46f5c3245b447d19f1830cc0d965bc8a5554545489d5244e0e"
+dependencies = { abseil = "^20260817" }

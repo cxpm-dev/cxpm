@@ -1,0 +1,11 @@
+name = "zlib"
+description = "Compression (deflate, gzip)"
+homepage = "https://zlib.net"
+cmake-package = "ZLIB"
+cmake-targets = ["ZLIB::ZLIB"]
+
+[[version]]
+version = "1.4.0"
+url = "https://github.com/madler/zlib/archive/refs/tags/v1.4.tar.gz"
+sha256 = "4331355048e286908260fdbeaa0b8cf75ceaf2907c75855a093a6487c7032aaa"
+cmake-args = ["-DZLIB_BUILD_SHARED=OFF", "-DZLIB_BUILD_TESTING=OFF"]

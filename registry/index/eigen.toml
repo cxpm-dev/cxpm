@@ -1,0 +1,11 @@
+name = "eigen"
+description = "Linear algebra: matrices, vectors, solvers (header-only)"
+homepage = "https://eigen.tuxfamily.org"
+cmake-package = "Eigen3"
+cmake-targets = ["Eigen3::Eigen"]
+
+[[version]]
+version = "5.0.1"
+url = "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz"
+sha256 = "e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec"
+cmake-args = ["-DEIGEN_BUILD_TESTING=OFF", "-DEIGEN_BUILD_BLAS=OFF", "-DEIGEN_BUILD_LAPACK=OFF", "-DEIGEN_BUILD_DOC=OFF", "-DEIGEN_BUILD_DEMOS=OFF"]

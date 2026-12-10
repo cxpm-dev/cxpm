@@ -1,0 +1,10 @@
+name = "simdjson"
+description = "Very fast JSON parser"
+homepage = "https://simdjson.org"
+cmake-package = "simdjson"
+cmake-targets = ["simdjson::simdjson"]
+
+[[version]]
+version = "5.4.1"
+url = "https://github.com/simdjson/simdjson/archive/refs/tags/v5.4.1.tar.gz"
+sha256 = "69441a278d01f834d3af21b6298ed7943afebfd04053b3830d584b2c4149f646"

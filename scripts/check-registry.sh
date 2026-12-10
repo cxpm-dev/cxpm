@@ -6,7 +6,9 @@
 #   scripts/check-registry.sh            # every recipe
 #   scripts/check-registry.sh fmt glm    # just these
 #
-# Uses an isolated store unless CXPM_HOME is set (set it to reuse downloads).
+# Uses an isolated store, deleted afterwards, unless CXPM_HOME is set (set it to
+# reuse downloads). Building every recipe takes a few GB: prefer the "Registry
+# check" GitHub workflow over running all of them locally.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -29,9 +31,10 @@ for name in "${names[@]}"; do
   "$cxpm" init "$dir" --name check >/dev/null 2>&1
   cp "$test" "$dir/src/main.cpp"
   start=$SECONDS
-  # 1. cxpm add + run.  2. cxpm export cmake, then build and run with plain CMake
-  #    (checks the recipe's cmake-package/cmake-targets).
-  if (cd "$dir" && "$cxpm" add "$name" && "$cxpm" run \
+  # 1. cxpm add + run (debug, with sanitizers), then an optimized build.
+  # 2. cxpm export cmake, then build and run with plain CMake (checks the
+  #    recipe's cmake-package/cmake-targets).
+  if (cd "$dir" && "$cxpm" add "$name" && "$cxpm" run && "$cxpm" run --release \
       && configure=$("$cxpm" export cmake) && eval "$configure" \
       && cmake --build build-cmake && ./build-cmake/check) >"$dir/log" 2>&1; then
     echo "ok       $name ($((SECONDS - start))s)"

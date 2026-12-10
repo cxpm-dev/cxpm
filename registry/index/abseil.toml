@@ -1,0 +1,11 @@
+name = "abseil"
+description = "Abseil: Google's C++ common libraries (absl::)"
+homepage = "https://abseil.io"
+cmake-package = "absl"
+cmake-targets = ["absl::strings"]
+
+[[version]]
+version = "20260817.0.0"
+url = "https://github.com/abseil/abseil-cpp/archive/refs/tags/20260817.0.tar.gz"
+sha256 = "f7e05179df39c45434cad433f5783840bb3788ef322976f9138bc6b72b3a107d"
+cmake-args = ["-DABSL_PROPAGATE_CXX_STD=ON", "-DABSL_BUILD_TESTING=OFF"]
