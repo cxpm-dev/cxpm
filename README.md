@@ -338,9 +338,11 @@ To install what's missing:
 **"`cmake` was not found on PATH"** (or `git`, `curl`, `clang-format`): install
 it (see [Install](#install)) and open a new terminal.
 
-**Typing `cxpm` runs something else.** Some Linux systems have an unrelated
-`cxpm` from libXpm. Put `~/.cxpm/bin` first on your `PATH` (the installer does
-this; open a new terminal).
+**"Xpm Error: Cannot open file." (or `cxpm` does something else).** That's a
+different program with the same name, from libXpm, found first on your `PATH`.
+Open a new terminal; if it still happens, run
+`export PATH="$HOME/.cxpm/bin:$PATH"` and add that line to your shell's startup
+file.
 
 **A library fails to build.** Try another version (`cxpm add fmt@11`), or turn
 off the part that fails: `cxpm add NAME --cmake-arg -DSOME_OPTION=OFF`.

@@ -47,6 +47,19 @@ install >/dev/null || fail "second install failed"
 found=$(HOME="$home" bash -c ". '$rc'; command -v cxpm")
 [ "$found" = "$home/.cxpm/bin/cxpm" ] || fail "PATH from $rc finds $found"
 
+# bash login shells (ssh, text console) get the PATH line too.
+if [ "$(uname -s)" != Darwin ]; then
+  [ "$(grep -c '.cxpm/bin' "$home/.profile")" = 1 ] || fail "PATH line missing from ~/.profile"
+fi
+
+# Another program called cxpm on PATH (libXpm's) is pointed out, with the fix.
+mkdir -p "$work/other"
+printf '#!/bin/sh\necho "Xpm Error: Cannot open file." >&2\nexit 1\n' >"$work/other/cxpm"
+chmod 755 "$work/other/cxpm"
+out=$(PATH="$work/other:$PATH" install 2>&1) || fail "install with another cxpm failed"
+case "$out" in *"different program with the same name"*export\ PATH=*) ;; *)
+  echo "$out"; fail "no note about the other cxpm" ;; esac
+
 echo "corrupt" >"$work/release/$file.sha256"
 install >/dev/null 2>&1 && fail "accepted a bad checksum"
 

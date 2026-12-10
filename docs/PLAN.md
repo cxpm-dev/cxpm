@@ -346,8 +346,13 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 ## Operational notes
 
 - **Name clash:** libXpm (installed on most Linux desktops; Arch `libxpm`, Debian `xpmutils`)
-  ships an unrelated `/usr/bin/cxpm` (XPM file checker). The install scripts put `~/.cxpm/bin`
-  first on PATH and warn when another `cxpm` wins. Worth weighing before the name goes public.
+  ships an unrelated `/usr/bin/cxpm` (XPM file checker; running it by mistake prints only
+  "Xpm Error: Cannot open file."). The owner keeps the name (domain bought). Handled by:
+  `install.sh` writes the PATH line to `~/.bashrc` *and* the bash login file (`~/.bash_profile`
+  or `~/.profile`), and names any other `cxpm` on PATH (libXpm's, or an older cxpm) with the
+  exact fix; `cxpm doctor` warns with the `export PATH=...` line; README troubleshooting starts
+  with the Xpm error text. `scripts/check-install.sh` tests both with a fake libXpm `cxpm`.
+  Later, distro packages: can't own `/usr/bin/cxpm` where libXpm does; decide when packaging.
 
 - Pushing: the remote is SSH. On some networks port 22 to github.com times out; pushing over HTTPS
   with `gh` credentials works (e.g. a `GIT_ASKPASS` script answering `x-access-token` /
