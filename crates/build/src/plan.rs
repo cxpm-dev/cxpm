@@ -237,6 +237,15 @@ pub fn plan(
             if windows {
                 // Use the DLL C runtime (/MD), like CMake-built dependencies.
                 f.cflags.push("-fms-runtime-lib=dll".into());
+                if f.cflags.iter().any(|c| c.starts_with("-fsanitize=")) {
+                    // Microsoft's C++ library refuses to link AddressSanitizer
+                    // code with code built without it (the dependencies)
+                    // unless its container annotations are off.
+                    f.cflags.extend([
+                        "-D_DISABLE_VECTOR_ANNOTATION".into(),
+                        "-D_DISABLE_STRING_ANNOTATION".into(),
+                    ]);
+                }
             }
             f.cflags.extend(prebuilt.cflags.iter().cloned());
             f
