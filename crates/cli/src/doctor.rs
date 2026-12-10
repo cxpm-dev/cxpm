@@ -355,14 +355,26 @@ pub fn doctor() -> Result<()> {
             .and_then(|p| p.canonicalize().ok()),
     ) && me != first
     {
+        let dir = me
+            .parent()
+            .map(Path::display)
+            .map(|d| d.to_string())
+            .unwrap_or_default();
+        // libXpm's XPM checker (on many Linux desktops) is also called cxpm.
+        let what = if cfg!(unix) && first.starts_with("/usr") {
+            " (probably libXpm's image checker, a different program)"
+        } else {
+            ""
+        };
+        let fix = if cfg!(windows) {
+            format!("$env:PATH = \"{dir};$env:PATH\"")
+        } else {
+            format!("export PATH=\"{dir}:$PATH\"")
+        };
         eprintln!(
-            "\n  WARN    `cxpm` on your PATH is {}, not this cxpm.\n          \
-             Put {} first on PATH.",
+            "\n  WARN    `cxpm` on your PATH is {}{what}, not this cxpm.\n          \
+             Put {dir} first on PATH, for example: {fix}",
             first.display(),
-            me.parent()
-                .map(Path::display)
-                .map(|d| d.to_string())
-                .unwrap_or_default()
         );
     }
 

@@ -60,22 +60,50 @@ mv -f "$tmp/cxpm" "$bin/cxpm"
 chmod 755 "$bin/cxpm"
 say "Installed $("$bin/cxpm" --version) to $bin/cxpm"
 
-# Put $bin first on PATH, in the startup file of the user's shell.
+# Put $bin first on PATH, in the startup files of the user's shell. bash on
+# Linux reads ~/.bashrc in terminals but only its login file over ssh or on a
+# text console, so both get the line.
 line="export PATH=\"$bin:\$PATH\""
+login=""
 case "${SHELL:-}" in
   */zsh) rc="$HOME/.zshrc" ;;
-  */bash) if [ "$(uname -s)" = Darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
+  */bash)
+    if [ "$(uname -s)" = Darwin ]; then rc="$HOME/.bash_profile"; else
+      rc="$HOME/.bashrc"
+      if [ -f "$HOME/.bash_profile" ]; then login="$HOME/.bash_profile"; else login="$HOME/.profile"; fi
+    fi ;;
   */fish) rc="$HOME/.config/fish/config.fish"; line="fish_add_path -m $bin" ;;
   *) rc="$HOME/.profile" ;;
 esac
+add_path() { # $1: startup file
+  if [ -f "$1" ] && grep -qF "$bin" "$1"; then return; fi
+  mkdir -p "$(dirname "$1")"
+  printf '\n# cxpm\n%s\n' "$line" >>"$1"
+  say "Added $bin to PATH in $1"
+}
 if [ "${CXPM_NO_MODIFY_PATH:-}" = 1 ]; then
   say "Add $bin to your PATH to use cxpm."
-elif [ -f "$rc" ] && grep -qF "$bin" "$rc"; then
-  : # already there
 else
-  mkdir -p "$(dirname "$rc")"
-  printf '\n# cxpm\n%s\n' "$line" >>"$rc"
-  say "Added $bin to PATH in $rc"
+  add_path "$rc"
+  if [ -n "$login" ]; then add_path "$login"; fi
+fi
+
+# Another program called `cxpm` (libXpm's XPM image checker, on many Linux
+# desktops) must not win. New terminals find ours first; say how to fix it if not.
+other=""
+IFS=:
+for dir in $PATH; do
+  if [ -n "$dir" ] && [ "$dir" != "$bin" ] && [ -x "$dir/cxpm" ]; then other="$dir/cxpm"; break; fi
+done
+unset IFS
+if [ -n "$other" ]; then
+  say ""
+  case "$("$other" --version 2>/dev/null)" in
+    cxpm\ *) say "Note: an older cxpm is also installed at $other." ;;
+    *) say "Note: $other is a different program with the same name (libXpm's image checker)." ;;
+  esac
+  say "New terminals run this cxpm first. If \`cxpm --version\` doesn't show $("$bin/cxpm" --version), run:"
+  say "  $line"
 fi
 
 # What cxpm still needs from the system, and how to install it. With PATH as
