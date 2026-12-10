@@ -17,12 +17,17 @@ env:
 
 jobs:
   check:
-    name: registry (${{ matrix.os }})
+    name: registry (${{ matrix.os }}${{ matrix.cxx && format(', {0}', matrix.cxx) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest           # gcc
+          - os: ubuntu-latest
+            cxx: clang++
+          - os: macos-latest            # Apple clang
+          - os: windows-latest          # LLVM clang + Visual Studio libraries
     defaults:
       run:
         shell: bash
@@ -47,6 +52,11 @@ jobs:
           # not the MinGW g++ that is also on the image's PATH.
           echo "CC=clang" >> $env:GITHUB_ENV
           echo "CXX=clang++" >> $env:GITHUB_ENV
+      - name: Use clang (Linux)
+        if: matrix.cxx == 'clang++'
+        run: |
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "CXX=clang++" >> "$GITHUB_ENV"
       - run: scripts/check-registry.sh ${{ inputs.packages }}
       - name: Templates (cxpm init --template)
         if: inputs.packages == ''
