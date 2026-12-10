@@ -37,10 +37,19 @@ rule ar
   command = {AR}
   description = AR $out
 
-rule link
-  command = $cxx $in -o $out $libs $ldflags
-  description = LINK $out
+{LINK}  description = LINK $out
 "
+        .replace(
+            "{LINK}",
+            if plan.windows {
+                // Windows limits a command line to 32K characters; libraries
+                // like abseil link hundreds of files. clang reads `@file`.
+                "rule link\n  command = $cxx @$out.rsp -o $out $ldflags\n  \
+                 rspfile = $out.rsp\n  rspfile_content = $in $libs\n"
+            } else {
+                "rule link\n  command = $cxx $in -o $out $libs $ldflags\n"
+            },
+        )
         .replace(
             "{AR}",
             if plan.windows {
@@ -238,6 +247,13 @@ mod tests {
         );
         assert!(
             ninja.contains(r#"cflags = -std=c++20 -O0 -g "-IC:\Users\me\my libs""#),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains(
+                "command = $cxx @$out.rsp -o $out $ldflags\n  rspfile = $out.rsp\n  \
+                 rspfile_content = $in $libs\n"
+            ),
             "{ninja}"
         );
     }

@@ -282,6 +282,211 @@ pub fn installed(prefix: &Path) -> Prebuilt {
     }
 }
 
+/// What linking `targets` of the installed CMake `package` requires, as CMake
+/// itself computes it from the package's config files: include dirs, defines,
+/// compile options and the link line. More reliable than pkg-config files
+/// (Windows-specific defines, library names, `include/eigen3`-style dirs).
+///
+/// Configures a two-target project in `dir`: `base` links nothing, `probe`
+/// links the targets; the difference between their settings in the generated
+/// `build.ninja` is the package's usage. `args` are the configure arguments
+/// (generator, prefix path, compiler settings).
+pub fn probe_usage(
+    dir: &Path,
+    args: &[String],
+    package: &str,
+    targets: &[String],
+) -> Result<Prebuilt, CmakeError> {
+    let io_err = |context: String| move |source| CmakeError::Io { context, source };
+    let src = dir.join("src");
+    fs::create_dir_all(&src).map_err(io_err(format!("creating {}", src.display())))?;
+    let lists = format!(
+        "cmake_minimum_required(VERSION 3.16)\n\
+         project(cxpm_probe CXX)\n\
+         find_package({package} REQUIRED)\n\
+         add_executable(base main.cpp)\n\
+         add_executable(probe main.cpp)\n\
+         target_link_libraries(probe PRIVATE {})\n",
+        targets.join(" ")
+    );
+    for (name, text) in [
+        ("CMakeLists.txt", lists.as_str()),
+        ("main.cpp", "int main() {}\n"),
+    ] {
+        let path = src.join(name);
+        fs::write(&path, text).map_err(io_err(format!("writing {}", path.display())))?;
+    }
+    let build = dir.join("build");
+    let _ = fs::remove_dir_all(&build);
+    run(
+        Command::new("cmake")
+            .arg("-S")
+            .arg(&src)
+            .arg("-B")
+            .arg(&build)
+            .args(args),
+        &src,
+        true,
+    )?;
+    let ninja = build.join("build.ninja");
+    let text =
+        fs::read_to_string(&ninja).map_err(io_err(format!("reading {}", ninja.display())))?;
+    parse_probe(&text, cfg!(windows)).ok_or_else(|| CmakeError::Failed {
+        src: src.display().to_string(),
+        log: "\n  couldn't read the probe's build.ninja".into(),
+    })
+}
+
+/// A build statement's variables: (name, value).
+type Vars = Vec<(String, String)>;
+
+/// The usage of `probe` over `base` in a CMake-generated `build.ninja`.
+pub fn parse_probe(ninja: &str, windows: bool) -> Option<Prebuilt> {
+    // Variables of the build statement whose rule contains `rule_part`.
+    let vars = |rule_part: &str| -> Option<Vars> {
+        let mut lines = ninja.lines();
+        lines.find(|l| {
+            l.starts_with("build ")
+                && l.split_once(": ").is_some_and(|(_, rest)| {
+                    rest.split(' ')
+                        .next()
+                        .is_some_and(|r| r.contains(rule_part))
+                })
+        })?;
+        Some(
+            lines
+                .take_while(|l| l.starts_with("  "))
+                .filter_map(|l| l.trim().split_once(" = "))
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        )
+    };
+    let get = |vars: &[(String, String)], key: &str| -> Vec<String> {
+        vars.iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| split_args(&unescape_ninja(v), windows))
+            .unwrap_or_default()
+    };
+    let compile = (vars("CXX_COMPILER__probe_")?, vars("CXX_COMPILER__base_")?);
+    let link = (
+        vars("CXX_EXECUTABLE_LINKER__probe_")?,
+        vars("CXX_EXECUTABLE_LINKER__base_")?,
+    );
+    // Tokens of `probe` that `base` doesn't have, in order. Paths into the
+    // probe's own build folder (CMake 4's `-Wl,--dependency-file=...`) aren't
+    // the package's.
+    let added = |pair: &(Vars, Vars), key: &str| -> Vec<String> {
+        let base = get(&pair.1, key);
+        get(&pair.0, key)
+            .into_iter()
+            .filter(|t| !base.contains(t) && !t.contains("probe.dir"))
+            .collect()
+    };
+
+    let mut usage = Prebuilt::default();
+    let mut includes = added(&compile, "INCLUDES").into_iter();
+    while let Some(t) = includes.next() {
+        let path = match t.as_str() {
+            "-I" | "-isystem" | "-iquote" | "-idirafter" => includes.next(),
+            _ => ["-isystem", "-I"]
+                .iter()
+                .find_map(|p| t.strip_prefix(p))
+                .map(str::to_string),
+        };
+        if let Some(path) = path.filter(|p| !p.is_empty()) {
+            usage.includes.push(PathBuf::from(path));
+        }
+    }
+    usage.cflags.extend(added(&compile, "DEFINES"));
+    // The standard is the project's choice, not the package's.
+    usage.cflags.extend(
+        added(&compile, "FLAGS")
+            .into_iter()
+            .filter(|f| !f.starts_with("-std=")),
+    );
+    for key in ["LINK_FLAGS", "LINK_PATH", "LINK_LIBRARIES"] {
+        for item in added(&link, key) {
+            let path = Path::new(&item);
+            if !item.starts_with('-') && path.is_absolute() && !usage.libs.iter().any(|l| l == path)
+            {
+                usage.libs.push(path.to_path_buf());
+            }
+            usage.link.push(item);
+        }
+    }
+    Some(usage)
+}
+
+/// Undo ninja's `$` escapes in a variable value.
+fn unescape_ninja(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        if c == '$' {
+            if let Some(next) = chars.next() {
+                out.push(next);
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Split a command-line fragment as CMake quoted it: double quotes everywhere,
+/// and on Unix also single quotes and backslash escapes.
+fn split_args(text: &str, windows: bool) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut in_arg = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' => {
+                if in_arg {
+                    args.push(std::mem::take(&mut current));
+                    in_arg = false;
+                }
+            }
+            '"' => {
+                in_arg = true;
+                while let Some(q) = chars.next() {
+                    match q {
+                        '"' => break,
+                        '\\' if !windows && matches!(chars.peek(), Some('"' | '\\')) => {
+                            current.push(chars.next().unwrap());
+                        }
+                        q => current.push(q),
+                    }
+                }
+            }
+            '\'' if !windows => {
+                in_arg = true;
+                for q in chars.by_ref() {
+                    if q == '\'' {
+                        break;
+                    }
+                    current.push(q);
+                }
+            }
+            '\\' if !windows => {
+                in_arg = true;
+                if let Some(next) = chars.next() {
+                    current.push(next);
+                }
+            }
+            c => {
+                in_arg = true;
+                current.push(c);
+            }
+        }
+    }
+    if in_arg {
+        args.push(current);
+    }
+    args
+}
+
 /// A short hash identifying one build of a dependency. Anything that changes
 /// the produced binaries must be one of the `parts`.
 pub fn build_key(parts: &[&str]) -> String {
@@ -299,6 +504,55 @@ pub fn build_key(parts: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn probe_usage_is_what_the_package_adds() {
+        // Trimmed from a real CMake 4 build.ninja (yaml-cpp + Threads).
+        let ninja = r#"
+build CMakeFiles/base.dir/main.cpp.o: CXX_COMPILER__base_unscanned_RelWithDebInfo /p/src/main.cpp
+  FLAGS = -O2 -g -DNDEBUG -std=gnu++20
+  OBJECT_DIR = CMakeFiles/base.dir
+
+build CMakeFiles/probe.dir/main.cpp.o: CXX_COMPILER__probe_unscanned_RelWithDebInfo /p/src/main.cpp
+  DEFINES = -DYAML_CPP_STATIC_DEFINE
+  FLAGS = -O2 -g -DNDEBUG -std=gnu++20 -pthread
+  INCLUDES = -isystem "/store/my libs/include" -I/store/other
+  OBJECT_DIR = CMakeFiles/probe.dir
+
+build base: CXX_EXECUTABLE_LINKER__base_RelWithDebInfo CMakeFiles/base.dir/main.cpp.o
+  FLAGS = -O2 -g -DNDEBUG
+  LINK_LIBRARIES = -lm
+
+build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/main.cpp.o | /store/lib/libyaml-cpp.a
+  FLAGS = -O2 -g -DNDEBUG
+  LINK_FLAGS = -Wl,--dependency-file=CMakeFiles/probe.dir/link.d
+  LINK_LIBRARIES = /store/lib/libyaml-cpp.a  -pthread  -lm
+"#;
+        let usage = parse_probe(ninja, false).unwrap();
+        assert_eq!(
+            usage.includes,
+            [
+                PathBuf::from("/store/my libs/include"),
+                PathBuf::from("/store/other")
+            ]
+        );
+        assert_eq!(usage.cflags, ["-DYAML_CPP_STATIC_DEFINE", "-pthread"]);
+        assert_eq!(usage.link, ["/store/lib/libyaml-cpp.a", "-pthread"]);
+        assert_eq!(usage.libs, [PathBuf::from("/store/lib/libyaml-cpp.a")]);
+        assert!(parse_probe("garbage", false).is_none());
+    }
+
+    #[test]
+    fn splits_cmake_quoting() {
+        assert_eq!(
+            split_args(r#"-I"C:/my libs/inc" -DX=1"#, true),
+            ["-IC:/my libs/inc", "-DX=1"]
+        );
+        assert_eq!(
+            split_args(r#"-I/a\ b '-DY=2 3' "q\"x""#, false),
+            ["-I/a b", "-DY=2 3", "q\"x"]
+        );
+    }
 
     fn cfg() -> BuildConfig {
         BuildConfig {
