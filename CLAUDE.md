@@ -16,6 +16,9 @@ the design for the next steps, and the gate each phase must pass.
 - **Always test.** Every change comes with tests. Review snapshot diffs by eye.
 - After finishing a phase: update `docs/PLAN.md` (status + current phase), the
   README (what works, limitations), then commit.
+- **README = how to get the job done**: the command, the file to write, what you
+  get. No internals (caches, hidden folders, flags, why it works). Those go in
+  `docs/HOW-IT-WORKS.md`; developer material in `CONTRIBUTING.md`.
 
 ## Commands
 
