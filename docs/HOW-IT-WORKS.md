@@ -86,6 +86,8 @@ continues. Sources of `path` dependencies aren't watched.
   libraries are compiled by cxpm into static libraries, and each library
   becomes a `<package>::<library>` target. Packages of removed libraries are
   deleted, so `find_package` stops finding them.
+- `cxpm export cmake` uses the same generated packages for those libraries, and
+  prints a `cmake` command whose `CMAKE_PREFIX_PATH` includes them.
 - `cxpm test` runs `ctest`.
 
 ## Single files (`cxpm run hello.cpp`)
@@ -101,7 +103,7 @@ continues. Sources of `path` dependencies aren't watched.
 
 ## `cxpm doctor`
 
-It builds and runs a tiny program with your compiler, tries the sanitizers
-(not on Windows yet), and looks for the other tools. For whatever is missing it
+It builds and runs a tiny program with your compiler, does the same with the
+sanitizers on, and looks for the other tools. For whatever is missing it
 prints one install command for your system's package manager (apt, dnf,
 pacman, brew or winget).

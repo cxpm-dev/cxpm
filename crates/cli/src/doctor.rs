@@ -207,6 +207,10 @@ fn compiles(cxx: &str, flags: &[&str]) -> Result<(), String> {
             compile_error(&String::from_utf8_lossy(&out.stderr))
         ));
     }
+    if cfg!(windows) && flags.iter().any(|f| f.starts_with("-fsanitize=")) {
+        // As cxpm's builds do: the runtime DLL goes next to the program.
+        crate::build::copy_sanitizer_runtime(cxx, dir.path()).map_err(|e| e.to_string())?;
+    }
     match Command::new(&exe).output() {
         Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "2" => Ok(()),
         Ok(o) => Err(format!(
@@ -257,12 +261,23 @@ pub fn doctor() -> Result<()> {
         need: Need::Required,
         result: compiler.map(|v| format!("{v} (`{cxx}`; compiles and runs a test program)")),
     });
-    if compiler_ok && !cfg!(windows) {
+    if compiler_ok {
+        // Windows: the flags cxpm's sanitized builds use there (see plan.rs).
+        let flags: &[&str] = if cfg!(windows) {
+            &[
+                "-fsanitize=address,undefined",
+                "-D_DISABLE_STL_ANNOTATION",
+                "-D_DLL",
+                "-Qunused-arguments",
+            ]
+        } else {
+            &["-fsanitize=address,undefined"]
+        };
         checks.push(Check {
             tool: Some(Tool::Sanitizers),
             name: "sanitizers",
             need: Need::Recommended,
-            result: compiles(&cxx, &["-fsanitize=address,undefined"])
+            result: compiles(&cxx, flags)
                 .map(|_| "work (debug builds catch memory bugs)".into())
                 .map_err(|e| format!("{e}; or set `sanitize = false` in cxpm.toml")),
         });

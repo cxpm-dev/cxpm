@@ -186,7 +186,7 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
 
 /// Windows: programs built with AddressSanitizer need its runtime DLL, which
 /// LLVM doesn't put on PATH. Copy it next to them (once per folder).
-fn copy_sanitizer_runtime(cxx: &str, dir: &Path) -> Result<()> {
+pub(crate) fn copy_sanitizer_runtime(cxx: &str, dir: &Path) -> Result<()> {
     let is_runtime = |p: &Path| {
         let name = p.file_name().unwrap_or_default().to_string_lossy();
         name.starts_with("clang_rt.asan_dynamic") && name.ends_with(".dll")

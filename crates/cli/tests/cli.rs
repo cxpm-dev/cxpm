@@ -496,4 +496,6 @@ fn doctor_passes_where_ci_has_every_tool() {
         "{}",
         stderr(&o)
     );
+    // Sanitized debug builds work on every CI system, Windows included.
+    assert!(stderr(&o).contains("ok      sanitizers"), "{}", stderr(&o));
 }

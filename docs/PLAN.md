@@ -228,8 +228,9 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
     `-fms-runtime-lib=dll -D_DLL -Qunused-arguments`: clang's MSVC driver picks the DLL ASan
     thunk only for `/MD` or `-D_DLL` (else duplicate malloc with ucrt). The ASan runtime DLL
     (`clang_rt.asan_dynamic*.dll`, from `-print-runtime-dir` or `<resource-dir>/lib/windows`) is
-    copied next to the built programs once per folder. `cxpm doctor` still skips the sanitizer
-    check on Windows (its test program would need the DLL copy too). Registry check with all 10
+    copied next to the built programs once per folder. `cxpm doctor` checks sanitizers on
+    Windows with the same flags and DLL copy (2026-12-10); its CI test requires `ok sanitizers`
+    on all three OSes. Registry check with all 10
     recipes passes on all three OSes with this (run 48558327050).
   - Warnings: `PlannedTarget.warnings` (= project's own targets, `package == None`) adds
     `plan::WARNINGS` (`-Wall -Wextra`) via a per-edge ninja variable, in every profile; never for
@@ -301,8 +302,10 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
   (`<package>::<library>`; header-only: INTERFACE `<name>::<name>`). Every target carries all
   dependency include dirs and cflags (cxpm's native rule); libraries link the libraries after
   them plus the CMake dependencies' link args. The prefix goes on `CMAKE_PREFIX_PATH`; packages
-  of removed dependencies are deleted. Still open: `cxpm export cmake` writes a TODO for these
-  dependencies instead of using the generated packages.
+  of removed dependencies are deleted. `cxpm export cmake` uses the same packages (2026-12-10):
+  `find_package(<name>)` + `<name>::<lib>` instead of a TODO, and the printed `cmake` command
+  includes the generated prefix. Only dependencies cxpm can't name (git/url CMake projects
+  without a registry recipe) still get a TODO.
 - **Zip downloads** (2026-12-08). `url` dependencies may be `.zip` (detected by the first bytes,
   not the URL). Unpacked in-process by `tools::unzip_all` (same reader as the ninja download;
   GNU tar can't read zips): refuses `..`/absolute/drive paths and symlinks, keeps Unix exec bits,
