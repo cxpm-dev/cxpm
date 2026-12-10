@@ -311,6 +311,21 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
   GNU tar can't read zips): refuses `..`/absolute/drive paths and symlinks, keeps Unix exec bits,
   no zip64. Checked by hand with `git archive --format=zip` (GitHub's layout) and bsdtar zips.
 
+## In progress (2026-12-10): more packages
+
+- 14 recipes added (yaml-cpp, pugixml, tinyxml2, tl-expected, range-v3, cpp-httplib, ftxui,
+  benchmark, taskflow, simdjson, zlib, abseil, re2, eigen). First check: all pass on Linux gcc;
+  6 failed on Windows (pkg-config usage), fixed by the CMake usage probe
+  (`cmake::probe_usage`, cached as `<prefix>/.cxpm-usage`) + link response files on Windows.
+- Registry check (`registry.yml`) now runs 4 setups: Linux gcc, Linux clang, macOS, Windows;
+  each recipe: debug run, `--release` run, export to plain CMake. Run 48581455106 was started
+  to verify all 24 recipes; check its results first (`gh run view 48581455106`).
+- Next batches (owner chose all four groups): recipes need a source subfolder field for
+  zstd, lz4, asio (and xxhash's CMake); a recipe-provided native build (sources/include) for
+  sqlite3, imgui, stb; system libraries (TLS, X11/Wayland) for curl, cpr, glfw, raylib, SDL3.
+- Keep the owner's disk clean: compute sha256 by streaming (`curl ... | sha256sum`), build
+  recipes in CI, never in the default `~/.cxpm`.
+
 ## What's next (no phase assigned yet)
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
