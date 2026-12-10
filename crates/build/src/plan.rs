@@ -244,7 +244,13 @@ pub fn plan(
                     f.cflags.push("-D_DISABLE_STL_ANNOTATION".into());
                     // The link step must pick the DLL sanitizer runtime too;
                     // the static one clashes with the DLL C runtime (malloc).
-                    f.ldflags.push("-fms-runtime-lib=dll".into());
+                    // clang's driver decides by `/MD` or `-D_DLL` (only
+                    // read, so silence its "unused argument" warning).
+                    f.ldflags.extend([
+                        "-fms-runtime-lib=dll".into(),
+                        "-D_DLL".into(),
+                        "-Qunused-arguments".into(),
+                    ]);
                 }
             }
             f.cflags.extend(prebuilt.cflags.iter().cloned());
