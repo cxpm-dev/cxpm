@@ -119,7 +119,7 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
         reqs.extend(discovered);
     };
     write_if_changed(&lock_path, &resolution.lock.to_toml())?;
-    prepare(project, &store, &resolution, &dirs, &cmake_args)
+    prepare(project, &store, &registry, &resolution, &dirs, &cmake_args)
 }
 
 type Walked = (
@@ -200,6 +200,7 @@ fn walk(
 fn prepare(
     project: &Project,
     store: &Store,
+    registry: &Registry,
     resolution: &Resolution,
     dirs: &HashMap<String, PathBuf>,
     cmake_args: &HashMap<String, Vec<String>>,
@@ -223,16 +224,44 @@ fn prepare(
             };
             let prefix = build_cmake_dep(project, store, &dep, version, &deps.cmake_prefixes)?;
             deps.cmake_prefixes.push(prefix.clone());
-            let usage = match cmake::pkg_config(&prefix, &deps.cmake_prefixes) {
-                Ok(Some(usage)) => usage,
-                Ok(None) => cmake::installed(&prefix),
-                Err(e) => {
-                    eprintln!(
-                        "  warning: could not read pkg-config files of `{name}` ({e}); \
-                         its compile definitions and system libraries are missing"
-                    );
-                    cmake::installed(&prefix)
+            // Registry recipes name their CMake package: ask CMake how to use
+            // it. Otherwise pkg-config files, or whatever was installed.
+            let from_registry = resolution
+                .lock
+                .find(name)
+                .is_some_and(|p| p.source.starts_with("registry+"));
+            let package = registry
+                .get(name)
+                .filter(|_| from_registry)
+                .and_then(|p| Some((p.cmake_package.clone()?, p.cmake_targets.clone())));
+            let probed = match package {
+                Some((package, targets)) => {
+                    match cmake_usage(project, &prefix, &deps.cmake_prefixes, &package, &targets) {
+                        Ok(usage) => Some(usage),
+                        Err(e) => {
+                            eprintln!(
+                                "  warning: could not ask CMake how to use `{name}` ({e}); \
+                                 using its pkg-config files instead"
+                            );
+                            None
+                        }
+                    }
                 }
+                None => None,
+            };
+            let usage = match probed {
+                Some(usage) => usage,
+                None => match cmake::pkg_config(&prefix, &deps.cmake_prefixes) {
+                    Ok(Some(usage)) => usage,
+                    Ok(None) => cmake::installed(&prefix),
+                    Err(e) => {
+                        eprintln!(
+                            "  warning: could not read pkg-config files of `{name}` ({e}); \
+                             its compile definitions and system libraries are missing"
+                        );
+                        cmake::installed(&prefix)
+                    }
+                },
             };
             for inc in usage.includes {
                 if !deps.prebuilt.includes.contains(&inc) {
@@ -470,6 +499,69 @@ fn lib_targets(name: &str, dir: &Path, m: &Manifest) -> Result<Vec<TargetSpec>> 
     Ok(specs)
 }
 
+/// How to use an installed CMake package, from CMake itself. Cached in the
+/// prefix: a prefix's contents never change once built (its folder name is
+/// the build key), and path dependencies don't come from the registry.
+fn cmake_usage(
+    project: &Project,
+    prefix: &Path,
+    prefixes: &[PathBuf],
+    package: &str,
+    targets: &[String],
+) -> Result<Prebuilt> {
+    let cache = prefix.join(".cxpm-usage");
+    if let Some(usage) = fs::read_to_string(&cache).ok().and_then(|t| read_usage(&t)) {
+        return Ok(usage);
+    }
+    let mut args = cmake::configure_args(
+        &project.cfg,
+        cmake::Role::Dependency,
+        prefixes,
+        None,
+        cfg!(windows),
+    );
+    args.push(crate::ninja::cmake_arg()?);
+    let dir = prefix.parent().unwrap_or(prefix).join("usage-probe");
+    let usage = cmake::probe_usage(&dir, &args, package, targets).map_err(|e| anyhow!("{e}"))?;
+    let _ = fs::remove_dir_all(&dir);
+    fs::write(&cache, write_usage(&usage))?;
+    Ok(usage)
+}
+
+/// One `kind<TAB>value` line per item, in order.
+fn write_usage(u: &Prebuilt) -> String {
+    let mut s = String::new();
+    let paths = |kind: &str, list: &[PathBuf], s: &mut String| {
+        for p in list {
+            s.push_str(&format!("{kind}\t{}\n", p.display()));
+        }
+    };
+    paths("include", &u.includes, &mut s);
+    paths("lib", &u.libs, &mut s);
+    for c in &u.cflags {
+        s.push_str(&format!("cflag\t{c}\n"));
+    }
+    for l in &u.link {
+        s.push_str(&format!("link\t{l}\n"));
+    }
+    s
+}
+
+fn read_usage(text: &str) -> Option<Prebuilt> {
+    let mut u = Prebuilt::default();
+    for line in text.lines() {
+        let (kind, value) = line.split_once('\t')?;
+        match kind {
+            "include" => u.includes.push(PathBuf::from(value)),
+            "lib" => u.libs.push(PathBuf::from(value)),
+            "cflag" => u.cflags.push(value.to_string()),
+            "link" => u.link.push(value.to_string()),
+            _ => return None,
+        }
+    }
+    Some(u)
+}
+
 /// Build a CMake dependency and return its install prefix. Pinned sources are
 /// built once per configuration into the shared store; path sources are
 /// rebuilt incrementally inside the project.
@@ -553,8 +645,20 @@ fn compiler_id(cxx: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize;
+    use super::{Prebuilt, normalize, read_usage, write_usage};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn usage_cache_round_trips() {
+        let usage = Prebuilt {
+            includes: vec![PathBuf::from("/p/include"), PathBuf::from("C:/my libs/inc")],
+            libs: vec![PathBuf::from("/p/lib/libx.a")],
+            cflags: vec!["-DX=1".into(), "-pthread".into()],
+            link: vec!["/p/lib/libx.a".into(), "-lm".into()],
+        };
+        assert_eq!(read_usage(&write_usage(&usage)), Some(usage));
+        assert_eq!(read_usage("bogus line"), None);
+    }
 
     #[test]
     fn normalize_is_lexical() {

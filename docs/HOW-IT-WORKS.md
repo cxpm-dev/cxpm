@@ -28,7 +28,9 @@ contributing.
 | `--lto` | `-flto` | `-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON` |
 | (debug build) | `-O0 -g`, plus `-fsanitize=address,undefined` unless `sanitize = false` | `-DCMAKE_BUILD_TYPE=Debug` (your CMakeLists.txt decides the rest) |
 
-Arguments after `--` in `cxpm build` go straight to the backend.
+Arguments after `--` in `cxpm build` go straight to the backend. On Windows the
+link command reads its inputs from a response file, so libraries with hundreds
+of parts (abseil) stay under the command-line length limit.
 
 ### Sanitizers and warnings
 
@@ -65,8 +67,11 @@ continues. Sources of `path` dependencies aren't watched.
 - **How a library is built:**
   - it has a `cxpm.toml`: compiled inside your build with your flags;
   - it has a `CMakeLists.txt`: built once as a static library (optimized, with
-    debug info) and installed into the cache. cxpm links it using its
-    pkg-config file when it has one, otherwise the libraries it installed;
+    debug info) and installed into the cache. For registry libraries, cxpm then
+    asks CMake how to use it: it configures a tiny project that links the
+    recipe's targets and reads the include folders, defines and link line from
+    what CMake generated (cached next to the library). Other libraries are used
+    through their pkg-config file, or else the files they installed;
   - otherwise it's header-only (its `include/` folder, or its root).
 - **Versions** follow Cargo/npm rules: `"11"` = `"^11"` = at least 11.0.0,
   below 12. cxpm picks the newest versions that satisfy everyone, preferring
