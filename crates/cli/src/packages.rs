@@ -1,5 +1,5 @@
-//! Lets a `backend = "cmake"` project use dependencies that aren't CMake
-//! packages. cxpm libraries are built by cxpm's own ninja build; then every
+//! Lets CMake use dependencies that aren't CMake packages: for
+//! `backend = "cmake"` projects, and for `cxpm export cmake`. cxpm libraries are built by cxpm's own ninja build; then every
 //! such dependency gets a generated `<name>-config.cmake`, so the project's
 //! CMakeLists.txt can `find_package(<name>)` and link `<name>::<target>`.
 //!

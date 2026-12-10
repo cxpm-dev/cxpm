@@ -52,6 +52,21 @@ pub fn export_cmake(force: bool) -> Result<()> {
         .map(|(n, d)| (n, d, false))
         .chain(manifest.dev_dependencies.iter().map(|(n, d)| (n, d, true)))
         .collect();
+    // cxpm libraries and header-only dependencies get a generated CMake
+    // package (as for `backend = "cmake"` projects).
+    let generated = crate::packages::generate(&project, &installed)?;
+    let generated_targets = |name: &str| -> Option<Vec<String>> {
+        if installed.header_only.iter().any(|(n, _)| n == name) {
+            return Some(vec![format!("{name}::{name}")]);
+        }
+        let libs: Vec<String> = installed
+            .native
+            .iter()
+            .filter(|s| s.package.as_deref() == Some(name))
+            .map(|s| format!("{name}::{}", s.name))
+            .collect();
+        (!libs.is_empty()).then_some(libs)
+    };
     let deps: Vec<CmakeDep> = all
         .into_iter()
         .map(|(name, dep, dev)| CmakeDep {
@@ -63,7 +78,8 @@ pub fn export_cmake(force: bool) -> Result<()> {
                         .map(|pkg| (pkg, p.cmake_targets.clone()))
                 }),
                 _ => None,
-            },
+            }
+            .or_else(|| generated_targets(name).map(|t| (name.clone(), t))),
             dev,
         })
         .collect();
@@ -112,6 +128,7 @@ pub fn export_cmake(force: bool) -> Result<()> {
     let prefixes: Vec<String> = installed
         .cmake_prefixes
         .iter()
+        .chain(&generated)
         .map(|p| p.display().to_string())
         .collect();
     eprintln!("  Build it with plain CMake:");

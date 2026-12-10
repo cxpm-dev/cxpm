@@ -200,7 +200,9 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
     let app = w.new_project(
         "app",
         "#include <iostream>\n#include \"mathlib/math.hpp\"\n#include \"util/twice.hpp\"\n\
-         int main() { std::cout << util::twice(mathlib::add(2, 3)) << '\\n'; }\n",
+         #include \"textlib/text.hpp\"\n\
+         int main() { std::cout << util::twice(mathlib::add(2, 3)) << ' ' \
+         << textlib::shout(\"cmake\") << '\\n'; }\n",
     );
     write(
         &app,
@@ -225,12 +227,18 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
     );
     fs::write(&manifest, text).unwrap();
     assert_ok(&w.cxpm(&app, &["add", "mathlib@1"]));
+    // A cxpm library (from git) that needs a header-only library.
+    let textlib = slash(&w.textlib_git);
+    assert_ok(&w.cxpm(&app, &["add", "textlib", "--git", &textlib]));
     assert_ok(&w.cxpm(&app, &["test"]));
 
     let o = w.cxpm(&app, &["export", "cmake"]);
     assert_ok(&o);
     let lists = fs::read_to_string(app.join("CMakeLists.txt")).unwrap();
     assert!(lists.contains("find_package(mathlib REQUIRED)"), "{lists}");
+    assert!(lists.contains("find_package(textlib REQUIRED)"), "{lists}");
+    assert!(lists.contains("textlib::textlib"), "{lists}");
+    assert!(!lists.contains("TODO"), "{lists}");
     let prefix = stdout(&o)
         .split("-DCMAKE_PREFIX_PATH=\"")
         .nth(1)
@@ -257,7 +265,7 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
         run(&mut std::process::Command::new(
             app.join(exe("build-cmake/app"))
         )),
-        "10\n"
+        "10 HELLO, CMAKE!\n"
     );
     let ctest = run(std::process::Command::new("ctest").args(["--test-dir", "build-cmake"]));
     assert!(ctest.contains("100% tests passed"), "{ctest}");
