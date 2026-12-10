@@ -201,10 +201,13 @@ Goal: installing cxpm and its tools shouldn't be a chore (Bun: one command, noth
   parsed through the normal validation) for a hidden project at
   `$CXPM_HOME/scripts/<name>-<hash of the absolute, dot-free path>/` (lockfile, build dir,
   `compile_commands.json` live there). The one target has `root` = the file's folder, so
-  `#include "x.h"` next to the file works and nothing is written there. The program runs in the
+  `#include "x.h"` next to the file works. The program runs in the
   caller's directory. Only registry packages, not git/url/path (keep it simple; use a project).
-- Known gap: clangd doesn't see the hidden `compile_commands.json`, so editors show missing
-  headers for script libraries.
+- Editors (2026-12-08, `script::write_editor_db`): a `compile_commands.json` next to the file,
+  shared by the folder's scripts (entries replaced per file). Ours = parses as cxpm's format and
+  every `directory` is under `$CXPM_HOME/scripts`. Never written over another tool's database,
+  and not written when the folder or a parent has one (`x/` or `x/build/`) that isn't ours (it
+  would shadow a project's database). Write failures only warn. Verified with `clangd --check`.
 - **`--watch`** on `cxpm run` and `cxpm test` (`cli/src/watch.rs`): polls mtimes + sizes every
   300 ms (no `notify` dependency). Watches source/header extensions, `cxpm.toml`,
   `CMakeLists.txt`, `*.cmake` under the project root, skipping `build/`, `build-cmake/`,
@@ -309,7 +312,8 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 
 ## Known limitations / backlog
 
-- No binary cache.
+- No binary cache (prebuilt downloads): left for later, it overlaps with the planned hosted
+  service. Each library is built once per machine into the store.
 - Tests that skip locally count as passed; always confirm with `CI=1`.
 - More recipes; a vcpkg port importer to grow the index; the `cxpm-dev/index` repo (git-hosted
   index, cached in `$CXPM_HOME/index`, built-in copy as offline fallback).

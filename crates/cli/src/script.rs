@@ -7,12 +7,14 @@
 //! ```
 //!
 //! Each word is a registry package (`name` or `name@version`) or `std=...`.
-//! The build happens in a hidden project under `$CXPM_HOME/scripts/`, so the
-//! file's folder stays clean; its lockfile keeps versions stable between runs.
+//! The build happens in a hidden project under `$CXPM_HOME/scripts/`; its
+//! lockfile keeps versions stable between runs. The only file written next to
+//! the script is a `compile_commands.json` for editors (see [`write_editor_db`]).
 
 use crate::project::{BuildOpts, Project};
 use anyhow::{Context, Result, bail};
 use cxpm_build::{TargetKind, TargetSpec, cmake};
+use cxpm_emit::CompileCommand;
 use cxpm_fetch::Store;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -107,6 +109,64 @@ pub fn target(project: &Project, file: &Path) -> TargetSpec {
         )],
         include: vec![],
     }
+}
+
+/// Write `compile_commands.json` next to the script so editors (clangd) find
+/// its libraries. Several scripts in one folder share the file. Never touches
+/// a database another tool wrote, and writes nothing when a parent folder has
+/// one (ours would hide it from the editor). Failures only warn: the program
+/// still runs.
+pub fn write_editor_db(file: &Path, hidden_root: &Path, commands: &[CompileCommand]) {
+    let Some(dir) = file.parent() else { return };
+    let scripts = hidden_root.parent().unwrap_or(hidden_root);
+    let path = dir.join("compile_commands.json");
+    let Some(existing) = editor_db_owner_check(dir, scripts) else {
+        return;
+    };
+    let text = merge_editor_db(existing, file, commands);
+    if let Err(e) = crate::project::write_if_changed(&path, &text) {
+        eprintln!("  warning: could not write {} ({e})", path.display());
+    }
+}
+
+/// `None` if another tool's database is in `dir` or a parent (`x/` or
+/// `x/build/`); otherwise our entries already in `dir`'s database.
+fn editor_db_owner_check(dir: &Path, scripts: &Path) -> Option<Vec<CompileCommand>> {
+    let ours = |text: &str| {
+        cxpm_emit::parse_compile_commands(text).ok().filter(|db| {
+            db.iter()
+                .all(|c| Path::new(&c.directory).starts_with(scripts))
+        })
+    };
+    let mut existing = Vec::new();
+    for folder in dir.ancestors() {
+        for candidate in [
+            folder.join("compile_commands.json"),
+            folder.join("build").join("compile_commands.json"),
+        ] {
+            let Ok(text) = fs::read_to_string(&candidate) else {
+                continue;
+            };
+            let db = ours(&text)?;
+            if candidate == dir.join("compile_commands.json") {
+                existing = db;
+            }
+        }
+    }
+    Some(existing)
+}
+
+/// `existing` with `file`'s entries replaced by `commands`, sorted by file.
+fn merge_editor_db(
+    existing: Vec<CompileCommand>,
+    file: &Path,
+    commands: &[CompileCommand],
+) -> String {
+    let file = file.display().to_string();
+    let mut all: Vec<CompileCommand> = existing.into_iter().filter(|c| c.file != file).collect();
+    all.extend(commands.iter().cloned());
+    all.sort_by(|a, b| a.file.cmp(&b.file));
+    cxpm_emit::compile_commands_json(&all)
 }
 
 /// The program's name: the file name without extension, made a valid package name.

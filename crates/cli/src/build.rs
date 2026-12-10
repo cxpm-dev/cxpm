@@ -139,6 +139,9 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
         &root.join("compile_commands.json"),
         &cxpm_emit::compile_commands_json(&commands),
     )?;
+    if let Some(file) = &project.script {
+        crate::script::write_editor_db(file, root, &commands);
+    }
 
     let mut ninja = Command::new(crate::ninja::path()?);
     // current_dir, not `-C`: same effect without the "Entering directory" line.

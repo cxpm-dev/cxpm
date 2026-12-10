@@ -285,6 +285,60 @@ fn run_a_single_file_without_a_project() {
 }
 
 #[test]
+fn single_files_get_an_editor_database_next_to_them() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let dir = tmp.path().join("work");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("a.cpp"), "// cxpm: std=c++17\nint main() {}\n").unwrap();
+    fs::write(dir.join("b.cpp"), "int main() {}\n").unwrap();
+    assert_ok(&cxpm_with_home(&dir, &home, &["run", "a.cpp"]));
+    assert_ok(&cxpm_with_home(&dir, &home, &["run", "b.cpp"]));
+    assert_ok(&cxpm_with_home(&dir, &home, &["run", "a.cpp"]));
+
+    // One shared database: an entry per script, compiled with its own settings.
+    let text = fs::read_to_string(dir.join("compile_commands.json")).unwrap();
+    let db: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let entries = db.as_array().unwrap();
+    assert_eq!(entries.len(), 2, "{text}");
+    let entry = |name: &str| {
+        entries
+            .iter()
+            .find(|e| e["file"].as_str().unwrap().ends_with(name))
+            .unwrap_or_else(|| panic!("no {name} in {text}"))
+    };
+    let args = |name: &str| entry(name)["arguments"].to_string();
+    assert!(args("a.cpp").contains("-std=c++17"), "{text}");
+    assert!(!args("b.cpp").contains("-std=c++17"), "{text}");
+    assert!(
+        std::path::Path::new(entry("a.cpp")["file"].as_str().unwrap()).is_absolute(),
+        "{text}"
+    );
+
+    // Another tool's database is never touched.
+    let foreign = r#"[{"directory": "/x", "file": "a.cpp", "command": "c++ a.cpp"}]"#;
+    fs::write(dir.join("compile_commands.json"), foreign).unwrap();
+    assert_ok(&cxpm_with_home(&dir, &home, &["run", "a.cpp"]));
+    assert_eq!(
+        fs::read_to_string(dir.join("compile_commands.json")).unwrap(),
+        foreign
+    );
+
+    // A script inside a project with its own database writes none (it would
+    // hide the project's database from the editor).
+    let project = tmp.path().join("project");
+    fs::create_dir_all(project.join("build")).unwrap();
+    fs::create_dir_all(project.join("tools")).unwrap();
+    fs::write(project.join("build/compile_commands.json"), foreign).unwrap();
+    fs::write(project.join("tools/gen.cpp"), "int main() {}\n").unwrap();
+    assert_ok(&cxpm_with_home(&project, &home, &["run", "tools/gen.cpp"]));
+    assert!(!project.join("tools/compile_commands.json").exists());
+}
+
+#[test]
 fn run_watch_rebuilds_on_change_and_survives_errors() {
     use std::io::{BufRead, BufReader};
     use std::process::{Command, Stdio};

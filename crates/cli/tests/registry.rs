@@ -233,13 +233,17 @@ fn single_file_with_a_registry_package() {
     let o = w.cxpm(&dir, &["run", "sum.cpp"]);
     assert_ok(&o);
     assert_eq!(stdout(&o), "5\n");
-    // Nothing written next to the file.
-    let names: Vec<_> = fs::read_dir(&dir)
+    // Only the editor database is written next to the file, and it knows
+    // where the library's headers are.
+    let mut names: Vec<_> = fs::read_dir(&dir)
         .unwrap()
         .flatten()
         .map(|e| e.file_name())
         .collect();
-    assert_eq!(names, ["sum.cpp"]);
+    names.sort();
+    assert_eq!(names, ["compile_commands.json", "sum.cpp"]);
+    let db = fs::read_to_string(dir.join("compile_commands.json")).unwrap();
+    assert!(db.contains("mathlib"), "{db}");
 
     fs::write(dir.join("bad.cpp"), "// cxpm: nosuchlib\nint main() {}\n").unwrap();
     assert_fails_with(&w.cxpm(&dir, &["run", "bad.cpp"]), "nosuchlib");
