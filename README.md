@@ -177,8 +177,9 @@ They also catch undefined behavior (like signed integer overflow) and, on
 Linux, memory leaks. Your own code is also compiled with warnings on
 (`-Wall -Wextra`), so mistakes like unused variables show up early. Release
 builds (`--release`) have no sanitizers and run at full speed. To turn the
-sanitizers off, set `sanitize = false` in `cxpm.toml`. (Not on Windows yet, and
-not with `--static`.)
+sanitizers off, set `sanitize = false` in `cxpm.toml`. (Not with `--static`.
+On Windows, cxpm copies the sanitizer's DLL next to your program so it runs
+from anywhere.)
 
 cxpm also writes `compile_commands.json` on every build, so editors with
 clangd (VS Code, CLion, Neovim, ...) understand your code and its libraries
