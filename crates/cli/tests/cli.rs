@@ -590,3 +590,28 @@ fn mingw_programs_run_without_its_dlls() {
     );
     assert_eq!(stdout(&out), "ok\n");
 }
+
+#[test]
+fn doctor_json_lists_every_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    let o = cxpm(tmp.path(), &["doctor", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let names: Vec<&str> = v["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"C++ compiler") && names.contains(&"cmake"),
+        "{names:?}"
+    );
+    for c in v["checks"].as_array().unwrap() {
+        let status = c["status"].as_str().unwrap();
+        assert!(
+            ["ok", "warn", "missing", "optional"].contains(&status),
+            "{c}"
+        );
+    }
+    assert_eq!(v["ready"].as_bool().unwrap(), o.status.success());
+}

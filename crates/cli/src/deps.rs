@@ -49,6 +49,8 @@ pub struct Deps {
     /// CMake targets each registry CMake package was linked through (the
     /// recipe's `cmake-targets`, or the ones the probe found).
     pub cmake_targets: HashMap<String, Vec<String>>,
+    /// System libraries a recipe says to link, per package (`ws2_32`).
+    pub system_links: HashMap<String, Vec<String>>,
 }
 
 /// `$CXPM_REGISTRY` (a directory of package files) or the built-in index.
@@ -82,6 +84,8 @@ struct Ctx<'a> {
     versions: &'a BTreeMap<String, Version>,
     /// Registry requirements the current solution doesn't cover yet.
     discovered: Mutex<Vec<Requirement>>,
+    /// Which recipe settings apply (`Project::platforms`).
+    platforms: Vec<&'static str>,
 }
 
 const ROOT: &str = "your project";
@@ -109,6 +113,7 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
             registry: &registry,
             versions: &versions,
             discovered: Mutex::new(Vec::new()),
+            platforms: project.platforms(),
         };
         let walked = walk(project, &store, &ctx, previous.as_ref())?;
         let discovered = ctx.discovered.into_inner().unwrap();
@@ -230,6 +235,7 @@ fn prepare(
     // Dependencies no package needs on this OS (`without`), unless the
     // project asks for them itself.
     let roots = root_dependencies(&project.manifest);
+    let platforms = project.platforms();
     let skip: Vec<&String> = resolution
         .order
         .iter()
@@ -238,24 +244,38 @@ fn prepare(
             let (_, v) = p.source.strip_prefix("registry+")?.rsplit_once('@')?;
             registry.get(name)?.release(&v.parse().ok()?)
         })
-        .flat_map(|r| r.without_for(std::env::consts::OS))
+        .flat_map(|r| r.without_for(&platforms))
         .filter(|name| !roots.contains_key(*name))
         .collect();
+    let mut system_libs: Vec<String> = Vec::new();
     for name in resolution.order.iter().rev() {
         if skip.contains(&name) {
             continue;
         }
-        if let Some(why) = resolution
+        let recipe = resolution
             .lock
             .find(name)
             .and_then(|p| p.source.strip_prefix("registry+")?.rsplit_once('@'))
-            .and_then(|(_, v)| registry.get(name)?.release(&v.parse().ok()?))
-            .and_then(|r| r.unsupported_on(std::env::consts::OS))
+            .and_then(|(_, v)| registry.get(name)?.release(&v.parse().ok()?));
+        // System libraries the recipe says to link (`ws2_32` for asio on MinGW).
+        if let Some(libs) = recipe
+            .map(|r| r.link_for(&platforms))
+            .filter(|l| !l.is_empty())
         {
-            bail!(
-                "`{name}` doesn't build on {} yet: {why}",
+            for lib in &libs {
+                if !system_libs.contains(lib) {
+                    system_libs.push(lib.clone());
+                }
+            }
+            deps.system_links.insert(name.clone(), libs);
+        }
+        if let Some(why) = recipe.and_then(|r| r.unsupported_on(&platforms)) {
+            let on = if project.cfg.mingw {
+                "Windows with MinGW"
+            } else {
                 std::env::consts::OS
-            );
+            };
+            bail!("`{name}` doesn't build on {on} yet: {why}");
         }
         if cfg!(target_os = "linux")
             && let Some(libs) = registry.get(name).and_then(|p| p.system.linux.as_ref())
@@ -366,6 +386,10 @@ fn prepare(
         deps.prebuilt.libs.extend(libs);
         deps.prebuilt.link.extend(args);
     }
+    // After every library that may need them.
+    deps.prebuilt
+        .link
+        .extend(system_libs.iter().map(|l| format!("-l{l}")));
     // Some packages name other packages' libraries as plain `-lname` (curl:
     // `-lmbedtls`) without saying where they are: search every dependency's
     // lib folder. `-L` applies to every `-l`, wherever it stands.
@@ -518,7 +542,7 @@ fn registry_request(
         },
         _ => unreachable!("validated by the registry"),
     };
-    let mut cmake_args = release.cmake_args_for(std::env::consts::OS);
+    let mut cmake_args = release.cmake_args_for(&ctx.platforms);
     cmake_args.extend(extra_cmake_args.iter().cloned());
     Ok(Request {
         name: name.to_string(),

@@ -94,6 +94,15 @@ impl Project {
         }
     }
 
+    /// Recipe settings that apply here: the OS, plus `mingw` with MinGW.
+    pub fn platforms(&self) -> Vec<&'static str> {
+        let mut p = vec![env::consts::OS];
+        if self.cfg.mingw {
+            p.push("mingw");
+        }
+        p
+    }
+
     pub fn build_dir(&self) -> PathBuf {
         self.root.join("build").join(self.cfg.profile.dir_name())
     }

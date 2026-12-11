@@ -253,7 +253,7 @@ fn compile_error(stderr: &str) -> String {
     text
 }
 
-pub fn doctor() -> Result<()> {
+pub fn doctor(json: bool) -> Result<()> {
     let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
     let mut checks = Vec::new();
 
@@ -347,57 +347,40 @@ pub fn doctor() -> Result<()> {
     }
 
     let me = env::current_exe().ok();
-    eprintln!(
-        "cxpm {} ({})",
-        env!("CARGO_PKG_VERSION"),
-        me.as_deref()
-            .map(Path::display)
-            .map(|d| d.to_string())
-            .unwrap_or_default()
-    );
-    if let Ok(home) = Store::default_root() {
-        eprintln!("cache: {}", home.display());
-    }
-    eprintln!();
-    for c in &checks {
-        let (mark, text) = match (&c.result, c.need) {
-            (Ok(v), _) => ("ok", v.as_str()),
-            (Err(e), Need::Optional) => ("--", e.as_str()),
-            (Err(e), Need::Recommended) => ("WARN", e.as_str()),
-            (Err(e), Need::Required) => ("MISSING", e.as_str()),
-        };
-        eprintln!("  {mark:<8}{:<14}{text}", c.name);
-    }
+    let me_text = me
+        .as_deref()
+        .map(Path::display)
+        .map(|d| d.to_string())
+        .unwrap_or_default();
+    let cache = Store::default_root().ok().map(|p| p.display().to_string());
 
     // Another program called `cxpm` (libXpm ships one) must not come first.
-    if let (Some(me), Some(first)) = (
-        me.and_then(|p| p.canonicalize().ok()),
+    let path_conflict = match (
+        me.as_ref().and_then(|p| p.canonicalize().ok()),
         tools::find_on_path("cxpm", &env::var_os("PATH").unwrap_or_default())
             .and_then(|p| p.canonicalize().ok()),
-    ) && me != first
-    {
-        let dir = me
-            .parent()
-            .map(Path::display)
-            .map(|d| d.to_string())
-            .unwrap_or_default();
-        // libXpm's XPM checker (on many Linux desktops) is also called cxpm.
-        let what = if cfg!(unix) && first.starts_with("/usr") {
-            " (probably libXpm's image checker, a different program)"
-        } else {
-            ""
-        };
-        let fix = if cfg!(windows) {
-            format!("$env:PATH = \"{dir};$env:PATH\"")
-        } else {
-            format!("export PATH=\"{dir}:$PATH\"")
-        };
-        eprintln!(
-            "\n  WARN    `cxpm` on your PATH is {}{what}, not this cxpm.\n          \
-             Put {dir} first on PATH, for example: {fix}",
-            first.display(),
-        );
-    }
+    ) {
+        (Some(me), Some(first)) if me != first => {
+            let dir = me
+                .parent()
+                .map(Path::display)
+                .map(|d| d.to_string())
+                .unwrap_or_default();
+            // libXpm's XPM checker (on many Linux desktops) is also called cxpm.
+            let what = if cfg!(unix) && first.starts_with("/usr") {
+                " (probably libXpm's image checker, a different program)"
+            } else {
+                ""
+            };
+            let fix = if cfg!(windows) {
+                format!("$env:PATH = \"{dir};$env:PATH\"")
+            } else {
+                format!("export PATH=\"{dir}:$PATH\"")
+            };
+            Some((format!("{}{what}", first.display()), dir, fix))
+        }
+        _ => None,
+    };
 
     let missing: Vec<Tool> = checks
         .iter()
@@ -407,23 +390,72 @@ pub fn doctor() -> Result<()> {
     let required_missing = checks
         .iter()
         .any(|c| c.result.is_err() && c.need == Need::Required);
+    let os_release = fs::read_to_string("/etc/os-release").ok();
+    let manager = Manager::detect(env::consts::OS, os_release.as_deref());
+    let install = match manager {
+        Some(m) if !missing.is_empty() => install_command(m, &missing),
+        _ => vec![],
+    };
+    let status = |c: &Check| match (&c.result, c.need) {
+        (Ok(_), _) => "ok",
+        (Err(_), Need::Optional) => "--",
+        (Err(_), Need::Recommended) => "WARN",
+        (Err(_), Need::Required) => "MISSING",
+    };
+
+    if json {
+        // One object on stdout, for scripts and AI agents.
+        let value = serde_json::json!({
+            "cxpm": env!("CARGO_PKG_VERSION"),
+            "path": me_text,
+            "cache": cache,
+            "checks": checks.iter().map(|c| serde_json::json!({
+                "name": c.name,
+                "status": match status(c) { "ok" => "ok", "--" => "optional", "WARN" => "warn", _ => "missing" },
+                "detail": match &c.result { Ok(v) | Err(v) => v },
+            })).collect::<Vec<_>>(),
+            "path_conflict": path_conflict.as_ref().map(|(other, dir, fix)| serde_json::json!({
+                "found": other, "cxpm_dir": dir, "fix": fix,
+            })),
+            "install": install,
+            "ready": !required_missing,
+        });
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        if required_missing {
+            bail!("cxpm can't build projects until the missing tools are installed");
+        }
+        return Ok(());
+    }
+
+    eprintln!("cxpm {} ({me_text})", env!("CARGO_PKG_VERSION"));
+    if let Some(cache) = &cache {
+        eprintln!("cache: {cache}");
+    }
+    eprintln!();
+    for c in &checks {
+        let text = match &c.result {
+            Ok(v) | Err(v) => v.as_str(),
+        };
+        eprintln!("  {:<8}{:<14}{text}", status(c), c.name);
+    }
+    if let Some((other, dir, fix)) = &path_conflict {
+        eprintln!(
+            "\n  WARN    `cxpm` on your PATH is {other}, not this cxpm.\n          \
+             Put {dir} first on PATH, for example: {fix}"
+        );
+    }
     eprintln!();
     if missing.is_empty() {
         eprintln!("Everything cxpm uses is installed.");
         return Ok(());
     }
-    let os_release = fs::read_to_string("/etc/os-release").ok();
-    match Manager::detect(env::consts::OS, os_release.as_deref()) {
-        Some(m) => {
-            let commands = install_command(m, &missing);
-            if !commands.is_empty() {
-                eprintln!("To install what's missing:");
-                for c in commands {
-                    eprintln!("  {c}");
-                }
-            }
+    if manager.is_none() {
+        eprintln!("Install the missing tools with your system's package manager.");
+    } else if !install.is_empty() {
+        eprintln!("To install what's missing:");
+        for c in &install {
+            eprintln!("  {c}");
         }
-        None => eprintln!("Install the missing tools with your system's package manager."),
     }
     if required_missing {
         bail!("cxpm can't build projects until the MISSING tools are installed");

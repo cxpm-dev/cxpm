@@ -126,7 +126,10 @@ fn pick_version(registry: &Registry, spec: &str) -> Result<(String, String)> {
         } else {
             format!("similar: {}", similar.join(", "))
         };
-        bail!("`{name}` is not in the registry ({hint})");
+        bail!(
+            "`{name}` is not in the registry ({hint}).\n  \
+             Any library on GitHub works too: cxpm add {name} --git <repository URL> --tag <version>"
+        );
     };
     match req {
         None => Ok((
@@ -185,9 +188,24 @@ fn restore(path: &Path, original: &str) {
     }
 }
 
-pub fn search(term: Option<String>) -> Result<()> {
+pub fn search(term: Option<String>, json: bool) -> Result<()> {
     let registry = deps::registry()?;
     let found = registry.search(term.as_deref().unwrap_or(""));
+    if json {
+        let list: Vec<_> = found
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "name": p.name,
+                    "version": p.latest().map(|v| v.to_string()),
+                    "description": p.description,
+                    "homepage": p.homepage,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&list)?);
+        return Ok(());
+    }
     if found.is_empty() {
         bail!("no packages match `{}`", term.unwrap_or_default());
     }

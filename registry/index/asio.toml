@@ -6,3 +6,7 @@ homepage = "https://think-async.com/Asio/"
 version = "1.39.0"
 url = "https://github.com/chriskohlhoff/asio/archive/refs/tags/asio-1-39-0.tar.gz"
 sha256 = "cc27087fad4b6d85c6b8e4c896c57144b417cfc5a5eab9e204565f51adaec1de"
+
+# MinGW's gcc ignores the headers' `#pragma comment(lib, ...)`.
+[version.windows]
+link = ["ws2_32", "mswsock"]
