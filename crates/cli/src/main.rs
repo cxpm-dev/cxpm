@@ -108,9 +108,18 @@ enum Cmd {
         names: Vec<String>,
     },
     /// List registry packages, optionally matching a term
-    Search { term: Option<String> },
+    Search {
+        term: Option<String>,
+        /// Print JSON (name, version, description, homepage) for scripts
+        #[arg(long)]
+        json: bool,
+    },
     /// Check that the tools cxpm uses are installed, and how to install what's missing
-    Doctor,
+    Doctor {
+        /// Print JSON on stdout for scripts
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -189,7 +198,7 @@ fn run_cli(cli: Cli) -> Result<()> {
         Cmd::Update { opts } => build::install(&opts, true),
         Cmd::Add(args) => add::add(args),
         Cmd::Remove { names } => add::remove(names),
-        Cmd::Search { term } => add::search(term),
-        Cmd::Doctor => doctor::doctor(),
+        Cmd::Search { term, json } => add::search(term, json),
+        Cmd::Doctor { json } => doctor::doctor(json),
     }
 }

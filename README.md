@@ -409,8 +409,8 @@ again when needed.
 | `cxpm export cmake [--force]` | Write a `CMakeLists.txt` for plain CMake |
 | `cxpm add <pkg>... [--dev] [--git/--path/--url ...]` | Add libraries |
 | `cxpm remove <pkg>...` | Remove libraries (alias `rm`) |
-| `cxpm search [term]` | List registry libraries |
-| `cxpm doctor` | Check your setup; print the command to install what's missing |
+| `cxpm search [term] [--json]` | List registry libraries (`--json` for scripts) |
+| `cxpm doctor [--json]` | Check your setup; print the command to install what's missing |
 | `cxpm install` | Download and build libraries, following `cxpm.lock` |
 | `cxpm update` | Move libraries to the newest allowed versions |
 
