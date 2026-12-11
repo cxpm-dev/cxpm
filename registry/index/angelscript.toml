@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/angelscript at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "angelscript"
+description = "The AngelCode Scripting Library, or AngelScript as it is also known, is an extremely flexible cross-platform scripting l"
+homepage = "https://angelcode.com/angelscript"
+cmake-package = "Angelscript"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "2.39.0"
+url = "https://github.com/anjo76/angelscript/archive/v2.39.0.tar.gz"
+sha512 = "15adc23c5b3346e01b9925490827fb580d30ed5260967ac4f5155c1d55983a0a251130c1338b4b0dbcdd26f49505ae5dbd92d5ccff9724e88d75f6197659ad24"

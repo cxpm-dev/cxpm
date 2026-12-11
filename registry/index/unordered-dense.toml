@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/unordered-dense at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "unordered-dense"
+description = "A fast & densely stored hashmap and hashset"
+homepage = "https://github.com/martinus/unordered_dense"
+cmake-package = "unordered_dense"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "5.4.0"
+url = "https://github.com/martinus/unordered_dense/archive/v5.4.0.tar.gz"
+sha512 = "22f4d44f88d2fb6237c055378bb535c5e8da660ffdbcc2e4a6d11265c1de1f52bd6970e0beb9d189e4d3219701807f8c5806e8cb75606e0127efcf11c023ecc0"

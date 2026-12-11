@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/kissfft at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "kissfft"
+description = "A Fast Fourier Transform (FFT) library that tries to Keep it Simple, Stupid"
+homepage = "https://github.com/mborgerding/kissfft"
+cmake-package = "kissfft"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["kissfft::kissfft-float"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "131.2.0"
+url = "https://github.com/mborgerding/kissfft/archive/131.2.0.tar.gz"
+sha512 = "5d02802a9e191e7cb77c26e9a34659a5d47c4e85bcfdf86a7cffdda66d8b79261f7fe5795ffabd78644b6094c01b32a84841669fbc0009ac9268ae1ba521af9e"
+cmake-args = ["-DKISSFFT_PKGCONFIG=ON", "-DKISSFFT_TEST=OFF"]

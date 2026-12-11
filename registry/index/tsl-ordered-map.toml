@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/tsl-ordered-map at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "tsl-ordered-map"
+description = "C++ hash map and hash set which preserve the order of insertion"
+homepage = "https://github.com/Tessil/ordered-map"
+cmake-package = "tsl-ordered-map"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.2.0"
+url = "https://github.com/Tessil/ordered-map/archive/v1.2.0.tar.gz"
+sha512 = "19076fd40e0a4baad58a5cc6f9c906f38167e6c5474e461e982d0e0ea2adeb21fa8acf669145ac033338bf53cc3dc178782d54a9bcf7f835a62b07983da00253"

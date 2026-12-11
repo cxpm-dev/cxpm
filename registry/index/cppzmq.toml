@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/cppzmq at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "cppzmq"
+description = "Header-only C++ binding for ZeroMQ"
+homepage = "https://github.com/zeromq/cppzmq"
+cmake-package = "cppzmq"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "4.11.0"
+url = "https://github.com/zeromq/cppzmq/archive/v4.11.0.tar.gz"
+sha512 = "7ef3866fe0a337771be40153dd744306fa951214329670a068a0344e909b1128fabce22676561d68bed270716e6fabda53e8bcc839184565db634b38d11bdbac"
+cmake-args = ["-DCPPZMQ_BUILD_TESTS=OFF"]
+dependencies = { zeromq = "*" }

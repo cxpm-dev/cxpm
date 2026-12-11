@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/crc32c at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "crc32c"
+description = "CRC32C implementation with support for CPU-specific acceleration instructions."
+homepage = "https://github.com/google/crc32c"
+cmake-package = "Crc32c"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.1.2"
+url = "https://github.com/google/crc32c/archive/1.1.2.tar.gz"
+sha512 = "6325c52b5a6850b9f90086e0c0c86798c008af36e7cfd3a0216184a2d37b3bf7323481ddc6bfe4cbd5b31288b3ee6c69772d03085a13094cf95d00a9756a7196"
+cmake-args = ["-DCRC32C_BUILD_TESTS=OFF", "-DCRC32C_BUILD_BENCHMARKS=OFF", "-DCRC32C_USE_GLOG=OFF"]

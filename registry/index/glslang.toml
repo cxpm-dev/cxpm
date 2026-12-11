@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/glslang at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "glslang"
+description = "Khronos-reference front end for GLSL/ESSL, partial front end for HLSL, and a SPIR-V generator."
+homepage = "https://github.com/KhronosGroup/glslang"
+cmake-package = "glslang"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["glslang::glslang", "glslang::glslang-default-resource-limits", "glslang::SPIRV"]
+
+[[version]]
+version = "16.7.0"
+url = "https://github.com/KhronosGroup/glslang/archive/16.7.0.tar.gz"
+sha512 = "e284ecc08e6afabd66d7c93236320e78272daac91c59618b52495351c91b0e33f3340cf5b541bae3974f1a6f969bf1ff9d933c75d8e9503d704e9ddecb867826"
+cmake-args = ["-DBUILD_EXTERNAL=OFF", "-DGLSLANG_TESTS=OFF"]

@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/msdfgen at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "msdfgen"
+description = "Multi-channel signed distance field generator"
+homepage = "https://github.com/Chlumsky/msdfgen"
+cmake-package = "msdfgen"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.13.1"
+url = "https://github.com/Chlumsky/msdfgen/archive/v1.13.1.tar.gz"
+sha512 = "610e74675f5997a10e32eeed70cefa34f25649b56fed556e9c3ef4de9526633d0cda6dc156bfcd8f7b420b153f1e8cd1bf1633ac1f9c3afc9586bc63964a4089"
+cmake-args = ["-DMSDFGEN_USE_VCPKG=ON", "-DMSDFGEN_VCPKG_FEATURES_SET=ON", "-DMSDFGEN_INSTALL=ON", "-DMSDFGEN_DYNAMIC_RUNTIME="]

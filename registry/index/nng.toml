@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/nng at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "nng"
+description = "nanomsg-next-gen, lightweight messaging library"
+homepage = "https://nng.nanomsg.org"
+cmake-package = "nng"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.12.4"
+url = "https://github.com/nanomsg/nng/archive/v1.12.4.tar.gz"
+sha512 = "b271eccb3f422df878c3c51161eb1eb3e8c483974e7d34913212c30bd2f4c72dd8cc6d45015828a769544e6a7b0cb8d103887d2b709f803ca5be4bcf302bd4e7"
+cmake-args = ["-DNNG_TESTS=OFF"]

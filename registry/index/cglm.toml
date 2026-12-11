@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/cglm at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "cglm"
+description = "Highly Optimized Graphics Math (glm) for C"
+homepage = "https://github.com/recp/cglm"
+cmake-package = "cglm"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["cglm::cglm"]
+
+[[version]]
+version = "0.9.7"
+url = "https://github.com/recp/cglm/archive/v0.9.7.tar.gz"
+sha512 = "34796bd13dbc158f4f0f5e14092297bf31065901f11e483a58feebf95c0a0d627106e67b7de78ec911df58e58aa3b7c78e67f56f09a0fad77c5583398b4d812a"

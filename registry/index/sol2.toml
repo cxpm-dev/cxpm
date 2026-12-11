@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/sol2 at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "sol2"
+description = "Sol3 (sol2 v3.0) - a C++ <-> Lua API wrapper with advanced features and top notch performance"
+homepage = "https://github.com/ThePhD/sol2"
+cmake-package = "sol2"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "3.5.0"
+url = "https://github.com/ThePhD/sol2/archive/v3.5.0.tar.gz"
+sha512 = "5a6ec7e16dae05ad6abea02842f62db8f64935eda438d67b2c264cbee80cee6d82200bd060387c6df837fe9f212dbe22b2772af34df1ce8bd43296dd9429558d"

@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/trompeloeil at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "trompeloeil"
+description = "A thread-safe header-only mocking framework for C++11/14 using the Boost Software License 1.0"
+homepage = "https://github.com/rollbear/trompeloeil"
+cmake-package = "trompeloeil"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "49.0.0"
+url = "https://github.com/rollbear/trompeloeil/archive/v49.tar.gz"
+sha512 = "f1a7212eacfb79f73cea075a147066b4cb10da76a6826e4594c29412395ae69647bb852d12936dd3f9b5c5a7f0aad3ebae246fdfb4006072c39b1efcd51876f5"
