@@ -86,6 +86,7 @@ description = "A modern formatting library"
 homepage = "https://fmt.dev"
 cmake-package = "fmt"            # for find_package (cxpm export cmake)
 cmake-targets = ["fmt::fmt"]     # imported targets to link
+# cmake-find-args = ["CONFIG", "COMPONENTS", "static"]   # extra find_package arguments, if needed
 
 [[version]]
 version = "11.0.2"

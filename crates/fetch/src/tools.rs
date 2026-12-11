@@ -131,8 +131,12 @@ pub(crate) fn download(url: &str, to: &Path) -> Result<(), FetchError> {
             "--silent",
             "--show-error",
             "--location",
+            // Servers like GitHub's archive service sometimes answer 5xx for
+            // a while; curl retries those (not 404s), waiting between tries.
             "--retry",
-            "2",
+            "4",
+            "--retry-delay",
+            "3",
             "-o",
         ])
         .arg(to)

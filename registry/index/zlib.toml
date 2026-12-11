@@ -2,7 +2,10 @@ name = "zlib"
 description = "Compression (deflate, gzip)"
 homepage = "https://zlib.net"
 cmake-package = "ZLIB"
-cmake-targets = ["ZLIB::ZLIB"]
+# zlib's own package (not CMake's FindZLIB, which misses the Windows file name
+# of the static library); it needs the component asked for.
+cmake-find-args = ["CONFIG", "COMPONENTS", "static"]
+cmake-targets = ["ZLIB::ZLIBSTATIC"]
 
 [[version]]
 version = "1.4.0"
