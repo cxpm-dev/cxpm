@@ -182,6 +182,9 @@ def convert(ref: str, port: str, known: set[str]) -> tuple[str, str]:
             package = port
         find_args = ["CONFIG"]
 
+    if package.startswith("unofficial-"):
+        raise Skip(f"`{package}` is a package name only vcpkg provides")
+
     description = manifest.get("description", port)
     if isinstance(description, list):
         description = description[0]
