@@ -156,7 +156,40 @@ fn run(cmd: &mut Command, src: &Path, quiet: bool) -> Result<(), CmakeError> {
             source: e,
         },
     };
-    let (ok, log) = if quiet {
+    let (ok, log) = if quiet && io::IsTerminal::is_terminal(&io::stderr()) {
+        // A terminal: show the build's own step counter (ninja's `[12/345]`)
+        // on one line, so long builds don't look stuck.
+        use io::{BufRead, Write};
+        use std::process::Stdio;
+        let mut child = cmd
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(spawn_err)?;
+        let stderr = child.stderr.take();
+        let errors = std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(mut e) = stderr {
+                let _ = io::Read::read_to_string(&mut e, &mut text);
+            }
+            text
+        });
+        let mut text = String::new();
+        if let Some(out) = child.stdout.take() {
+            for line in io::BufReader::new(out).lines().map_while(Result::ok) {
+                if let Some((done, total)) = progress(&line) {
+                    eprint!("\r    {done}/{total}   ");
+                    let _ = io::stderr().flush();
+                }
+                text.push_str(&line);
+                text.push('\n');
+            }
+        }
+        let status = child.wait().map_err(spawn_err)?;
+        text.push_str(&errors.join().unwrap_or_default());
+        eprint!("\r{:24}\r", "");
+        (status.success(), last_lines(&text, 40))
+    } else if quiet {
         let out = cmd.output().map_err(spawn_err)?;
         let text = format!(
             "{}{}",
@@ -175,6 +208,14 @@ fn run(cmd: &mut Command, src: &Path, quiet: bool) -> Result<(), CmakeError> {
         });
     }
     Ok(())
+}
+
+/// Ninja's progress prefix: `[12/345] Building CXX ...` -> (12, 345).
+fn progress(line: &str) -> Option<(u32, u32)> {
+    let rest = line.strip_prefix('[')?;
+    let (counts, _) = rest.split_once(']')?;
+    let (done, total) = counts.split_once('/')?;
+    Some((done.trim().parse().ok()?, total.trim().parse().ok()?))
 }
 
 /// The last `n` lines, indented, with a leading newline (empty if no text).
@@ -597,6 +638,17 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
             assert_eq!(usage.libs, [PathBuf::from("/store/lib/libyaml-cpp.a")]);
         }
         assert!(parse_probe("garbage", false).is_none());
+    }
+
+    #[test]
+    fn reads_ninja_progress() {
+        assert_eq!(
+            progress("[12/345] Building CXX object a.o"),
+            Some((12, 345))
+        );
+        assert_eq!(progress("[1/2] Linking"), Some((1, 2)));
+        assert_eq!(progress("-- Configuring done"), None);
+        assert_eq!(progress("[x/y] nope"), None);
     }
 
     #[test]
