@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/ctre at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "ctre"
+description = "A Compile time PCRE (almost) compatible regular expression matcher"
+homepage = "https://github.com/hanickadot/compile-time-regular-expressions"
+cmake-package = "ctre"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "3.11.0"
+url = "https://github.com/hanickadot/compile-time-regular-expressions/archive/v3.11.0.tar.gz"
+sha512 = "a973f0485db23b4f595cf312f2e89fbc1ec2b2ee77ffb88975c8130089df3c73dbe3cbc56ab60c11abd8d84b3d11887a295485d5cf67f551d5e56ab85a98382e"
+cmake-args = ["-DCTRE_BUILD_TESTS=OFF", "-DCTRE_BUILD_PACKAGE=OFF"]

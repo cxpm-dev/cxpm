@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/robin-map at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "robin-map"
+description = "A C++ implementation of a fast hash map and hash set using robin hood hashing"
+homepage = "https://github.com/Tessil/robin-map"
+cmake-package = "tsl-robin-map"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.4.1"
+url = "https://github.com/Tessil/robin-map/archive/v1.4.1.tar.gz"
+sha512 = "c77dba232537e71f930a9a54f4e7575debcac10bbfa67f002a3b7262889871d146de583b774b5c8a0b5bf5a7471ee17c375bda6bb4f3f3cf52e1d33313231be2"

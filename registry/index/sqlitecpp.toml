@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/sqlitecpp at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "sqlitecpp"
+description = "SQLiteC++ (SQLiteCpp) is a smart and easy to use C++ SQLite3 wrapper."
+homepage = "https://github.com/SRombauts/SQLiteCpp"
+cmake-package = "SQLiteCpp"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "3.3.3"
+url = "https://github.com/SRombauts/SQLiteCpp/archive/3.3.3.tar.gz"
+sha512 = "23193108faaca4c1c7b0a05178bfdbb772a4e14dc145af1b3a7b35efe05a94b07200bdd5551afde44ab5eb3c6aeabbd70cfb0d710dc2750a8280e06fba94c494"
+cmake-args = ["-DSQLITECPP_RUN_CPPLINT=OFF", "-DSQLITECPP_RUN_CPPCHECK=OFF", "-DSQLITECPP_INTERNAL_SQLITE=OFF", "-DSQLITE_ENABLE_COLUMN_METADATA=ON", "-DSQLITECPP_USE_STATIC_RUNTIME=OFF"]
+dependencies = { sqlite3 = "*" }
