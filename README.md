@@ -19,7 +19,7 @@ And if you ever want to leave, `cxpm export cmake` writes a normal
 `CMakeLists.txt` for you.
 
 > **Status: early.** It works on Linux, macOS and Windows and is tested on all
-> three, but it's young. The built-in registry has 10 popular libraries
+> three, but it's young. The built-in registry has 34 popular libraries
 > (listed [below](#add-a-library)), and you can add almost any
 > other library straight from git or a download link.
 
@@ -188,16 +188,18 @@ for all your projects and works offline.
 
 **In the registry** (`cxpm search`):
 
-| Name | What it is |
+| For | Libraries |
 |---|---|
-| `fmt` | string formatting (`fmt::print`) |
-| `spdlog` | logging |
-| `nlohmann-json` | JSON |
-| `tomlplusplus` | TOML config files |
-| `cli11` | command-line arguments |
-| `magic-enum` | enum ↔ string |
-| `glm` | math for graphics |
-| `catch2`, `doctest`, `googletest` | testing frameworks |
+| text and output | `fmt`, `spdlog` (logging) |
+| data formats | `nlohmann-json`, `simdjson`, `yaml-cpp`, `tomlplusplus`, `pugixml`, `tinyxml2` |
+| command-line tools | `cli11`, `ftxui` (terminal UIs) |
+| compression | `zlib`, `zstd`, `lz4` |
+| storage | `sqlite3` |
+| networking | `asio`, `cpp-httplib` (plain HTTP) |
+| games and graphics | `sdl3`, `glfw`, `raylib`, `imgui`, `stb`, `glm` |
+| math and speed | `eigen`, `taskflow`, `xxhash` |
+| general utilities | `abseil`, `re2` (regex), `range-v3`, `tl-expected`, `magic-enum` |
+| testing and benchmarks | `catch2`, `doctest`, `googletest`, `benchmark` |
 
 A specific version: `cxpm add fmt@11`, `cxpm add spdlog@^1.14`. Remove one:
 `cxpm remove fmt`.
@@ -343,6 +345,10 @@ different program with the same name, from libXpm, found first on your `PATH`.
 Open a new terminal; if it still happens, run
 `export PATH="$HOME/.cxpm/bin:$PATH"` and add that line to your shell's startup
 file.
+
+**"needs system libraries that seem to be missing".** Some libraries (SDL,
+GLFW, raylib on Linux) need your system's window and graphics libraries. Run
+the install command cxpm prints, then build again.
 
 **A library fails to build.** Try another version (`cxpm add fmt@11`), or turn
 off the part that fails: `cxpm add NAME --cmake-arg -DSOME_OPTION=OFF`.

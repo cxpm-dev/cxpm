@@ -311,20 +311,30 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
   GNU tar can't read zips): refuses `..`/absolute/drive paths and symlinks, keeps Unix exec bits,
   no zip64. Checked by hand with `git archive --format=zip` (GitHub's layout) and bsdtar zips.
 
-## In progress (2026-12-10): more packages
+## Registry growth (2026-12-10/11)
 
-- 14 recipes added (yaml-cpp, pugixml, tinyxml2, tl-expected, range-v3, cpp-httplib, ftxui,
-  benchmark, taskflow, simdjson, zlib, abseil, re2, eigen). First check: all pass on Linux gcc;
-  6 failed on Windows (pkg-config usage), fixed by the CMake usage probe
-  (`cmake::probe_usage`, cached as `<prefix>/.cxpm-usage-v2`) + link response files on Windows.
-- Registry check (`registry.yml`) now runs 4 setups: Linux gcc, Linux clang, macOS, Windows;
-  each recipe: debug run, `--release` run, export to plain CMake. Run 48581455106 was started
-  to verify all 24 recipes; check its results first (`gh run view 48581455106`).
-- Next batches (owner chose all four groups): recipes need a source subfolder field for
-  zstd, lz4, asio (and xxhash's CMake); a recipe-provided native build (sources/include) for
-  sqlite3, imgui, stb; system libraries (TLS, X11/Wayland) for curl, cpr, glfw, raylib, SDL3.
-- Keep the owner's disk clean: compute sha256 by streaming (`curl ... | sha256sum`), build
-  recipes in CI, never in the default `~/.cxpm`.
+34 recipes. Full registry check (run 48851237841): all pass on Linux gcc, Linux clang and
+Windows (debug + `--release` + export to plain CMake each); macOS re-run pending (GitHub
+macOS runners are often unavailable; rerun with `gh run rerun <id> --failed`).
+
+Features added for them:
+- CMake usage probe (`cmake::probe_usage`, cached as `<prefix>/.cxpm-usage-v2`): registry
+  CMake packages are used the way CMake says (defines, include dirs, link line), not via
+  pkg-config. Link libraries are taken whole (Windows system libs). Windows links use
+  response files (abseil).
+- Recipe fields: `cmake-find-args` (zlib: `CONFIG COMPONENTS static`), `subdir` (lz4,
+  xxhash: `build/cmake`), `sources`/`include` (sqlite3, imgui: no build system),
+  `[system.linux]` (pkg-config names + apt/dnf/pacman packages; warning with the install
+  command before building; the registry workflow installs the apt ones).
+- `.c` files compile as C (`$CC` or the sibling of `$CXX`).
+- Export finds generated packages with `CONFIG` (FindSQLite3 matched `sqlite3` on
+  case-insensitive file systems).
+- curl downloads retry 4x, 3 s apart (GitHub archive 504s).
+
+Next: curl/cpr (HTTPS: TLS differs per OS: Schannel on Windows, OpenSSL on Linux,
+macOS needs a decision), then the vcpkg port importer for breadth.
+Keep the owner's disk clean: checksums by streaming (`curl ... | sha256sum`), recipes are
+built in CI, never in the default `~/.cxpm`.
 
 ## What's next (no phase assigned yet)
 
