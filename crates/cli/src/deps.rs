@@ -272,6 +272,8 @@ fn prepare(
         if let Some(why) = recipe.and_then(|r| r.unsupported_on(&platforms)) {
             let on = if project.cfg.mingw {
                 "Windows with MinGW"
+            } else if cfg!(windows) {
+                "Windows with clang"
             } else {
                 std::env::consts::OS
             };

@@ -128,6 +128,9 @@ pub struct Release {
     /// Windows with MinGW (gcc): applied after `[version.windows]`.
     #[serde(default)]
     pub mingw: Option<OsSettings>,
+    /// Windows with clang + the Visual Studio libraries: after `[version.windows]`.
+    #[serde(default)]
+    pub msvc: Option<OsSettings>,
     /// The folder inside the download to use as the package (its
     /// `CMakeLists.txt` or headers), e.g. `build/cmake`. `/`-separated.
     #[serde(default)]
@@ -298,6 +301,7 @@ impl Release {
                 "macos" => self.macos.as_ref(),
                 "linux" => self.linux.as_ref(),
                 "mingw" => self.mingw.as_ref(),
+                "msvc" => self.msvc.as_ref(),
                 _ => None,
             })
             .collect()
@@ -345,9 +349,15 @@ impl Release {
                 return Err("needs either `url` + `sha256` (or `sha512`), or `git` + `rev`".into());
             }
         }
-        for settings in [&self.windows, &self.macos, &self.linux]
-            .into_iter()
-            .flatten()
+        for settings in [
+            &self.windows,
+            &self.macos,
+            &self.linux,
+            &self.mingw,
+            &self.msvc,
+        ]
+        .into_iter()
+        .flatten()
         {
             for name in &settings.without {
                 if !self.dependencies.contains_key(name) {
@@ -545,6 +555,8 @@ mod tests {
         );
         assert_eq!(release.unsupported_on(&["windows"]), None);
         assert_eq!(release.unsupported_on(&["windows", "mingw"]), Some("why"));
+        // clang + Visual Studio gets [version.windows] but not [version.mingw].
+        assert_eq!(release.unsupported_on(&["windows", "msvc"]), None);
     }
 
     #[test]
