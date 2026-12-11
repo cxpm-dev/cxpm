@@ -39,7 +39,7 @@ for name in "${names[@]}"; do
       && cmake --build build-cmake && ./build-cmake/check) >"$dir/log" 2>&1; then
     echo "ok       $name ($((SECONDS - start))s)"
   elif grep -q "doesn't build on" "$dir/log"; then
-    echo "skip     $name ($(grep -o "doesn't build on [a-z]*" "$dir/log" | head -1))"
+    echo "skip     $name ($(grep -o "doesn't build on [^:]*" "$dir/log" | head -1 | sed 's/ yet$//'))"
   else
     echo "FAILED   $name"; tail -25 "$dir/log" | sed 's/^/         /'; failed=1
   fi
