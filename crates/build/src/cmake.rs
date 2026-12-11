@@ -557,7 +557,10 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
         );
         assert_eq!(usage.cflags, ["-DYAML_CPP_STATIC_DEFINE", "-pthread"]);
         assert_eq!(usage.link, ["/store/lib/libyaml-cpp.a", "-pthread", "-lm"]);
-        assert_eq!(usage.libs, [PathBuf::from("/store/lib/libyaml-cpp.a")]);
+        // Files to relink against: absolute paths (on Windows that needs a drive).
+        if cfg!(unix) {
+            assert_eq!(usage.libs, [PathBuf::from("/store/lib/libyaml-cpp.a")]);
+        }
         assert!(parse_probe("garbage", false).is_none());
     }
 

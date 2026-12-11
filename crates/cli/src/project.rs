@@ -110,6 +110,24 @@ pub fn targets_mingw(cxx: &str) -> bool {
         .is_some_and(|o| is_mingw_triple(&String::from_utf8_lossy(&o.stdout)))
 }
 
+/// Extra link arguments for MinGW's gcc: GCC 14+ keeps parts of the
+/// standard library (std::print's terminal output) in `libstdc++exp`, which
+/// isn't linked by default. Older MinGW doesn't have it, so ask first.
+pub fn mingw_link_extras(cxx: &str) -> Vec<String> {
+    let found = std::process::Command::new(cxx)
+        .arg("-print-file-name=libstdc++exp.a")
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        // Not found: gcc prints just the name back.
+        .is_some_and(|p| p != "libstdc++exp.a" && std::path::Path::new(&p).is_file());
+    if found {
+        vec!["-lstdc++exp".into()]
+    } else {
+        vec![]
+    }
+}
+
 pub fn is_mingw_triple(triple: &str) -> bool {
     let t = triple.trim();
     t.contains("mingw") || t.ends_with("windows-gnu")
