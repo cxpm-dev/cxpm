@@ -15,7 +15,7 @@ dependencies = { curl = "^8.24" }
 cmake-args = ["-DCPR_FORCE_WINSSL_BACKEND=ON"]
 
 [version.macos]
-cmake-args = ["-DCPR_FORCE_MBEDTLS_BACKEND=ON"]
+unsupported = "HTTPS certificate checks need the system keychain on macOS, which needs OpenSSL; cxpm can't build OpenSSL yet"
 
 [version.linux]
 cmake-args = ["-DCPR_FORCE_MBEDTLS_BACKEND=ON"]

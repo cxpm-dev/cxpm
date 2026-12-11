@@ -347,8 +347,12 @@ built in CI, never in the default `~/.cxpm`.
   `[version.<os>]` settings: `cmake-args`, `without` (dependency not built on that OS,
   still locked), `unsupported` (clear message; registry check prints `skip`). cxpm adds
   `-L` for every dependency lib dir. Windows link response files use `/` (fixed a
-  regression). Status: Linux and Windows pass; macOS certificate verification still fails
-  with /etc/ssl/cert.pem set; the curl test now prints curl's error to find out why.
+  regression). Status: Linux, Windows clang and Windows MinGW pass (real HTTPS request).
+  macOS: marked `unsupported` for curl and cpr. /etc/ssl/cert.pem is stale (lacks "SSL.com TLS
+  ECC Root CA 2022", which Cloudflare's chains use), and curl's Apple keychain verification
+  (USE_APPLE_SECTRUST) only works with OpenSSL/GnuTLS. Fix later: a recipe type that runs
+  configure + make (OpenSSL needs Perl + make, both on macOS), then curl with OpenSSL +
+  USE_APPLE_SECTRUST on macOS.
 - **GitHub Actions spending limit reached on 2026-12-11** (private repo minutes; macOS 10x,
   Windows 2x). Jobs don't start until the owner raises the limit or the month resets.
   Afterwards: run macOS only when relevant, registry checks only for touched packages.
