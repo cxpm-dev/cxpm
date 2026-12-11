@@ -13,6 +13,9 @@ pub struct BuildConfig {
     pub sanitize: bool,
     /// Passed through to the backend unchanged (everything after `--`).
     pub extra_args: Vec<String>,
+    /// Windows with MinGW (gcc, or clang targeting `windows-gnu`) instead of
+    /// clang with the Visual Studio libraries: GNU tools and libraries.
+    pub mingw: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

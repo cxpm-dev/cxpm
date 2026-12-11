@@ -74,9 +74,10 @@ pub struct Plan {
     /// Wrap libraries in `--start-group`/`--end-group` so their order doesn't
     /// matter (GNU ld). Not needed (or supported) on macOS and Windows.
     pub link_group: bool,
-    /// Build for Windows (clang with the MSVC libraries): `.exe` names,
-    /// `llvm-ar`, Windows command-line quoting.
+    /// Build for Windows: `.exe` names, Windows command-line quoting.
     pub windows: bool,
+    /// Windows with MinGW: `ar` instead of `llvm-ar`, GNU linker.
+    pub mingw: bool,
 }
 
 /// One compiler call, for `compile_commands.json`.
@@ -278,7 +279,13 @@ pub fn plan(
         build_dir,
         flags: {
             let mut f = native::translate(cfg);
-            if windows {
+            if windows && cfg.mingw {
+                // Put gcc's runtime (libstdc++, libgcc, winpthread) inside the
+                // program, so it runs on machines without MinGW installed.
+                if !f.ldflags.iter().any(|l| l == "-static") {
+                    f.ldflags.push("-static".into());
+                }
+            } else if windows {
                 // Use the DLL C runtime (/MD), like CMake-built dependencies.
                 f.cflags.push("-fms-runtime-lib=dll".into());
                 if f.cflags.iter().any(|c| c.starts_with("-fsanitize=")) {
@@ -303,8 +310,10 @@ pub fn plan(
         targets,
         extra_libs: prebuilt.libs.clone(),
         extra_link: prebuilt.link.clone(),
-        link_group: !cfg!(target_os = "macos") && !windows,
+        // GNU ld (Linux, MinGW) needs groups; macOS and lld-link don't.
+        link_group: !cfg!(target_os = "macos") && (!windows || cfg.mingw),
         windows,
+        mingw: windows && cfg.mingw,
     })
 }
 
@@ -354,6 +363,7 @@ mod tests {
             std: "c++20".into(),
             sanitize: false,
             extra_args: vec![],
+            mingw: false,
         }
     }
 

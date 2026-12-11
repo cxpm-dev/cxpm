@@ -248,7 +248,7 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cmake::Role::Project,
         &prefixes,
         None,
-        cfg!(windows),
+        cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
     cmake::build(root, &build_dir, &args, false, false).map_err(|e| anyhow!("{e}"))?;

@@ -590,6 +590,7 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
             std: "c++20".into(),
             sanitize: false,
             extra_args: vec!["-DFOO=1".into()],
+            mingw: false,
         }
     }
 

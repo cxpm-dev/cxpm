@@ -131,15 +131,23 @@ fn main() {
     }
 }
 
-/// Windows has no `c++`/`cc`: default to clang (MSVC-compatible), and export
-/// the choice so CMake builds of dependencies use the same compilers.
+/// Windows has no `c++`/`cc`: use LLVM's clang (with the Visual Studio
+/// libraries) when it's installed, otherwise MinGW's gcc. Export the choice so
+/// CMake builds of dependencies use the same compilers.
 fn default_compilers() {
     if cfg!(windows) && std::env::var_os("CXX").is_none() {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let have = |name: &str| cxpm_fetch::tools::find_on_path(name, &path).is_some();
+        let (cxx, cc) = if !have("clang++") && have("g++") {
+            ("g++", "gcc")
+        } else {
+            ("clang++", "clang")
+        };
         // SAFETY: called first thing in main, before any other thread exists.
         unsafe {
-            std::env::set_var("CXX", "clang++");
+            std::env::set_var("CXX", cxx);
             if std::env::var_os("CC").is_none() {
-                std::env::set_var("CC", "clang");
+                std::env::set_var("CC", cc);
             }
         }
     }

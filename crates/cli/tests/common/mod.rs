@@ -102,6 +102,22 @@ pub fn assert_fails_with(o: &Output, text: &str) {
 
 /// True if every tool is installed. Locally, missing tools skip the test;
 /// in CI (`CI` set) they fail it.
+/// Windows with MinGW (gcc) rather than clang + Visual Studio, decided the
+/// way cxpm decides: `$CXX -dumpmachine`. No sanitizers there.
+pub fn mingw() -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let cxx = std::env::var("CXX").unwrap_or_else(|_| "clang++".into());
+    Command::new(cxx)
+        .arg("-dumpmachine")
+        .output()
+        .is_ok_and(|o| {
+            let t = String::from_utf8_lossy(&o.stdout);
+            t.contains("mingw") || t.trim().ends_with("windows-gnu")
+        })
+}
+
 pub fn have(tools: &[&str]) -> bool {
     let missing: Vec<_> = tools
         .iter()

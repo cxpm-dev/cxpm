@@ -48,6 +48,7 @@ mod tests {
             std: "c++20".into(),
             sanitize: true,
             extra_args: vec![],
+            mingw: false,
         }
     }
 
@@ -94,6 +95,7 @@ mod tests {
     fn extra_args_come_last() {
         let c = BuildConfig {
             extra_args: vec!["-O3".into(), "-Wall".into()],
+            mingw: false,
             ..cfg()
         };
         let f = translate(&c);

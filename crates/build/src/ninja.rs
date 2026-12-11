@@ -69,7 +69,9 @@ rule ar
         )
         .replace(
             "{AR}",
-            if plan.windows {
+            if plan.windows && plan.mingw {
+                "cmd /c (if exist \"$out\" del /q \"$out\") & ar crs $out $in"
+            } else if plan.windows {
                 // Quoted: `del` reads an unquoted `/` as a switch. Parenthesized:
                 // otherwise `& llvm-ar` would only run when the file existed.
                 "cmd /c (if exist \"$out\" del /q \"$out\") & llvm-ar crs $out $in"
@@ -213,6 +215,7 @@ mod tests {
             extra_link: vec![],
             link_group: false,
             windows: false,
+            mingw: false,
         }
     }
 
@@ -286,6 +289,18 @@ mod tests {
         );
         assert!(
             ninja.ends_with("default build/debug/libmathlib.a build/debug/app\n"),
+            "{ninja}"
+        );
+    }
+
+    #[test]
+    fn mingw_uses_gnu_ar() {
+        let mut p = sample_plan();
+        p.windows = true;
+        p.mingw = true;
+        let ninja = generate(&p);
+        assert!(
+            ninja.contains(r#"command = cmd /c (if exist "$out" del /q "$out") & ar crs $out $in"#),
             "{ninja}"
         );
     }
