@@ -49,6 +49,19 @@ of parts (abseil) stay under the command-line length limit.
 - Your own code (not libraries) is compiled with `-Wall -Wextra`.
 - CMake-backend projects get none of this: your `CMakeLists.txt` decides.
 
+### Windows: two toolchains
+
+- cxpm asks the compiler what it builds for (`-dumpmachine`): `…-windows-msvc`
+  means clang with the Visual Studio libraries, `…-mingw32` / `…-windows-gnu`
+  means MinGW. Without `$CXX`, it uses `clang++` when installed, else `g++`.
+- **clang + Visual Studio:** the DLL C runtime everywhere (`-fms-runtime-lib=dll`),
+  `llvm-ar`, sanitizers as described above.
+- **MinGW:** `ar` and the GNU linker; programs are linked with `-static`, so
+  they don't need MinGW's DLLs (`libstdc++-6.dll`, `libgcc_s_seh-1.dll`,
+  `libwinpthread-1.dll`) and run on other PCs. No sanitizers (MinGW's gcc ships
+  none). With GCC 14 and newer, `libstdc++exp` is linked when present
+  (`std::print`).
+
 ### Watch mode
 
 `--watch` checks file times and sizes every 300 ms. It watches sources,

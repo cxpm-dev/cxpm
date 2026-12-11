@@ -245,6 +245,10 @@ fn compile_error(stderr: &str) -> String {
     let mut text: String = line.chars().take(240).collect();
     if line.contains("STL1000") || line.contains("Unexpected compiler version") {
         text.push_str(" (your LLVM is older than your Visual Studio: install a newer LLVM)");
+    } else if line.contains("-std=c++20") {
+        text.push_str(
+            " (your compiler is too old for C++20: update it, or set std = \"c++17\" in cxpm.toml)",
+        );
     }
     text
 }
@@ -463,6 +467,9 @@ mod tests {
         let text = compile_error(windows);
         assert!(text.contains("expected Clang 22.0.0 or newer"), "{text}");
         assert!(text.ends_with("install a newer LLVM)"), "{text}");
+        // Old MinGW (gcc 8) doesn't know C++20.
+        let old_gcc = "g++.exe: error: unrecognized command-line option '-std=c++20'; did you mean '-std=c++2a'?\n";
+        assert!(compile_error(old_gcc).ends_with("set std = \"c++17\" in cxpm.toml)"));
         assert_eq!(
             compile_error("check.cpp:1:10: fatal error: iostream: No such file or directory\n"),
             "check.cpp:1:10: fatal error: iostream: No such file or directory"
