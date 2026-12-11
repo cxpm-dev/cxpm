@@ -87,12 +87,15 @@ homepage = "https://fmt.dev"
 cmake-package = "fmt"            # for find_package (cxpm export cmake)
 cmake-targets = ["fmt::fmt"]     # imported targets to link
 # cmake-find-args = ["CONFIG", "COMPONENTS", "static"]   # extra find_package arguments, if needed
+# Header-only libraries without a CMake package: leave out cmake-package and
+# cmake-targets (cxpm generates a package named after the recipe).
 
 [[version]]
 version = "11.0.2"
 url = "https://github.com/fmtlib/fmt/archive/refs/tags/11.0.2.tar.gz"
 sha256 = "6cb1e6d37bdcb756dbbe59be438790db409cdb4868c66e888d5df9f13f7c027f"
 cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/docs
+# subdir = "build/cmake"                           # if the CMakeLists.txt or headers are in a subfolder
 # dependencies = { other = "^1" }                  # other registry packages
 ```
 

@@ -65,6 +65,10 @@ pub struct Release {
     pub rev: Option<String>,
     #[serde(default, rename = "cmake-args")]
     pub cmake_args: Vec<String>,
+    /// The folder inside the download to use as the package (its
+    /// `CMakeLists.txt` or headers), e.g. `build/cmake`. `/`-separated.
+    #[serde(default)]
+    pub subdir: Option<String>,
     /// Other registry packages, name -> version requirement.
     #[serde(default)]
     pub dependencies: BTreeMap<String, String>,
@@ -215,6 +219,20 @@ impl Release {
             }
             _ => return Err("needs either `url` + `sha256`, or `git` + `rev`".into()),
         }
+        if let Some(sub) = &self.subdir {
+            let parts: Vec<&str> = sub.split('/').collect();
+            if sub.is_empty()
+                || sub.starts_with('/')
+                || sub.contains(['\\', ':'])
+                || parts
+                    .iter()
+                    .any(|p| p.is_empty() || *p == "." || *p == "..")
+            {
+                return Err(format!(
+                    "subdir `{sub}` must be a relative folder like `build/cmake`"
+                ));
+            }
+        }
         Ok(())
     }
 }
@@ -242,10 +260,11 @@ mod tests {
         for p in r.packages.values() {
             assert!(!p.description.is_empty(), "{} needs a description", p.name);
             assert!(p.latest().is_some());
-            assert!(p.cmake_package.is_some(), "{} needs cmake-package", p.name);
-            assert!(
+            // Header-only recipes without a CMake package get a generated one.
+            assert_eq!(
+                p.cmake_package.is_some(),
                 !p.cmake_targets.is_empty(),
-                "{} needs cmake-targets",
+                "{}: cmake-package and cmake-targets go together",
                 p.name
             );
         }
@@ -307,6 +326,16 @@ mod tests {
                 "dependency `b`",
             ),
             ("a", pkg("a", "version = \"1.0.0\"\nurll = \"x\""), "urll"),
+            (
+                "a",
+                pkg(
+                    "a",
+                    &format!(
+                        "version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"\nsubdir = \"../x\""
+                    ),
+                ),
+                "subdir",
+            ),
         ];
         for (file, text, expected) in cases {
             let err = load(&[(file, &text)]).unwrap_err().to_string();

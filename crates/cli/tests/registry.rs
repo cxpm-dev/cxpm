@@ -248,3 +248,36 @@ fn single_file_with_a_registry_package() {
     fs::write(dir.join("bad.cpp"), "// cxpm: nosuchlib\nint main() {}\n").unwrap();
     assert_fails_with(&w.cxpm(&dir, &["run", "bad.cpp"]), "nosuchlib");
 }
+
+#[test]
+fn recipes_can_point_into_a_subfolder_of_the_download() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    // greet's headers live in include/greet/; the recipe points at include/.
+    let recipe = |name: &str, subdir: &str| {
+        format!(
+            "name = \"{name}\"\ndescription = \"Greet from a subfolder\"\n\n\
+             [[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\nsubdir = \"{subdir}\"\n",
+            slash(&w.greet_git),
+            w.greet_rev
+        )
+    };
+    w.publish("nested", &recipe("nested", "include"));
+    w.publish("missing", &recipe("missing", "no/such/dir"));
+    let app = w.new_project(
+        "app",
+        "#include <iostream>\n#include \"greet/greet.hpp\"\n\
+         int main() { std::cout << greet::hello(\"sub\") << '\\n'; }\n",
+    );
+    assert_ok(&w.cxpm(&app, &["add", "nested"]));
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "Hello, sub!\n");
+
+    assert_fails_with(
+        &w.cxpm(&app, &["add", "missing"]),
+        "no/such/dir is not in the download",
+    );
+}

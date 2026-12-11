@@ -178,7 +178,22 @@ fn walk(
             },
         }
         .map_err(|e| format!("{e:#}"))?;
-        dirs.lock().unwrap().insert(req.name.clone(), fetched.dir);
+        // A recipe can point into the download (`subdir = "build/cmake"`).
+        let subdir = req.source.registry.as_ref().and_then(|v| {
+            let release = ctx.registry.get(&req.name)?.release(v)?;
+            release.subdir.clone()
+        });
+        let dir = match subdir {
+            Some(sub) => {
+                let dir = sub.split('/').fold(fetched.dir, |d, part| d.join(part));
+                if !dir.is_dir() {
+                    return Err(format!("{}: {} is not in the download", req.name, sub));
+                }
+                dir
+            }
+            None => fetched.dir,
+        };
+        dirs.lock().unwrap().insert(req.name.clone(), dir);
         cmake_args
             .lock()
             .unwrap()
