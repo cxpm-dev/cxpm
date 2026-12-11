@@ -1,0 +1,31 @@
+# cxpm
+
+> cxpm is an all-in-one C++ toolchain (like cargo or bun): it creates projects, builds, runs and tests them, and adds libraries. Linux, macOS and Windows (LLVM clang or MinGW gcc). No CMake to write; existing CMake projects work too.
+
+## Quick use
+
+- New project: `cxpm init hello && cd hello && cxpm run`
+- Add a library: `cxpm add fmt` (registry), `cxpm add NAME --git URL --tag TAG`, `cxpm add NAME --url URL --sha256 HASH`, `cxpm add NAME --path DIR`
+- Build: `cxpm build` (debug, with sanitizers), `cxpm build --release`
+- Run: `cxpm run [target] [-- args]`; one file without a project: `cxpm run file.cpp` with `// cxpm: fmt spdlog std=c++23` comment lines
+- Tests: files in `tests/` are test programs; `cxpm add --dev doctest`; `cxpm test [filter]`
+- Rebuild on save: `cxpm run --watch`, `cxpm test --watch`
+- Setup check: `cxpm doctor` (`--json` for machines); list libraries: `cxpm search [term] --json`
+- Existing CMake project: `cxpm init` in its folder (answer yes), then `find_package(NAME CONFIG REQUIRED)` in CMakeLists.txt
+- Leave: `cxpm export cmake` writes a CMakeLists.txt
+
+## Files
+
+- `cxpm.toml`: `[package]` (name, version, std), `[build]` (backend = "native" | "cmake", sanitize), `[dependencies]`, `[dev-dependencies]`, optional `[targets.NAME]` (type = "bin" | "lib" | "test", sources, include)
+- `cxpm.lock`: exact versions; commit it
+
+## Notes for agents
+
+- Commands never prompt when stdin isn't a terminal.
+- Messages go to stderr; program output to stdout.
+- Errors name the fix (missing tools, similar package names, versions available).
+
+## Docs
+
+- [README](https://github.com/cxpm-dev/cxpm#readme)
+- [How it works](https://github.com/cxpm-dev/cxpm/blob/main/docs/HOW-IT-WORKS.md)
