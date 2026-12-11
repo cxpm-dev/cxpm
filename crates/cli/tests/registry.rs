@@ -421,3 +421,19 @@ fn cmake_targets_are_found_when_a_recipe_names_none() {
     assert!(lists.contains("find_package(mathlib REQUIRED)"), "{lists}");
     assert!(lists.contains("mathlib::mathlib"), "{lists}");
 }
+
+#[test]
+fn search_json_is_machine_readable() {
+    let w = World::new();
+    w.standard_index();
+    let o = w.cxpm(&w.root, &["search", "sums", "--json"]);
+    assert_ok(&o);
+    let list: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    assert_eq!(list[0]["name"], "calclib");
+    assert_eq!(list[0]["version"], "1.0.0");
+    assert_eq!(list[0]["description"], "Describes sums");
+    // No match: an empty list, not an error.
+    let o = w.cxpm(&w.root, &["search", "zzz", "--json"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o).trim(), "[]");
+}
