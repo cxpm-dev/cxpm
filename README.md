@@ -84,13 +84,29 @@ xcode-select --install
 brew install cmake pkgconf clang-format
 ```
 
-**Windows:**
+**Windows**, either of these:
 
-1. [Visual Studio](https://visualstudio.microsoft.com/) or its Build Tools, with
-   the **"Desktop development with C++"** workload;
-2. [LLVM](https://github.com/llvm/llvm-project/releases), with its `bin` folder
-   on `PATH` (Visual Studio 2026 needs LLVM 22 or newer);
-3. `winget install Kitware.CMake Git.Git`
+- **MinGW (gcc)**, what many courses use. Already have it (`g++ --version`
+  works in a terminal)? Then you only need `winget install Kitware.CMake Git.Git`.
+  Otherwise install [MSYS2](https://www.msys2.org), and in its "MSYS2 UCRT64"
+  terminal run:
+
+  ```sh
+  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
+  ```
+
+  then add `C:\msys64\ucrt64\bin` to your `PATH` and `winget install Git.Git`. Programs you build run on
+  other PCs too, without MinGW installed.
+
+- **LLVM + Visual Studio**:
+  1. [Visual Studio](https://visualstudio.microsoft.com/) or its Build Tools, with
+     the **"Desktop development with C++"** workload;
+  2. [LLVM](https://github.com/llvm/llvm-project/releases), with its `bin` folder
+     on `PATH` (Visual Studio 2026 needs LLVM 22 or newer);
+  3. `winget install Kitware.CMake Git.Git`
+
+cxpm uses clang when it's installed, otherwise gcc. To pick MinGW when you
+have both, set `CXX=g++`.
 
 ---
 
@@ -119,7 +135,8 @@ tell you the file and line:
     #0 in main src/main.cpp:7
 ```
 
-`cxpm run --release` builds without these checks, at full speed. Editors
+`cxpm run --release` builds without these checks, at full speed. (MinGW on
+Windows doesn't have them; debug builds there still warn about mistakes.) Editors
 with clangd (VS Code, CLion, Neovim, ...) work with no setup.
 
 ### Start from a template
@@ -367,6 +384,10 @@ in `cxpm.toml`.
 
 **Windows: errors inside Visual Studio's headers.** Update LLVM.
 
+**"unrecognized command-line option '-std=c++20'".** Your compiler is older
+than C++20 (old MinGW versions are). Update it, or set `std = "c++17"` in
+`cxpm.toml`.
+
 **Start fresh.** Delete `build/` in your project. To clear downloaded
 libraries too, delete `~/.cxpm` (`%USERPROFILE%\.cxpm`); cxpm downloads them
 again when needed.
@@ -420,7 +441,7 @@ doctest = "2"
 ### Limitations
 
 - One version of each library per project (C++ can't link two).
-- Windows: clang only, not Microsoft's `cl.exe` yet.
+- Windows: clang or MinGW's gcc, not Microsoft's `cl.exe` yet.
 - Libraries are compiled on your machine (once), not downloaded prebuilt.
 
 ---

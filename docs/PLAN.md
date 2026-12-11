@@ -336,6 +336,30 @@ macOS needs a decision), then the vcpkg port importer for breadth.
 Keep the owner's disk clean: checksums by streaming (`curl ... | sha256sum`), recipes are
 built in CI, never in the default `~/.cxpm`.
 
+## Windows MinGW + HTTPS (2026-12-11)
+
+- MinGW (gcc) supported on Windows next to clang + Visual Studio (`BuildConfig.mingw`, from
+  `-dumpmachine`): `ar`, GNU ld with link groups, `-static` (programs run without MinGW's
+  DLLs; tested), no sanitizers, `libstdc++exp` when present. CI has a "windows-latest,
+  mingw" job (MSYS2 UCRT64); it passes. doctor knows MinGW and explains `-std=c++20` errors
+  from old compilers.
+- HTTPS: mbedtls, curl (Mbed TLS on Linux/macOS, Schannel on Windows), cpr. Recipe
+  `[version.<os>]` settings: `cmake-args`, `without` (dependency not built on that OS,
+  still locked), `unsupported` (clear message; registry check prints `skip`). cxpm adds
+  `-L` for every dependency lib dir. Windows link response files use `/` (fixed a
+  regression). Status: Linux and Windows pass; macOS certificate verification still fails
+  with /etc/ssl/cert.pem set; the curl test now prints curl's error to find out why.
+- **GitHub Actions spending limit reached on 2026-12-11** (private repo minutes; macOS 10x,
+  Windows 2x). Jobs don't start until the owner raises the limit or the month resets.
+  Afterwards: run macOS only when relevant, registry checks only for touched packages.
+
+## Next, toward a first version (agreed order, 2026-12-11)
+
+Before testers: MinGW job in the registry check; fix curl on macOS; private v0.3.0 release
+(the owner decides; a friend on Windows/MinGW wants to test). Then for v1.0: vcpkg port
+importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, polish
+(errors with fixes, progress line, `--json`, manifest stability promise), cxpm.dev site.
+
 ## What's next (no phase assigned yet)
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
