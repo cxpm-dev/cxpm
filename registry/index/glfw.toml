@@ -1,0 +1,17 @@
+name = "glfw"
+description = "GLFW: windows, OpenGL/Vulkan contexts and input"
+homepage = "https://www.glfw.org"
+cmake-package = "glfw3"
+cmake-targets = ["glfw"]
+
+[system.linux]
+pkg-config = ["x11", "xrandr", "xinerama", "xcursor", "xi", "xkbcommon", "wayland-client", "wayland-cursor", "wayland-egl", "wayland-scanner"]
+apt = "xorg-dev libwayland-dev libxkbcommon-dev"
+dnf = "libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libxkbcommon-devel wayland-devel"
+pacman = "libx11 libxrandr libxinerama libxcursor libxi libxkbcommon wayland"
+
+[[version]]
+version = "3.5.1"
+url = "https://github.com/glfw/glfw/archive/refs/tags/3.5.1.tar.gz"
+sha256 = "5234f4f29473e9a06bc7847d8371858dd135d38466eeeaa652fdc9f8f9ff0c20"
+cmake-args = ["-DGLFW_BUILD_EXAMPLES=OFF", "-DGLFW_BUILD_TESTS=OFF", "-DGLFW_BUILD_DOCS=OFF"]

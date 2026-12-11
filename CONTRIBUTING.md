@@ -101,6 +101,18 @@ cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/doc
 # dependencies = { other = "^1" }                  # other registry packages
 ```
 
+Libraries that need system libraries on Linux (X11, Wayland, OpenGL) list them,
+so cxpm can print the install command when they're missing; the "Registry
+check" workflow installs the `apt` ones:
+
+```toml
+[system.linux]
+pkg-config = ["x11", "wayland-client"]   # checked with pkg-config --exists
+apt = "libx11-dev libwayland-dev"
+dnf = "libX11-devel wayland-devel"
+pacman = "libx11 wayland"
+```
+
 - Download from the upstream release (or use `git` + a full 40-character `rev`).
   Get the checksum with `sha256sum`.
 - Find the options that turn off tests, examples and docs in the package's

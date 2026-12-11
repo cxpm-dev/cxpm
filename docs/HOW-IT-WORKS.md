@@ -79,6 +79,10 @@ continues. Sources of `path` dependencies aren't watched.
     sqlite's amalgamation or imgui): compiled inside your build, like a cxpm
     library;
   - otherwise it's header-only (its `include/` folder, or its root).
+- Before building, cxpm checks the system libraries a recipe lists for Linux
+  (`pkg-config --exists`) and, if some are missing, prints the command that
+  installs them for your package manager (apt, dnf or pacman). It's only a
+  warning: some libraries (SDL) build without them and leave features out.
 - A recipe's `subdir` points into the download, for libraries whose
   `CMakeLists.txt` lives in a subfolder (`build/cmake`).
 - **Versions** follow Cargo/npm rules: `"11"` = `"^11"` = at least 11.0.0,

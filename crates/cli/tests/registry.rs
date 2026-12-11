@@ -331,3 +331,39 @@ fn recipes_can_say_what_to_compile() {
     assert_eq!(stdout(&o), "42\n");
     assert!(!stderr(&o).contains("(cmake)"), "{}", stderr(&o));
 }
+
+#[test]
+fn missing_system_libraries_are_named_with_the_install_command() {
+    if !have(TOOLS) || !cfg!(target_os = "linux") {
+        return;
+    }
+    let w = World::new();
+    w.publish(
+        "needy",
+        &format!(
+            "name = \"needy\"\ndescription = \"Needs a system library\"\n\n\
+             [system.linux]\npkg-config = [\"cxpm-test-no-such-lib\"]\n\
+             apt = \"libnosuch-dev\"\ndnf = \"nosuch-devel\"\npacman = \"nosuch\"\n\n\
+             [[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\n",
+            slash(&w.greet_git),
+            w.greet_rev
+        ),
+    );
+    let app = w.new_project(
+        "app",
+        "#include <iostream>\n#include \"greet/greet.hpp\"\n\
+         int main() { std::cout << greet::hello(\"x\") << '\\n'; }\n",
+    );
+    assert_ok(&w.cxpm(&app, &["add", "needy"]));
+    let o = w.cxpm(&app, &["run"]);
+    // Only a warning: this package builds anyway.
+    assert_ok(&o);
+    let err = stderr(&o);
+    assert!(
+        err.contains(
+            "`needy` needs system libraries that seem to be missing: cxpm-test-no-such-lib"
+        ),
+        "{err}"
+    );
+    assert!(err.contains("Install"), "{err}");
+}

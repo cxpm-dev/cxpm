@@ -12,6 +12,7 @@ mod ninja;
 mod packages;
 mod project;
 mod script;
+mod system;
 mod templates;
 mod watch;
 
