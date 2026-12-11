@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/xtl at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "xtl"
+description = "The x template library"
+homepage = "https://github.com/xtensor-stack/xtl"
+cmake-package = "xtl"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "0.8.2"
+url = "https://github.com/xtensor-stack/xtl/archive/0.8.2.tar.gz"
+sha512 = "d7155d5fbaaeb54caf799823e2020f1bcbb6eaeaa2be3b22625f9056faf001847c6ef749bc14f68feccec924a1faf551f27c4ee7f6f33da5d2dcfbc112824069"
+cmake-args = ["-DBUILD_TESTS=OFF", "-DDOWNLOAD_GTEST=OFF"]
+dependencies = { nlohmann-json = "*" }

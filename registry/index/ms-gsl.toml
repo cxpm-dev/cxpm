@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/ms-gsl at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "ms-gsl"
+description = "Microsoft implementation of the Guidelines Support Library"
+homepage = "https://github.com/Microsoft/GSL"
+cmake-package = "Microsoft.GSL"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "4.2.2"
+url = "https://github.com/Microsoft/GSL/archive/v4.2.2.tar.gz"
+sha512 = "3b9eb1c670dadc5f14e2ffedc225a8b60164853d3f9099d37d03ec4a6c2d88c6184ff16f930395b047248cd92d0034c93fb42aa73472b5dced8d8d63eace8223"
+cmake-args = ["-DGSL_TEST=OFF"]

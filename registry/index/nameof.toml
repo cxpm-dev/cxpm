@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/nameof at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "nameof"
+description = "Nameof operator for modern C++, simply obtain the name of a variable, type, function, macro, and enum."
+homepage = "https://github.com/Neargye/nameof"
+cmake-package = "nameof"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["nameof::nameof"]
+
+[[version]]
+version = "0.12.0"
+url = "https://github.com/Neargye/nameof/archive/v0.12.0.tar.gz"
+sha512 = "82c9464eaf23000b2e533b9eacaf241da71a73e8baa09452dfade8aa449169352f20c66cf7c1e0b5e98ac92cc72af9de2fb6e985e64276997656bbbaae48cf69"
+cmake-args = ["-DNAMEOF_OPT_BUILD_EXAMPLES=OFF", "-DNAMEOF_OPT_BUILD_TESTS=OFF", "-DNAMEOF_OPT_INSTALL=ON"]

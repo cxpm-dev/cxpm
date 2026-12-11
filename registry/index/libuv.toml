@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/libuv at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "libuv"
+description = "libuv is a multi-platform support library with a focus on asynchronous I/O."
+homepage = "https://github.com/libuv/libuv"
+cmake-package = "libuv"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.53.0"
+url = "https://github.com/libuv/libuv/archive/v1.53.0.tar.gz"
+sha512 = "8f26c14b016368a8e382539026e1fa3cf187a7cc8bd8b50498a9b26003e9da3e48a89f4d2032694e5f152cd4177386e259b85e8280cf814153ab58950d205014"
+cmake-args = ["-DLIBUV_BUILD_TESTS=OFF", "-DLIBUV_BUILD_BENCH=OFF", "-DQEMU=OFF", "-DASAN=OFF", "-DTSAN=OFF"]

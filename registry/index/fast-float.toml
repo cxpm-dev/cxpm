@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/fast-float at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "fast-float"
+description = "Fast and exact implementation of the C++ from_chars functions for float and double types: 4x faster than strtod"
+homepage = "https://github.com/fastfloat/fast_float"
+cmake-package = "FastFloat"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "9.0.0"
+url = "https://github.com/fastfloat/fast_float/archive/v9.0.0.tar.gz"
+sha512 = "ac0167fa1329a07c474ab21a01acd65ff40d820b933efcd425435a29a78e2d208cf177c94f11a52308aecd299b0a7573073084846def4acecba656f46d403dcc"
+cmake-args = ["-DFASTFLOAT_INSTALL=ON"]
