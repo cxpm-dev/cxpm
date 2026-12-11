@@ -1,0 +1,44 @@
+# Changelog
+
+## Unreleased (since 0.2.0)
+
+### New
+
+- **Windows with MinGW (gcc)**, next to LLVM clang + Visual Studio. cxpm picks
+  clang when it's installed, otherwise gcc (`CXX=g++` to choose). Programs built
+  with MinGW run on other PCs without MinGW's DLLs.
+- **121 libraries in the registry** (from 10), each checked on Linux (gcc and
+  clang) and Windows (clang and MinGW): SDL3, GLFW, raylib, imgui, sqlite, curl
+  and cpr (HTTPS), Eigen, abseil, bullet3, flatbuffers, zstd and many more.
+- **CMake projects can use any dependency**, including cxpm libraries and
+  header-only folders (`find_package(name CONFIG REQUIRED)`).
+- **Downloads can be `.zip`** as well as tar archives.
+- **Single files work in your editor**: `cxpm run hello.cpp` writes a
+  `compile_commands.json` next to the file.
+- **Sanitizers on Windows** (clang): debug builds catch memory bugs there too.
+- **C files** (`.c`) in targets are compiled as C.
+- **`--json`** for `cxpm search` and `cxpm doctor`.
+- **Progress while dependencies build** (in a terminal).
+- **`cxpm doctor`** knows MinGW, explains old-compiler and PATH problems, and
+  checks sanitizers on Windows.
+
+### Changed
+
+- Libraries from the registry are used the way their own CMake package says
+  (include folders, defines, link libraries), which fixes several libraries on
+  Windows.
+- `cxpm export cmake` uses generated packages for cxpm libraries and
+  header-only dependencies instead of leaving a TODO.
+- Downloads retry server errors a few times before failing.
+
+### Fixed
+
+- The installer also sets `PATH` for bash login shells, and points out another
+  `cxpm` (libXpm's image tool) when it's on `PATH`.
+
+### Known limitations
+
+- HTTPS libraries (curl, cpr) don't build on macOS yet.
+- Some registry libraries don't build with one Windows toolchain; cxpm says
+  which and why.
+- Microsoft's `cl.exe` isn't supported.
