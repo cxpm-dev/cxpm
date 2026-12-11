@@ -1,0 +1,9 @@
+name = "imgui"
+description = "Dear ImGui: immediate-mode GUI (core only; add a platform/renderer backend yourself)"
+homepage = "https://github.com/ocornut/imgui"
+
+[[version]]
+version = "1.93.1"
+url = "https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz"
+sha256 = "ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af"
+sources = ["imgui*.cpp"]

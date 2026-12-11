@@ -80,7 +80,8 @@ pub fn generate(project: &Project, deps: &Deps) -> Result<Option<PathBuf>> {
         } else {
             vec!["-fPIC".into()]
         };
-        let plan = cxpm_build::plan(&dir, &specs, &prebuilt, &cfg, &project.cxx)?;
+        let mut plan = cxpm_build::plan(&dir, &specs, &prebuilt, &cfg, &project.cxx)?;
+        plan.cc = project.cc.clone();
         let ninja_file = plan.build_dir.join("build.ninja");
         fs::create_dir_all(dir.join(&plan.build_dir))?;
         write_if_changed(&dir.join(&ninja_file), &cxpm_build::generate_ninja(&plan))?;

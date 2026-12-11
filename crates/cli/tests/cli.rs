@@ -499,3 +499,52 @@ fn doctor_passes_where_ci_has_every_tool() {
     // Sanitized debug builds work on every CI system, Windows included.
     assert!(stderr(&o).contains("ok      sanitizers"), "{}", stderr(&o));
 }
+
+#[test]
+fn c_sources_are_compiled_as_c() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("mixed");
+    assert_ok(&cxpm(tmp.path(), &["init", "mixed"]));
+    fs::create_dir_all(dir.join("lib/include")).unwrap();
+    // Valid C, invalid C++ (implicit void* conversion): proves the C compiler ran.
+    fs::write(
+        dir.join("lib/twice.c"),
+        "#include <stdlib.h>\n#include \"twice.h\"\n\
+         int twice(int x) { int *p = malloc(sizeof *p); *p = 2 * x; int r = *p; free(p); return r; }\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("lib/include/twice.h"),
+        "#ifdef __cplusplus\nextern \"C\" {\n#endif\nint twice(int x);\n\
+         #ifdef __cplusplus\n}\n#endif\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/main.cpp"),
+        "#include <iostream>\n#include \"twice.h\"\nint main() { std::cout << twice(21) << '\\n'; }\n",
+    )
+    .unwrap();
+    let manifest = fs::read_to_string(dir.join("cxpm.toml")).unwrap();
+    fs::write(
+        dir.join("cxpm.toml"),
+        format!(
+            "{manifest}\n[targets.twice]\ntype = \"lib\"\nsources = [\"lib/*.c\"]\n\
+             include = [\"lib/include\"]\n\n[targets.mixed]\ntype = \"bin\"\n"
+        ),
+    )
+    .unwrap();
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "42\n");
+    assert!(stderr(&o).contains("CC lib/twice.c"), "{}", stderr(&o));
+    // Editors see the C file compiled as C, without the C++ standard.
+    let db = fs::read_to_string(dir.join("compile_commands.json")).unwrap();
+    let entry = db
+        .split("\"file\"")
+        .find(|e| e.contains("twice.c"))
+        .unwrap();
+    assert!(!entry.contains("-std=c++"), "{db}");
+}

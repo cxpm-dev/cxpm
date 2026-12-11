@@ -1,0 +1,9 @@
+name = "stb"
+description = "stb: single-file libraries (images, fonts, sprintf, ...); header-only"
+homepage = "https://github.com/nothings/stb"
+
+# stb has no releases: versions are dates of the commit they pin.
+[[version]]
+version = "2026.12.11"
+git = "https://github.com/nothings/stb"
+rev = "21866938dc8288aec83f31bb02e655a0d3847cd7"

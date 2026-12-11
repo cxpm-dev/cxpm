@@ -69,6 +69,13 @@ pub struct Release {
     /// `CMakeLists.txt` or headers), e.g. `build/cmake`. `/`-separated.
     #[serde(default)]
     pub subdir: Option<String>,
+    /// For libraries without a usable build system: source globs that cxpm
+    /// compiles itself (like a cxpm library), relative to the package folder.
+    #[serde(default)]
+    pub sources: Vec<String>,
+    /// Include folders for `sources` (default: the package folder).
+    #[serde(default)]
+    pub include: Vec<String>,
     /// Other registry packages, name -> version requirement.
     #[serde(default)]
     pub dependencies: BTreeMap<String, String>,
@@ -219,6 +226,11 @@ impl Release {
             }
             _ => return Err("needs either `url` + `sha256`, or `git` + `rev`".into()),
         }
+        if !self.include.is_empty() && self.sources.is_empty() {
+            return Err(
+                "`include` needs `sources` (cxpm only builds libraries it has sources for)".into(),
+            );
+        }
         if let Some(sub) = &self.subdir {
             let parts: Vec<&str> = sub.split('/').collect();
             if sub.is_empty()
@@ -335,6 +347,16 @@ mod tests {
                     ),
                 ),
                 "subdir",
+            ),
+            (
+                "a",
+                pkg(
+                    "a",
+                    &format!(
+                        "version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"\ninclude = [\"inc\"]"
+                    ),
+                ),
+                "`include` needs `sources`",
             ),
         ];
         for (file, text, expected) in cases {
