@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/msgpack at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "msgpack"
+description = "MessagePack is an efficient binary serialization format, which lets you exchange data among multiple languages like JSON"
+homepage = "https://github.com/msgpack/msgpack-c"
+cmake-package = "msgpack-cxx"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "9.0.0"
+url = "https://github.com/msgpack/msgpack-c/archive/cpp-9.0.0.tar.gz"
+sha512 = "2501fc1ec9a52614ae86210545ecc8ae4b36e055018cd6bfca6543503d3c17b6a84e464c9136c881fb32bc6464cea5b38c7cc2c44c84c173f67a612cc220a2c6"
+cmake-args = ["-DMSGPACK_BUILD_EXAMPLES=OFF", "-DMSGPACK_BUILD_TESTS=OFF", "-DMSGPACK_BUILD_DOCS=OFF"]

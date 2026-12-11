@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/minizip-ng at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "minizip-ng"
+description = "minizip-ng is a zip manipulation library written in C that is supported on Windows, macOS, and Linux."
+homepage = "https://github.com/zlib-ng/minizip-ng"
+cmake-package = "minizip-ng"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "4.1.0"
+url = "https://github.com/zlib-ng/minizip-ng/archive/4.1.0.tar.gz"
+sha512 = "9ea5dde14acd2f7d1efd0e38b11017b679d3aaabac61552f9c5f4c7f45f2563543e0fbb2d74429c6b1b9c37d8728ebc4f1cf0efad5f71807c11bb8a2a681a556"
+cmake-args = ["-DMZ_FETCH_LIBS=OFF", "-DMZ_LIB_SUFFIX=-ng", "-DMZ_ICONV=OFF", "-DCMAKE_DISABLE_FIND_PACKAGE_ZLIBNG=ON"]

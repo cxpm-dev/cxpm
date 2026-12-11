@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/highway at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "highway"
+description = "Performance-portable, length-agnostic SIMD with runtime dispatch"
+homepage = "https://github.com/google/highway"
+cmake-package = "hwy"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["hwy::hwy"]
+
+[[version]]
+version = "1.4.0"
+url = "https://github.com/google/highway/archive/1.4.0.tar.gz"
+sha512 = "819422857d6a74e3a936c402698e078db5b7b88fb43767e62429ec7bd954fe93b017e75029a4df4a1a97ef3a2486107eef5247da751eb487640dea409f3f2fa2"
+cmake-args = ["-DHWY_ENABLE_INSTALL=ON", "-DHWY_ENABLE_EXAMPLES=OFF", "-DHWY_ENABLE_TESTS=OFF"]

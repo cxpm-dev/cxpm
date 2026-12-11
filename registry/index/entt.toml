@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/entt at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "entt"
+description = "Gaming meets modern C++ - a fast and reliable entity-component system and much more"
+homepage = "https://github.com/skypjack/entt"
+cmake-package = "cmake"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "4.0.0"
+url = "https://github.com/skypjack/entt/archive/v4.0.0.tar.gz"
+sha512 = "2f127c97c79a0b1798084d19d5c154f745a7ac1a6aff70c8aa6619e47e2b8ef66a24a8ab4a43eae209926bfcab5f28050fd07eb02c05f91d7cfb147b8aa6c706"
+cmake-args = ["-DENTT_BUILD_TESTING=OFF", "-DENTT_BUILD_TESTBED=OFF", "-DENTT_BUILD_DOCS=OFF", "-DENTT_INSTALL=ON"]

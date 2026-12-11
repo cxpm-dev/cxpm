@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/double-conversion at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "double-conversion"
+description = "Efficient binary-decimal and decimal-binary conversion routines for IEEE doubles."
+homepage = "https://github.com/google/double-conversion"
+cmake-package = "double-conversion"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "3.4.0"
+url = "https://github.com/google/double-conversion/archive/v3.4.0.tar.gz"
+sha512 = "9a6f43497a772c78660d0c0f9bc42902f5cb99066a08f0ab50345db37ddf62bb491ae7f5ca45819251e3a1d41282e5646b269e912cbd24eca6b440a31409712f"

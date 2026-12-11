@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/indicators at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "indicators"
+description = "Activity indicators for modern C++"
+homepage = "https://github.com/p-ranav/indicators"
+cmake-package = "indicators"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "2.3.0"
+url = "https://github.com/p-ranav/indicators/archive/v2.3.tar.gz"
+sha512 = "59FB17E93C886CEC2418E93E221FEBD2BF3160691B3473363417F8F8FA3D50D42D1DE0E55D62598EBA800B13C1D5AB1422D0A2C867246006B61340BA32D99232"
+cmake-args = ["-DINDICATORS_BUILD_TESTS=OFF", "-DINDICATORS_SAMPLES=OFF", "-DINDICATORS_DEMO=OFF"]

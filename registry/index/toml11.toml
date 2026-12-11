@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/toml11 at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "toml11"
+description = "A C++11 header-only toml parser/encoder depending only on C++ standard library."
+homepage = "https://github.com/ToruNiina/toml11"
+cmake-package = "toml11"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "4.4.0"
+url = "https://github.com/ToruNiina/toml11/archive/v4.4.0.tar.gz"
+sha512 = "1779c6b21a0a4000f49e5bf3a8b1288989622eb4a4e365cd6c49d9a8cc859ad18514b94dca63bd8a49f554aa7387882a1a089fadde267cebdf2a8aa49aacd11b"
+cmake-args = ["-DCMAKE_CXX_STANDARD=11"]

@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/date at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "date"
+description = "A date and time library based on the C++17 <chrono> header"
+homepage = "https://github.com/HowardHinnant/date"
+cmake-package = "date"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["date::date", "date::date-tz"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "3.0.6"
+url = "https://github.com/HowardHinnant/date/archive/v3.0.6.tar.gz"
+sha512 = "c57728e85ebb39247bad18a5311e5e750ec3a18133ea95627c2cb326d57657e03926fd34c810fe881892d7ceaf5676a314d8302cba4db3e88777af5a71600262"
+cmake-args = ["-DBUILD_TZ_LIB=ON"]

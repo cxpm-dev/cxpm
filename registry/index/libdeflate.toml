@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/libdeflate at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "libdeflate"
+description = "libdeflate is a library for fast, whole-buffer DEFLATE-based compression and decompression."
+homepage = "https://github.com/ebiggers/libdeflate"
+cmake-package = "libdeflate"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.27.0"
+url = "https://github.com/ebiggers/libdeflate/archive/v1.27.tar.gz"
+sha512 = "df08d1224cb20bb75e7dc71e519ea9e5553ba78602e03cd372447b88cb41731a683f2fed71c849940025fcb3a1c123781047071417faa778116d1527834a40fa"
+cmake-args = ["-DLIBDEFLATE_BUILD_GZIP=OFF", "-DLIBDEFLATE_USER_SET_RELEASE_FLAGS=ON"]
