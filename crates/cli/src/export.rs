@@ -195,6 +195,12 @@ pub fn cmake_lists(
          # dependencies cxpm built, so Debug builds link with them.\n\
          set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)"
     );
+    let _ = writeln!(
+        s,
+        "# The libraries cxpm built are static; FindZLIB only finds static zlib\n\
+         # (zs.lib on Windows) when asked for it.\n\
+         set(ZLIB_USE_STATIC_LIBS ON)"
+    );
 
     let mut packages: BTreeMap<&str, ()> = BTreeMap::new();
     let mut todo = Vec::new();
