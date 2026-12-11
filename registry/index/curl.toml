@@ -28,7 +28,8 @@ cmake-args = ["-DCURL_USE_SCHANNEL=ON"]
 without = ["mbedtls"]
 
 [version.macos]
-cmake-args = ["-DCURL_USE_MBEDTLS=ON"]
+# macOS's certificate bundle (curl doesn't find it on its own with Mbed TLS).
+cmake-args = ["-DCURL_USE_MBEDTLS=ON", "-DCURL_CA_BUNDLE=/etc/ssl/cert.pem"]
 
 [version.linux]
 cmake-args = ["-DCURL_USE_MBEDTLS=ON"]

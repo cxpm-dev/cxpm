@@ -52,6 +52,9 @@ pub struct OsSettings {
     /// every OS; just not built or linked, unless the project asks for them.
     #[serde(default)]
     pub without: Vec<String>,
+    /// Set when this version doesn't build on this OS: why, shown to users.
+    #[serde(default)]
+    pub unsupported: Option<String>,
 }
 
 /// System requirements, per OS (`[system.linux]`). Only Linux needs them so
@@ -252,6 +255,11 @@ impl Release {
                 .flat_map(|e| e.cmake_args.iter().cloned()),
         );
         args
+    }
+
+    /// Why this version doesn't build on `os`, if it doesn't.
+    pub fn unsupported_on(&self, os: &str) -> Option<&str> {
+        self.os(os)?.unsupported.as_deref()
     }
 
     /// Dependencies not needed on `os` (see [`OsSettings::without`]).

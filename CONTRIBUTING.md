@@ -103,6 +103,7 @@ cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/doc
 # [version.windows]                                # extra cmake-args on one OS (also .macos, .linux)
 # cmake-args = ["-DCURL_USE_SCHANNEL=ON"]
 # without = ["mbedtls"]                            # dependencies this OS doesn't need (still locked)
+# unsupported = "why"                              # doesn't build on this OS: cxpm says why
 ```
 
 Libraries that need system libraries on Linux (X11, Wayland, OpenGL) list them,

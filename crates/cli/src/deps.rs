@@ -242,6 +242,18 @@ fn prepare(
         if skip.contains(&name) {
             continue;
         }
+        if let Some(why) = resolution
+            .lock
+            .find(name)
+            .and_then(|p| p.source.strip_prefix("registry+")?.rsplit_once('@'))
+            .and_then(|(_, v)| registry.get(name)?.release(&v.parse().ok()?))
+            .and_then(|r| r.unsupported_on(std::env::consts::OS))
+        {
+            bail!(
+                "`{name}` doesn't build on {} yet: {why}",
+                std::env::consts::OS
+            );
+        }
         if cfg!(target_os = "linux")
             && let Some(libs) = registry.get(name).and_then(|p| p.system.linux.as_ref())
             && let Some(warning) = crate::system::check(name, libs)
