@@ -37,7 +37,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake pkg-config
+        run: |
+          # Plus the system libraries recipes ask for in [system.linux] (apt).
+          extra=$(python3 -c "import glob, tomllib; print(' '.join(sorted({p for f in glob.glob('registry/index/*.toml') for p in tomllib.load(open(f, 'rb')).get('system', {}).get('linux', {}).get('apt', '').split()})))")
+          sudo apt-get update && sudo apt-get install -y ninja-build cmake pkg-config $extra
       - name: Install tools (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja cmake pkgconf

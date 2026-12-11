@@ -33,8 +33,36 @@ pub struct Package {
     /// Extra `find_package` arguments, e.g. `["CONFIG", "COMPONENTS", "static"]`.
     #[serde(default, rename = "cmake-find-args")]
     pub cmake_find_args: Vec<String>,
+    /// System libraries the package needs (for example X11 and Wayland
+    /// headers on Linux), so cxpm can tell users what to install.
+    #[serde(default)]
+    pub system: System,
     #[serde(rename = "version")]
     pub versions: Vec<Release>,
+}
+
+/// System requirements, per OS (`[system.linux]`). Only Linux needs them so
+/// far: macOS and Windows ship these libraries with the OS.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct System {
+    #[serde(default)]
+    pub linux: Option<SystemLibs>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SystemLibs {
+    /// pkg-config names that must be present (`pkg-config --exists`).
+    #[serde(rename = "pkg-config")]
+    pub pkg_config: Vec<String>,
+    /// Packages that provide them, per package manager.
+    #[serde(default)]
+    pub apt: Option<String>,
+    #[serde(default)]
+    pub dnf: Option<String>,
+    #[serde(default)]
+    pub pacman: Option<String>,
 }
 
 impl Package {

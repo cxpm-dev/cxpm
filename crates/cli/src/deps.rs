@@ -225,6 +225,12 @@ fn prepare(
     let mut link: Vec<(Vec<PathBuf>, Vec<String>)> = Vec::new();
     let mut compiler_version = None;
     for name in resolution.order.iter().rev() {
+        if cfg!(target_os = "linux")
+            && let Some(libs) = registry.get(name).and_then(|p| p.system.linux.as_ref())
+            && let Some(warning) = crate::system::check(name, libs)
+        {
+            eprintln!("{warning}");
+        }
         let dir = &dirs[name];
         let pin = resolution.lock.find(name).and_then(|p| p.pin.clone());
         let release = resolution

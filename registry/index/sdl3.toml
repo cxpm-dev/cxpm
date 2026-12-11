@@ -1,0 +1,18 @@
+name = "sdl3"
+description = "SDL3: windows, input, audio and graphics for games and apps"
+homepage = "https://libsdl.org"
+cmake-package = "SDL3"
+cmake-targets = ["SDL3::SDL3"]
+
+# Optional: without these SDL still builds, but without X11/Wayland windows.
+[system.linux]
+pkg-config = ["x11", "xext", "xkbcommon", "wayland-client", "wayland-egl"]
+apt = "libx11-dev libxext-dev libxkbcommon-dev libwayland-dev"
+dnf = "libX11-devel libXext-devel libxkbcommon-devel wayland-devel"
+pacman = "libx11 libxext libxkbcommon wayland"
+
+[[version]]
+version = "3.4.22"
+url = "https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.22.tar.gz"
+sha256 = "57f2e10625fcc9190e3393d1c28dc9162e86c72414c50fff679d3e3c3519c349"
+cmake-args = ["-DSDL_SHARED=OFF", "-DSDL_STATIC=ON", "-DSDL_TEST_LIBRARY=OFF", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF"]
