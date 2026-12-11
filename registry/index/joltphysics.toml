@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/joltphysics at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "joltphysics"
+description = "A multi core friendly rigid body physics and collision detection library suitable for games and VR applications"
+homepage = "https://github.com/jrouwe/JoltPhysics"
+cmake-package = "Jolt"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["Jolt::Jolt"]
+
+[[version]]
+version = "5.7.0"
+url = "https://github.com/jrouwe/JoltPhysics/archive/v5.7.0.tar.gz"
+sha512 = "bacc3bba8b91f63c5e18c2fb1eb9e56b3d301214cf465c30ceca8995aeb016a24e8fcfc9d3f52f6458e03727707b14438b40127acb348b22b3ebd780623ec5f2"
+cmake-args = ["-DTARGET_UNIT_TESTS=OFF", "-DTARGET_HELLO_WORLD=OFF", "-DTARGET_PERFORMANCE_TEST=OFF", "-DTARGET_SAMPLES=OFF", "-DTARGET_VIEWER=OFF", "-DCROSS_PLATFORM_DETERMINISTIC=OFF", "-DINTERPROCEDURAL_OPTIMIZATION=OFF", "-DENABLE_ALL_WARNINGS=OFF", "-DOVERRIDE_CXX_FLAGS=OFF", "-DJPH_USE_DX12=OFF", "-DJPH_USE_VK=OFF", "-DJPH_USE_MTL=OFF", "-DJPH_USE_CPU_COMPUTE=ON", "-DENABLE_OBJECT_STREAM=ON", "-DFLOATING_POINT_EXCEPTIONS_ENABLED=ON", "-DGENERATE_DEBUG_SYMBOLS=OFF"]

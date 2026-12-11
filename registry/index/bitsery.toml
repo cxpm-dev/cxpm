@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/bitsery at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "bitsery"
+description = "Header only C++ binary serialization library"
+homepage = "https://github.com/fraillt/bitsery"
+cmake-package = "bitsery"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "5.2.5"
+url = "https://github.com/fraillt/bitsery/archive/v5.2.5.tar.gz"
+sha512 = "bf43550e307713f37fb6d9c7414eeaadd16c14b791be64871c17e8fbbb0028a7818d7108edae7f29cd9522cc16606824d729220c1d018fa79f3340e8e50e5607"

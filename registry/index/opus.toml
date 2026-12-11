@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/opus at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "opus"
+description = "Totally open, royalty-free, highly versatile audio codec"
+homepage = "https://github.com/xiph/opus"
+cmake-package = "Opus"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.6.1"
+url = "https://github.com/xiph/opus/archive/v1.6.1.tar.gz"
+sha512 = "b9a504f8576c977df57caee808412ab95e7424e9a64e3dd4045f05616c3ed58706bc3549195b61e25721e299547509d15206d246d96f1a307b82562b703b412c"
+cmake-args = ["-DOPUS_INSTALL_PKG_CONFIG_MODULE=ON", "-DOPUS_INSTALL_CMAKE_CONFIG_MODULE=ON", "-DOPUS_BUILD_PROGRAMS=OFF", "-DOPUS_BUILD_TESTING=OFF"]

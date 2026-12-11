@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/stduuid at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "stduuid"
+description = "A C++17 cross-platform implementation for UUIDs"
+homepage = "https://github.com/mariusbancila/stduuid"
+cmake-package = "stduuid"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.2.3"
+url = "https://github.com/mariusbancila/stduuid/archive/v1.2.3.tar.gz"
+sha512 = "3d2fb21f680fb12559642d6787a5744d4f4fb48a6284bfef77537cb51f9bdbbe271b24a8c3bb1f954b4c845145f22c6d89a09e663df2f96a2e24d1d6f22fdf22"
+cmake-args = ["-DUUID_BUILD_TESTS=OFF", "-DUUID_ENABLE_INSTALL=ON"]
