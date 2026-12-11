@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/span-lite at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "span-lite"
+description = "A C++20-like span for C++98, C++11 and later in a single-file header-only library"
+homepage = "https://github.com/martinmoene/span-lite"
+cmake-package = "span-lite"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "0.11.0"
+url = "https://github.com/martinmoene/span-lite/archive/v0.11.0.tar.gz"
+sha512 = "6e45f23a7274f851a3faefbff8278a3bee75eae91caf0b176dbbfc644639d999a3964d6d2282a7024422b4bc75ebb91b46b6aeb645204cdca3bae05a13c6aa53"
+cmake-args = ["-DSPAN_LITE_OPT_BUILD_TESTS=OFF", "-DSPAN_LITE_OPT_BUILD_EXAMPLES=OFF"]

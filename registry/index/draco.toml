@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/draco at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "draco"
+description = "A library for compressing and decompressing 3D geometric meshes and point clouds. It is intended to improve the storage "
+homepage = "https://github.com/google/draco"
+cmake-package = "draco"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.5.9"
+url = "https://github.com/google/draco/archive/1.5.9.tar.gz"
+sha512 = "32209bdfa9ad350a8a037b23fba3da7957f72e2f3ece9b948eaa4e4da3489e308b7432c7509f89d1d2e5778a30cce3aba9cdbfa81059063c2a24d246f03a08c9"
+cmake-args = ["-DPYTHON_EXECUTABLE=:", "-DDRACO_JS_GLUE=OFF"]

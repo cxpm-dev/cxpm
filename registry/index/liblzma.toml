@@ -1,0 +1,16 @@
+# Imported from vcpkg (ports/liblzma at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "liblzma"
+description = "Compression library with an API similar to that of zlib."
+homepage = "https://tukaani.org/xz/"
+cmake-package = "LibLZMA"
+cmake-targets = ["LibLZMA::LibLZMA"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "5.8.5"
+url = "https://github.com/tukaani-project/xz/archive/v5.8.5.tar.gz"
+sha512 = "7b1f6439cf69fac45cc5a70e038a6794eb0cbcbe00717e33da93ba20d01d01339d237dd3a8a6d683ffe111566a4d3d977ba2099ca4c76e7e861651b860252481"
+cmake-args = ["-DBUILD_TESTING=OFF", "-DXZ_TOOL_SYMLINKS=OFF", "-DXZ_TOOL_SYMLINKS_LZMA=OFF", "-DXZ_TOOL_SCRIPTS=OFF", "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=", "-DENABLE_NLS=OFF", "-DXZ_NLS=OFF"]
+
+[version.msvc]
+unsupported = "its Windows tools have a resource lld rejects (vcpkg patches it)"

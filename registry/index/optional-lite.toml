@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/optional-lite at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "optional-lite"
+description = "A C++17-like optional, a nullable object for C++98, C++11 and later in a single-file header-only library"
+homepage = "https://github.com/martinmoene/optional-lite"
+cmake-package = "optional-lite"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "3.6.0"
+url = "https://github.com/martinmoene/optional-lite/archive/v3.6.0.tar.gz"
+sha512 = "6ec7dbd11947376cc46502cdab866e171fca7123b317887889022d22b003e4fd96d26816046e8e24b1b83fb5190ae6232cbbacfcb20fcb78200878bd73d7adc4"
+cmake-args = ["-DOPTIONAL_LITE_OPT_BUILD_TESTS=OFF", "-DOPTIONAL_LITE_OPT_BUILD_EXAMPLES=OFF"]

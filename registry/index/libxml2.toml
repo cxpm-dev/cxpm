@@ -1,0 +1,16 @@
+# Imported from vcpkg (ports/libxml2 at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "libxml2"
+description = "Libxml2 is the XML C parser and toolkit developed for the Gnome project (but usable outside of the Gnome platform)."
+homepage = "https://gitlab.gnome.org/GNOME/libxml2/-/wikis/home"
+cmake-package = "LibXml2"
+cmake-targets = ["LibXml2::LibXml2"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "2.15.4"
+url = "https://github.com/GNOME/libxml2/archive/v2.15.4.tar.gz"
+sha512 = "add8a6dac82510ef5c2d277692071776f8157984d880ccdb54d762b1ce2f5d06f00d51f64002744bf6908146e7c61ec9090fa4b9ce73f156629531067d5561c4"
+cmake-args = ["-DLIBXML2_WITH_TESTS=OFF", "-DLIBXML2_WITH_HTML=ON", "-DLIBXML2_WITH_C14N=ON", "-DLIBXML2_WITH_CATALOG=ON", "-DLIBXML2_WITH_DEBUG=ON", "-DLIBXML2_WITH_ISO8859X=ON", "-DLIBXML2_WITH_MODULES=ON", "-DLIBXML2_WITH_OUTPUT=ON", "-DLIBXML2_WITH_PATTERN=ON", "-DLIBXML2_WITH_PUSH=ON", "-DLIBXML2_WITH_READER=ON", "-DLIBXML2_WITH_REGEXPS=ON", "-DLIBXML2_WITH_SAX1=ON", "-DLIBXML2_WITH_SCHEMAS=ON", "-DLIBXML2_WITH_THREADS=ON", "-DLIBXML2_WITH_THREAD_ALLOC=OFF", "-DLIBXML2_WITH_VALID=ON", "-DLIBXML2_WITH_WRITER=ON", "-DLIBXML2_WITH_XINCLUDE=ON", "-DLIBXML2_WITH_XPATH=ON", "-DLIBXML2_WITH_XPTR=ON"]
+
+[version.msvc]
+unsupported = "its build fails with clang + Visual Studio (vcpkg patches it)"

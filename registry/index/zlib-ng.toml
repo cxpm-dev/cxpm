@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/zlib-ng at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "zlib-ng"
+description = "zlib replacement with optimizations for 'next generation' systems"
+homepage = "https://github.com/zlib-ng/zlib-ng"
+cmake-package = "zlib-ng"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "2.3.3"
+url = "https://github.com/zlib-ng/zlib-ng/archive/2.3.3.tar.gz"
+sha512 = "e2057c764f1d5aaee738edee7e977182c5b097e3c95489dcd8de813f237d92a05daaa86d68d44b331d9fec5d1802586a8f6cfb658ba849874aaa14e72a8107f5"
+cmake-args = ["-DZLIB_ENABLE_TESTS=OFF", "-DWITH_NEW_STRATEGIES=ON", "-DWITH_OPTIM=ON"]

@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/nanosvg at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "nanosvg"
+description = "NanoSVG is a simple stupid single-header-file SVG parser. It is accompanied by a simple SVG rasterizer."
+homepage = "https://github.com/memononen/nanosvg"
+cmake-package = "NanoSVG"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "2023.12.29"
+url = "https://github.com/memononen/nanosvg/archive/93ce879dc4c04a3ef1758428ec80083c38610b1f.tar.gz"
+sha512 = "14ecaf11efd2f0b983847ded557557a2919cc04fc5e9748118cc0bd33fccae2688afc0dc182ebb8c0deb4b599c697f140185644a087c702fba1e6368f5a5b89c"
