@@ -438,3 +438,31 @@ fn search_json_is_machine_readable() {
     assert_ok(&o);
     assert_eq!(stdout(&o).trim(), "[]");
 }
+
+#[test]
+fn recipes_can_name_system_libraries_to_link() {
+    if !have(TOOLS) || !cfg!(target_os = "linux") {
+        return;
+    }
+    let w = World::new();
+    w.publish(
+        "netlib",
+        &format!(
+            "name = \"netlib\"\ndescription = \"Header-only, needs a system library\"\n\n\
+             [[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\n\n\
+             [version.linux]\nlink = [\"cxpm_no_such_system_lib\"]\n",
+            slash(&w.greet_git),
+            w.greet_rev
+        ),
+    );
+    let app = w.new_project("app", "int main() {}\n");
+    assert_ok(&w.cxpm(&app, &["add", "netlib"]));
+    // The linker is asked for it (and, since it doesn't exist, says so).
+    let o = w.cxpm(&app, &["build"]);
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains("cxpm_no_such_system_lib"),
+        "{}",
+        stderr(&o)
+    );
+}

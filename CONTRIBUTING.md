@@ -112,6 +112,8 @@ cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/doc
 # cmake-args = ["-DCURL_USE_SCHANNEL=ON"]
 # without = ["mbedtls"]                            # dependencies this OS doesn't need (still locked)
 # unsupported = "why"                              # doesn't build on this OS: cxpm says why
+# link = ["ws2_32"]                                # system libraries to link (header-only packages)
+# [version.mingw] adds to [version.windows] when building with MinGW (gcc).
 ```
 
 Libraries that need system libraries on Linux (X11, Wayland, OpenGL) list them,
