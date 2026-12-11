@@ -159,6 +159,7 @@ fn unknown_packages_and_versions_are_reported() {
     let app = w.new_project("app", MATH_MAIN);
     let before = read(&app.join("cxpm.toml"));
     assert_fails_with(&w.cxpm(&app, &["add", "mathlb"]), "similar: mathlib");
+    assert_fails_with(&w.cxpm(&app, &["add", "mathlb"]), "cxpm add mathlb --git");
     assert_fails_with(
         &w.cxpm(&app, &["add", "mathlib@3"]),
         "available: 1.0.0, 2.0.0",
