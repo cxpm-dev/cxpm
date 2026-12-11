@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/utfcpp at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "utfcpp"
+description = "UTF-8 with C++ in a Portable Way"
+homepage = "https://github.com/nemtrif/utfcpp"
+cmake-package = "cmake"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "5.0.1"
+url = "https://github.com/nemtrif/utfcpp/archive/v5.0.1.tar.gz"
+sha512 = "c3e513975ff2623161c7b9ebc7b9a23a2727b55f5b5082b3492a7c96e16931e089df874eafb3f03350a32f066b85bcbdb0d14ed0515b32ce9a1db6e2be1f8600"

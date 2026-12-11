@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/libzip at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "libzip"
+description = "A C library for reading, creating, and modifying zip archives."
+homepage = "https://github.com/nih-at/libzip"
+cmake-package = "libzip"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.11.4"
+url = "https://github.com/nih-at/libzip/archive/v1.11.4.tar.gz"
+sha512 = "940a6e1145d6e0f2bd40577b4fa13f9c8e2115b267fb632dfb2443998a67d3e5de9a2026df5380c9b1b2fb181967d2f4dfd0929a9970d8bb196079a153a17bcc"
+cmake-args = ["-DBUILD_DOC=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_REGRESS=OFF", "-DBUILD_TOOLS=OFF", "-DENABLE_GNUTLS=OFF"]
+dependencies = { zlib = "*" }

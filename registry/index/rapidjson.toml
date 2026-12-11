@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/rapidjson at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "rapidjson"
+description = "A fast JSON parser/generator for C++ with both SAX/DOM style API <http://rapidjson.org/>"
+homepage = "http://rapidjson.org/"
+cmake-package = "cmake"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "2025.2.26"
+url = "https://github.com/Tencent/rapidjson/archive/24b5e7a8b27f42fa16b96fc70aade9106cf7102f.tar.gz"
+sha512 = "50f8723414a6e63eadd45f97be5c44e9fff2d06216c8cc4df802f5bfc2a9416a039f2c69e9bb1882f7e756cd38a7097eea05cab76c739f45805dc41617140799"
+cmake-args = ["-DRAPIDJSON_BUILD_DOC=OFF", "-DRAPIDJSON_BUILD_EXAMPLES=OFF", "-DRAPIDJSON_BUILD_TESTS=OFF"]

@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/utf8proc at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "utf8proc"
+description = "Clean C library for processing UTF-8 Unicode data."
+homepage = "https://github.com/JuliaLang/utf8proc"
+cmake-package = "utf8proc"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "2.12.0"
+url = "https://github.com/JuliaLang/utf8proc/archive/v2.12.0.tar.gz"
+sha512 = "364ea5a8a7670dda0a863a1ee774a682b8fc1c6ad69b6fe3458a288af2cbecb4bc3fc0913bd588ec47b987bb106e109e3dbbbd68f1e305b60feeb58e18093725"
+cmake-args = ["-DUTF8PROC_ENABLE_TESTING=OFF", "-DUTF8PROC_INSTALL=ON"]

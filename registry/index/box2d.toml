@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/box2d at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "box2d"
+description = "An open source C++ engine for simulating rigid bodies in 2D"
+homepage = "https://box2d.org"
+cmake-package = "box2d"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "3.2.0"
+url = "https://github.com/erincatto/Box2D/archive/v3.2.0.tar.gz"
+sha512 = "874bde300e7e33e950152f1d86cb4e2989cd7e30b2d89ac29d9596d9251b514972285eaba19b2d2941870f6d0e446265bf22e4d2a6df287f2c9807e0a82c8ed1"
+cmake-args = ["-DBOX2D_SAMPLES=OFF", "-DBOX2D_BENCHMARKS=OFF", "-DBOX2D_DOCS=OFF", "-DBOX2D_PROFILE=OFF", "-DBOX2D_VALIDATE=OFF", "-DBOX2D_UNIT_TESTS=OFF", "-DBOX2D_COMPILE_WARNING_AS_ERROR=OFF"]

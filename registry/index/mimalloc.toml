@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/mimalloc at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "mimalloc"
+description = "Compact general purpose allocator with excellent performance"
+homepage = "https://github.com/microsoft/mimalloc"
+cmake-package = "mimalloc"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "3.6.1"
+url = "https://github.com/microsoft/mimalloc/archive/v3.6.1.tar.gz"
+sha512 = "03090fbcfe16aff6b640ef64f8d26551f0347c9e49fbca4efc48d6874ec87c109227fa05157e21e2031d58fe9374a8af9a5e34cf67a2255806f32e39ce4ca3ed"
+cmake-args = ["-DMI_USE_CXX=ON", "-DMI_BUILD_OBJECT=OFF", "-DMI_BUILD_TESTS=OFF", "-DMI_INSTALL_TOPLEVEL=ON", "-DMI_DEBUG=OFF"]

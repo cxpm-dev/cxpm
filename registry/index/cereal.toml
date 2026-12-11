@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/cereal at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "cereal"
+description = "a header-only C++11 serialization library (built in support for binary, XML and JSon)"
+homepage = "https://github.com/USCiLab/cereal"
+cmake-package = "cereal"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.3.2"
+url = "https://github.com/USCiLab/cereal/archive/v1.3.2.tar.gz"
+sha512 = "98d306d6292789129675f1c5c5aedcb90cfcc1029c4482893a8f9b23f3c9755e5ed4762d7a528f215345cae6392e87cd8d89467115b6f031b41c8673d6b4b109"
+cmake-args = ["-DJUST_INSTALL_CEREAL=ON"]
