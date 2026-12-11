@@ -159,6 +159,7 @@ fn unknown_packages_and_versions_are_reported() {
     let app = w.new_project("app", MATH_MAIN);
     let before = read(&app.join("cxpm.toml"));
     assert_fails_with(&w.cxpm(&app, &["add", "mathlb"]), "similar: mathlib");
+    assert_fails_with(&w.cxpm(&app, &["add", "mathlb"]), "cxpm add mathlb --git");
     assert_fails_with(
         &w.cxpm(&app, &["add", "mathlib@3"]),
         "available: 1.0.0, 2.0.0",
@@ -420,4 +421,48 @@ fn cmake_targets_are_found_when_a_recipe_names_none() {
     let lists = fs::read_to_string(app.join("CMakeLists.txt")).unwrap();
     assert!(lists.contains("find_package(mathlib REQUIRED)"), "{lists}");
     assert!(lists.contains("mathlib::mathlib"), "{lists}");
+}
+
+#[test]
+fn search_json_is_machine_readable() {
+    let w = World::new();
+    w.standard_index();
+    let o = w.cxpm(&w.root, &["search", "sums", "--json"]);
+    assert_ok(&o);
+    let list: serde_json::Value = serde_json::from_str(&stdout(&o)).unwrap();
+    assert_eq!(list[0]["name"], "calclib");
+    assert_eq!(list[0]["version"], "1.0.0");
+    assert_eq!(list[0]["description"], "Describes sums");
+    // No match: an empty list, not an error.
+    let o = w.cxpm(&w.root, &["search", "zzz", "--json"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o).trim(), "[]");
+}
+
+#[test]
+fn recipes_can_name_system_libraries_to_link() {
+    if !have(TOOLS) || !cfg!(target_os = "linux") {
+        return;
+    }
+    let w = World::new();
+    w.publish(
+        "netlib",
+        &format!(
+            "name = \"netlib\"\ndescription = \"Header-only, needs a system library\"\n\n\
+             [[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\n\n\
+             [version.linux]\nlink = [\"cxpm_no_such_system_lib\"]\n",
+            slash(&w.greet_git),
+            w.greet_rev
+        ),
+    );
+    let app = w.new_project("app", "int main() {}\n");
+    assert_ok(&w.cxpm(&app, &["add", "netlib"]));
+    // The linker is asked for it (and, since it doesn't exist, says so).
+    let o = w.cxpm(&app, &["build"]);
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains("cxpm_no_such_system_lib"),
+        "{}",
+        stderr(&o)
+    );
 }
