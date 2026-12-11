@@ -4,6 +4,7 @@ name: Registry check
 # Uses the network, so it only runs when started by hand:
 #   gh workflow run registry.yml            # every recipe
 #   gh workflow run registry.yml -f packages="fmt glm"
+#   gh workflow run registry.yml -f packages="curl" -f macos=true
 on:
   workflow_dispatch:
     inputs:
@@ -11,23 +12,24 @@ on:
         description: Space-separated recipe names (empty = all)
         required: false
         default: ""
+      macos:
+        description: Also check on macOS (its minutes cost 10x Linux)
+        type: boolean
+        default: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   check:
-    name: registry (${{ matrix.os }}${{ matrix.cxx && format(', {0}', matrix.cxx) || '' }})
+    name: registry (${{ matrix.os }}${{ matrix.cxx && format(', {0}', matrix.cxx) || '' }}${{ matrix.mingw && ', mingw' || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest           # gcc
-          - os: ubuntu-latest
-            cxx: clang++
-          - os: macos-latest            # Apple clang
-          - os: windows-latest          # LLVM clang + Visual Studio libraries
+        # ubuntu gcc, ubuntu clang, windows (LLVM clang + Visual Studio libraries),
+        # windows MinGW gcc; macOS (Apple clang) only when asked for (-f macos=true).
+        include: ${{ fromJSON(inputs.macos && '[{"os":"ubuntu-latest"},{"os":"ubuntu-latest","cxx":"clang++"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true},{"os":"macos-latest"}]' || '[{"os":"ubuntu-latest"},{"os":"ubuntu-latest","cxx":"clang++"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true}]') }}
     defaults:
       run:
         shell: bash
@@ -45,7 +47,7 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ninja cmake pkgconf
       - name: Install tools (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !matrix.mingw
         shell: pwsh
         run: |
           choco install ninja pkgconfiglite -y --no-progress
@@ -55,6 +57,23 @@ jobs:
           # not the MinGW g++ that is also on the image's PATH.
           echo "CC=clang" >> $env:GITHUB_ENV
           echo "CXX=clang++" >> $env:GITHUB_ENV
+      - name: Install MinGW (Windows)
+        if: matrix.mingw
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+      - name: Use MinGW (Windows)
+        if: matrix.mingw
+        shell: pwsh
+        run: |
+          echo "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin" >> $env:GITHUB_PATH
+          echo "CC=gcc" >> $env:GITHUB_ENV
+          echo "CXX=g++" >> $env:GITHUB_ENV
       - name: Use clang (Linux)
         if: matrix.cxx == 'clang++'
         run: |

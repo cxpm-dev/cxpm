@@ -37,7 +37,7 @@ cargo fmt --all                          # formatting
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-CI runs exactly these on Linux, macOS and Windows. A PR is ready to review when all of them pass.
+CI runs exactly these on Linux and Windows (clang and MinGW) for every push, and on macOS weekly or when started by hand (`gh workflow run ci.yml`), since macOS minutes cost 10x. A PR is ready to review when all of them pass.
 
 ### Snapshot tests
 

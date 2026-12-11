@@ -352,6 +352,10 @@ built in CI, never in the default `~/.cxpm`.
 - **GitHub Actions spending limit reached on 2026-12-11** (private repo minutes; macOS 10x,
   Windows 2x). Jobs don't start until the owner raises the limit or the month resets.
   Afterwards: run macOS only when relevant, registry checks only for touched packages.
+  Owner set a 10 EUR/month budget. Workflows now: CI on push = Linux + Windows clang +
+  Windows MinGW; macOS weekly (Monday) or `gh workflow run ci.yml`. Registry check = Linux
+  gcc, Linux clang, Windows clang, Windows MinGW; add macOS with `-f macos=true`. Check
+  spending first: `gh api /organizations/<id>/settings/billing/usage`.
 
 ## Next, toward a first version (agreed order, 2026-12-11)
 
