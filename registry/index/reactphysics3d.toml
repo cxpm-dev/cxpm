@@ -10,3 +10,6 @@ cmake-targets = ["ReactPhysics3D::ReactPhysics3D"]
 version = "0.10.2"
 url = "https://github.com/DanielChappuis/reactphysics3d/archive/v0.10.2.tar.gz"
 sha512 = "3ba9ec0e399d2dc46c126e4aa20718b9024f8097f36157e31b469f5135a726d3c0811e79335db970dfab7f258d1506dd4cefa46edca73f5940bf561dc9a5b11a"
+
+[version.msvc]
+unsupported = "misses an #include that Visual Studio's headers need (vcpkg patches it)"

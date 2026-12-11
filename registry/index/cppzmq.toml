@@ -11,3 +11,6 @@ url = "https://github.com/zeromq/cppzmq/archive/v4.11.0.tar.gz"
 sha512 = "7ef3866fe0a337771be40153dd744306fa951214329670a068a0344e909b1128fabce22676561d68bed270716e6fabda53e8bcc839184565db634b38d11bdbac"
 cmake-args = ["-DCPPZMQ_BUILD_TESTS=OFF"]
 dependencies = { zeromq = "*" }
+
+[version.mingw]
+unsupported = "needs zeromq, which doesn't build with MinGW yet"
