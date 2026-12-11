@@ -103,6 +103,9 @@ pub struct Release {
     pub url: Option<String>,
     #[serde(default)]
     pub sha256: Option<String>,
+    /// Instead of `sha256` (vcpkg records SHA-512s; the importer reuses them).
+    #[serde(default)]
+    pub sha512: Option<String>,
     #[serde(default)]
     pub git: Option<String>,
     #[serde(default)]
@@ -305,12 +308,20 @@ impl Release {
                     return Err("sha256 must be 64 hex characters".into());
                 }
             }
+            (Some(_), None, None, None) if self.sha512.is_some() => {
+                let sha = self.sha512.as_deref().unwrap_or_default();
+                if sha.len() != 128 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Err("sha512 must be 128 hex characters".into());
+                }
+            }
             (None, None, Some(_), Some(rev)) => {
                 if rev.len() != 40 || !rev.chars().all(|c| c.is_ascii_hexdigit()) {
                     return Err("rev must be a full 40-character commit hash".into());
                 }
             }
-            _ => return Err("needs either `url` + `sha256`, or `git` + `rev`".into()),
+            _ => {
+                return Err("needs either `url` + `sha256` (or `sha512`), or `git` + `rev`".into());
+            }
         }
         for settings in [&self.windows, &self.macos, &self.linux]
             .into_iter()
@@ -370,11 +381,11 @@ mod tests {
         for p in r.packages.values() {
             assert!(!p.description.is_empty(), "{} needs a description", p.name);
             assert!(p.latest().is_some());
-            // Header-only recipes without a CMake package get a generated one.
-            assert_eq!(
-                p.cmake_package.is_some(),
-                !p.cmake_targets.is_empty(),
-                "{}: cmake-package and cmake-targets go together",
+            // Header-only recipes without a CMake package get a generated one;
+            // a package without targets has them discovered when built.
+            assert!(
+                p.cmake_package.is_some() || p.cmake_targets.is_empty(),
+                "{}: cmake-targets needs cmake-package",
                 p.name
             );
         }
@@ -424,6 +435,11 @@ mod tests {
                 "a",
                 pkg("a", "version = \"1.0.0\"\ngit = \"x\"\nrev = \"main\""),
                 "40-character",
+            ),
+            (
+                "a",
+                pkg("a", "version = \"1.0.0\"\nurl = \"x\"\nsha512 = \"00\""),
+                "128 hex",
             ),
             (
                 "a",

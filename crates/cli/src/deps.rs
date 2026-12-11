@@ -46,6 +46,9 @@ pub struct Deps {
     pub cmake_prefixes: Vec<PathBuf>,
     /// Header-only dependencies (neither cxpm nor CMake): name and include dir.
     pub header_only: Vec<(String, PathBuf)>,
+    /// CMake targets each registry CMake package was linked through (the
+    /// recipe's `cmake-targets`, or the ones the probe found).
+    pub cmake_targets: HashMap<String, Vec<String>>,
 }
 
 /// `$CXPM_REGISTRY` (a directory of package files) or the built-in index.
@@ -306,7 +309,10 @@ fn prepare(
             let probed = match package {
                 Some((package, targets)) => {
                     match cmake_usage(project, &prefix, &deps.cmake_prefixes, &package, &targets) {
-                        Ok(usage) => Some(usage),
+                        Ok((usage, linked)) => {
+                            deps.cmake_targets.insert(name.clone(), linked);
+                            Some(usage)
+                        }
                         Err(e) => {
                             eprintln!(
                                 "  warning: could not ask CMake how to use `{name}` ({e}); \
@@ -500,7 +506,8 @@ fn registry_request(
         .get(name)
         .and_then(|p| p.release(version))
         .ok_or_else(|| anyhow!("`{name}` {version} is not in the registry"))?;
-    let source = match (&release.url, &release.sha256, &release.git, &release.rev) {
+    let checksum = release.sha256.as_ref().or(release.sha512.as_ref());
+    let source = match (&release.url, checksum, &release.git, &release.rev) {
         (Some(url), Some(sha), _, _) => Source::Url {
             url: url.clone(),
             sha256: Some(sha.clone()),
@@ -588,10 +595,10 @@ fn cmake_usage(
     prefixes: &[PathBuf],
     package: &str,
     targets: &[String],
-) -> Result<Prebuilt> {
+) -> Result<(Prebuilt, Vec<String>)> {
     // The name changes whenever what the probe returns changes, so old
-    // answers aren't reused (v2: link libraries taken whole).
-    let cache = prefix.join(".cxpm-usage-v2");
+    // answers aren't reused (v2: link libraries taken whole; v3: targets).
+    let cache = prefix.join(".cxpm-usage-v3");
     if let Some(usage) = fs::read_to_string(&cache).ok().and_then(|t| read_usage(&t)) {
         return Ok(usage);
     }
@@ -606,13 +613,16 @@ fn cmake_usage(
     let dir = prefix.parent().unwrap_or(prefix).join("usage-probe");
     let usage = cmake::probe_usage(&dir, &args, package, targets).map_err(|e| anyhow!("{e}"))?;
     let _ = fs::remove_dir_all(&dir);
-    fs::write(&cache, write_usage(&usage))?;
+    fs::write(&cache, write_usage(&usage.0, &usage.1))?;
     Ok(usage)
 }
 
 /// One `kind<TAB>value` line per item, in order.
-fn write_usage(u: &Prebuilt) -> String {
+fn write_usage(u: &Prebuilt, targets: &[String]) -> String {
     let mut s = String::new();
+    for t in targets {
+        s.push_str(&format!("target\t{t}\n"));
+    }
     let paths = |kind: &str, list: &[PathBuf], s: &mut String| {
         for p in list {
             s.push_str(&format!("{kind}\t{}\n", p.display()));
@@ -629,11 +639,13 @@ fn write_usage(u: &Prebuilt) -> String {
     s
 }
 
-fn read_usage(text: &str) -> Option<Prebuilt> {
+fn read_usage(text: &str) -> Option<(Prebuilt, Vec<String>)> {
     let mut u = Prebuilt::default();
+    let mut targets = Vec::new();
     for line in text.lines() {
         let (kind, value) = line.split_once('\t')?;
         match kind {
+            "target" => targets.push(value.to_string()),
             "include" => u.includes.push(PathBuf::from(value)),
             "lib" => u.libs.push(PathBuf::from(value)),
             "cflag" => u.cflags.push(value.to_string()),
@@ -641,7 +653,7 @@ fn read_usage(text: &str) -> Option<Prebuilt> {
             _ => return None,
         }
     }
-    Some(u)
+    Some((u, targets))
 }
 
 /// Build a CMake dependency and return its install prefix. Pinned sources are
@@ -738,7 +750,11 @@ mod tests {
             cflags: vec!["-DX=1".into(), "-pthread".into()],
             link: vec!["/p/lib/libx.a".into(), "-lm".into()],
         };
-        assert_eq!(read_usage(&write_usage(&usage)), Some(usage));
+        let targets = vec!["x::x".to_string()];
+        assert_eq!(
+            read_usage(&write_usage(&usage, &targets)),
+            Some((usage, targets))
+        );
         assert_eq!(read_usage("bogus line"), None);
     }
 

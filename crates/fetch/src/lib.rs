@@ -23,7 +23,9 @@ pub enum Source {
         url: String,
         reference: GitRef,
     },
-    /// A tarball or zip archive. Without `sha256` the fetch fails and reports the actual hash to add.
+    /// A tarball or zip archive. Without `sha256` the fetch fails and reports
+    /// the actual hash to add. `sha256` may also hold a SHA-512 (128 hex
+    /// characters, as vcpkg records them).
     Url {
         url: String,
         sha256: Option<String>,
@@ -54,7 +56,10 @@ impl Source {
             Source::Url {
                 url,
                 sha256: Some(s),
-            } => format!("url+{url}#sha256={s}"),
+            } => {
+                let algo = if s.len() == 128 { "sha512" } else { "sha256" };
+                format!("url+{url}#{algo}={s}")
+            }
             Source::Url { url, sha256: None } => format!("url+{url}"),
             Source::Path(p) => format!("path+{}", p.display()),
         }
@@ -245,6 +250,8 @@ impl Store {
         let archive = tmp.path().join("archive");
         tools::download(url, &archive)?;
 
+        // The pin (store folder, lockfile) is always the SHA-256; a SHA-512 is
+        // only checked.
         let actual = sha256_file(&archive)?;
         match expected {
             None => {
@@ -252,12 +259,18 @@ impl Store {
                     "no sha256 given for {url}\n  add this to the dependency: sha256 = \"{actual}\""
                 )));
             }
-            Some(e) if !e.eq_ignore_ascii_case(&actual) => {
-                return Err(msg(format!(
-                    "checksum mismatch for {url}\n  expected: {e}\n  actual:   {actual}"
-                )));
+            Some(e) => {
+                let got = if e.len() == 128 {
+                    sha512_file(&archive)?
+                } else {
+                    actual.clone()
+                };
+                if !e.eq_ignore_ascii_case(&got) {
+                    return Err(msg(format!(
+                        "checksum mismatch for {url}\n  expected: {e}\n  actual:   {got}"
+                    )));
+                }
             }
-            Some(_) => {}
         }
 
         let unpack = tmp.path().join("unpack");
@@ -312,6 +325,17 @@ fn single_subdir(dir: &Path) -> Result<Option<PathBuf>, FetchError> {
         [only] if only.path().is_dir() => Some(only.path()),
         _ => None,
     })
+}
+
+pub fn sha512_file(path: &Path) -> Result<String, FetchError> {
+    let mut file = fs::File::open(path).map_err(io_err(format!("opening {}", path.display())))?;
+    let mut hasher = sha2::Sha512::new();
+    io::copy(&mut file, &mut hasher).map_err(io_err(format!("reading {}", path.display())))?;
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, FetchError> {

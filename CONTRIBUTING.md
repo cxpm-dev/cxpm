@@ -75,6 +75,14 @@ sure nothing was skipped.
   builds cxpm for every platform and tests both install scripts; pushing a
   `v*` tag also publishes the release.
 
+## Importing packages from vcpkg
+
+`scripts/import-vcpkg.py <port>...` turns vcpkg ports into recipes (reusing
+vcpkg's SHA-512, nothing is downloaded) and prints why it skipped the ones it
+can't convert. Imported recipes get a smoke test only. Push them to a branch
+and verify there before merging: `gh workflow run registry.yml --ref <branch>
+-f packages="..." -f quick=true`, then without `quick` for Windows.
+
 ## Adding a package to the registry
 
 Each package is one file in `registry/index/<name>.toml` plus a small test

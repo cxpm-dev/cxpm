@@ -72,9 +72,16 @@ pub fn export_cmake(force: bool) -> Result<()> {
         .map(|(name, dep, dev)| CmakeDep {
             name: name.clone(),
             package: match &dep.source {
-                DependencySource::Registry { .. } => registry
-                    .get(name)
-                    .and_then(|p| Some((p.cmake_find()?, p.cmake_targets.clone()))),
+                // Targets from the recipe, or the ones cxpm found when it
+                // built the package.
+                DependencySource::Registry { .. } => registry.get(name).and_then(|p| {
+                    let targets = if p.cmake_targets.is_empty() {
+                        installed.cmake_targets.get(name).cloned()?
+                    } else {
+                        p.cmake_targets.clone()
+                    };
+                    Some((p.cmake_find()?, targets))
+                }),
                 _ => None,
             }
             // CONFIG: find cxpm's generated package, never a CMake find
