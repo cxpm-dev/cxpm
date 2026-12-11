@@ -471,7 +471,7 @@ fn registry_request(
         },
         _ => unreachable!("validated by the registry"),
     };
-    let mut cmake_args = release.cmake_args.clone();
+    let mut cmake_args = release.cmake_args_for(std::env::consts::OS);
     cmake_args.extend(extra_cmake_args.iter().cloned());
     Ok(Request {
         name: name.to_string(),

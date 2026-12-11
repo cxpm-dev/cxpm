@@ -1,0 +1,13 @@
+name = "mbedtls"
+description = "Mbed TLS: TLS and cryptography (PSA Crypto API)"
+homepage = "https://www.trustedfirmware.org/projects/mbed-tls/"
+cmake-package = "MbedTLS"
+cmake-targets = ["MbedTLS::mbedtls"]
+
+# The release tarball, not GitHub's tag archive: it includes the
+# tf-psa-crypto submodule and the generated files (no Python needed).
+[[version]]
+version = "4.3.0"
+url = "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2"
+sha256 = "1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18"
+cmake-args = ["-DENABLE_PROGRAMS=OFF", "-DENABLE_TESTING=OFF", "-DGEN_FILES=OFF", "-DMBEDTLS_FATAL_WARNINGS=OFF"]

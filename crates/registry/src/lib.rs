@@ -41,6 +41,14 @@ pub struct Package {
     pub versions: Vec<Release>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OsSettings {
+    /// Added after the version's `cmake-args`.
+    #[serde(default, rename = "cmake-args")]
+    pub cmake_args: Vec<String>,
+}
+
 /// System requirements, per OS (`[system.linux]`). Only Linux needs them so
 /// far: macOS and Windows ship these libraries with the OS.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -93,6 +101,15 @@ pub struct Release {
     pub rev: Option<String>,
     #[serde(default, rename = "cmake-args")]
     pub cmake_args: Vec<String>,
+    /// Extra settings for one OS (`[version.windows]`, `.macos`, `.linux`),
+    /// e.g. a different TLS library. They don't change the dependencies, so
+    /// `cxpm.lock` is the same on every OS.
+    #[serde(default)]
+    pub windows: Option<OsSettings>,
+    #[serde(default)]
+    pub macos: Option<OsSettings>,
+    #[serde(default)]
+    pub linux: Option<OsSettings>,
     /// The folder inside the download to use as the package (its
     /// `CMakeLists.txt` or headers), e.g. `build/cmake`. `/`-separated.
     #[serde(default)]
@@ -220,6 +237,20 @@ impl Package {
 }
 
 impl Release {
+    /// `cmake-args` for building on `os` (`std::env::consts::OS`): the
+    /// common ones, then that OS's.
+    pub fn cmake_args_for(&self, os: &str) -> Vec<String> {
+        let extra = match os {
+            "windows" => self.windows.as_ref(),
+            "macos" => self.macos.as_ref(),
+            "linux" => self.linux.as_ref(),
+            _ => None,
+        };
+        let mut args = self.cmake_args.clone();
+        args.extend(extra.into_iter().flat_map(|e| e.cmake_args.iter().cloned()));
+        args
+    }
+
     pub fn semver(&self) -> semver::Version {
         semver::Version::parse(&self.version).expect("validated on load")
     }
@@ -392,6 +423,27 @@ mod tests {
             assert!(err.contains("a.toml"), "{err}");
             assert!(err.contains(expected), "{expected}: {err}");
         }
+    }
+
+    #[test]
+    fn os_specific_cmake_args_come_after_the_common_ones() {
+        let r = load(&[(
+            "curl",
+            &pkg(
+                "curl",
+                &format!(
+                    "version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"\ncmake-args = [\"-DA=1\"]\n\n\
+                     [version.windows]\ncmake-args = [\"-DTLS=schannel\"]\n"
+                ),
+            ),
+        )])
+        .unwrap();
+        let release = &r.get("curl").unwrap().versions[0];
+        assert_eq!(
+            release.cmake_args_for("windows"),
+            ["-DA=1", "-DTLS=schannel"]
+        );
+        assert_eq!(release.cmake_args_for("linux"), ["-DA=1"]);
     }
 
     #[test]
