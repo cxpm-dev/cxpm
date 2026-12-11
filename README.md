@@ -19,7 +19,7 @@ And if you ever want to leave, `cxpm export cmake` writes a normal
 `CMakeLists.txt` for you.
 
 > **Status: early.** It works on Linux, macOS and Windows and is tested on all
-> three, but it's young. The built-in registry has 79 popular libraries
+> three, but it's young. The built-in registry has 121 popular libraries
 > (listed [below](#add-a-library)), and you can add almost any
 > other library straight from git or a download link.
 
@@ -207,17 +207,19 @@ for all your projects and works offline.
 
 | For | Libraries |
 |---|---|
-| text and logging | `fmt`, `spdlog`, `quill`, `plog`, `glog`, `termcolor`, `tabulate`, `indicators` |
-| data formats | `nlohmann-json`, `simdjson`, `rapidjson`, `jsoncpp`, `cjson`, `yaml-cpp`, `tomlplusplus`, `toml11`, `pugixml`, `tinyxml2`, `flatbuffers`, `cereal` |
-| command-line tools | `cli11`, `cxxopts`, `argparse`, `ftxui` |
-| compression and archives | `zlib`, `zstd`, `lz4`, `libdeflate`, `libzip`, `minizip-ng` |
-| storage | `sqlite3`, `sqlitecpp`, `hiredis` |
-| networking and TLS | `curl`, `cpr`, `cpp-httplib`, `asio`, `libuv`, `mbedtls` |
-| games and graphics | `sdl3`, `glfw`, `raylib`, `imgui`, `stb`, `glm`, `box2d`, `bullet3`, `meshoptimizer`, `entt`, `flecs` |
-| math and speed | `eigen`, `taskflow`, `tbb`, `highway`, `xsimd`, `xtensor`, `xtl`, `nlopt`, `xxhash`, `mimalloc`, `concurrentqueue`, `readerwriterqueue`, `robin-map` |
-| text processing | `re2`, `ctre`, `utfcpp`, `utf8proc`, `double-conversion`, `fast-float` |
-| general utilities | `abseil`, `range-v3`, `tl-expected`, `ms-gsl`, `magic-enum`, `nameof` |
-| testing and benchmarks | `catch2`, `doctest`, `googletest`, `benchmark` |
+| text and logging | `fmt`, `spdlog`, `quill`, `plog`, `glog`, `loguru`, `termcolor`, `tabulate`, `indicators` |
+| data formats | `nlohmann-json`, `simdjson`, `rapidjson`, `jsoncpp`, `cjson`, `yyjson`, `jansson`, `yaml-cpp`, `libyaml`, `tomlplusplus`, `toml11`, `pugixml`, `tinyxml2`, `libxml2`, `flatbuffers`, `cereal`, `bitsery` |
+| command-line tools | `cli11`, `cxxopts`, `argparse`, `argh`, `docopt`, `ftxui` |
+| compression and archives | `zlib`, `zlib-ng`, `zstd`, `lz4`, `liblzma`, `libdeflate`, `libzip`, `minizip-ng` |
+| storage | `sqlite3`, `sqlitecpp`, `hiredis`, `leveldb` |
+| networking and TLS | `curl`, `cpr`, `cpp-httplib`, `asio`, `libuv`, `ixwebsocket`, `zeromq`, `cppzmq`, `nng`, `mbedtls` |
+| audio | `opus`, `libsndfile` |
+| games and graphics | `sdl3`, `glfw`, `raylib`, `imgui`, `stb`, `glm`, `cglm`, `nanosvg`, `box2d`, `bullet3`, `reactphysics3d`, `recastnavigation`, `meshoptimizer`, `draco`, `entt`, `flecs` |
+| scripting | `sol2`, `angelscript` |
+| math and speed | `eigen`, `taskflow`, `tbb`, `concurrencpp`, `highway`, `xsimd`, `simdutf`, `xtensor`, `xtl`, `nlopt`, `xxhash`, `blake3`, `crc32c`, `mimalloc`, `concurrentqueue`, `readerwriterqueue`, `robin-map`, `unordered-dense`, `tsl-ordered-map`, `frozen` |
+| text processing | `re2`, `ctre`, `oniguruma`, `pegtl`, `utfcpp`, `utf8proc`, `double-conversion`, `fast-float`, `inja` |
+| general utilities | `abseil`, `range-v3`, `tl-expected`, `expected-lite`, `optional-lite`, `span-lite`, `gsl-lite`, `ms-gsl`, `function2`, `magic-enum`, `nameof`, `stduuid` |
+| testing and benchmarks | `catch2`, `doctest`, `googletest`, `trompeloeil`, `fakeit`, `benchmark` |
 
 A specific version: `cxpm add fmt@11`, `cxpm add spdlog@^1.14`. Remove one:
 `cxpm remove fmt`.
