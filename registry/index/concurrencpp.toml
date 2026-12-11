@@ -10,3 +10,6 @@ cmake-find-args = ["CONFIG"]
 version = "0.1.7"
 url = "https://github.com/David-Haim/concurrencpp/archive/v.0.1.7.tar.gz"
 sha512 = "b87a6bd0593d6a7d35f911a0a9835e1afe416aa25d06e4d448789617c94ec2faeb5df07d68d5ccc7e986009f09016f90ef57016b1aabe567996d3ad9816add4c"
+
+[version.msvc]
+unsupported = "doesn't compile with clang + Visual Studio (vcpkg patches it)"

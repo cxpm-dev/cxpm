@@ -11,3 +11,6 @@ version = "2026.3.11"
 url = "https://github.com/google/leveldb/archive/7ee830d02b623e8ffe0b95d59a74db1e58da04c5.tar.gz"
 sha512 = "1e478f31835710fb5532492fd7cc72e292d096baa756e27d0a8b0cb6366f021374a44fe3d922e631badff52ce1908ea1fc449098f945cf956d107d8fa64f5cae"
 cmake-args = ["-DLEVELDB_BUILD_TESTS=OFF", "-DLEVELDB_BUILD_BENCHMARKS=OFF"]
+
+[version.msvc]
+unsupported = "uses POSIX names Visual Studio's headers deprecate, as errors (vcpkg patches it)"
