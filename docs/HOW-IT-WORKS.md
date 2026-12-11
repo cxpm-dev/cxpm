@@ -78,6 +78,8 @@ continues. Sources of `path` dependencies aren't watched.
 - **Downloads** can be tar archives (any format your `tar` reads) or `.zip`.
   cxpm unpacks zips itself; it refuses files that would land outside the
   package folder, and symbolic links.
+- CMake libraries are built static (`BUILD_SHARED_LIBS=OFF`, and
+  `ZLIB_USE_STATIC_LIBS=ON` so CMake's zlib finder looks for the static file).
 - **Cache:** sources and built libraries live in `~/.cxpm` (or `$CXPM_HOME`),
   shared by all projects. Each exact version is downloaded and built once.
 - **How a library is built:**

@@ -75,6 +75,9 @@ pub fn configure_args(
     if cfg.lto {
         args.push("-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON".into());
     }
+    // cxpm's dependencies are static libraries. CMake's FindZLIB only knows
+    // zlib's static file name on Windows (`zs.lib`) when asked for those.
+    args.push("-DZLIB_USE_STATIC_LIBS=ON".into());
     if windows {
         args.push("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL".into());
         // Makes the variable work for projects that declare a minimum below 3.15.
