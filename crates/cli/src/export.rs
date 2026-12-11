@@ -72,11 +72,9 @@ pub fn export_cmake(force: bool) -> Result<()> {
         .map(|(name, dep, dev)| CmakeDep {
             name: name.clone(),
             package: match &dep.source {
-                DependencySource::Registry { .. } => registry.get(name).and_then(|p| {
-                    p.cmake_package
-                        .clone()
-                        .map(|pkg| (pkg, p.cmake_targets.clone()))
-                }),
+                DependencySource::Registry { .. } => registry
+                    .get(name)
+                    .and_then(|p| Some((p.cmake_find()?, p.cmake_targets.clone()))),
                 _ => None,
             }
             .or_else(|| generated_targets(name).map(|t| (name.clone(), t))),
@@ -202,7 +200,11 @@ pub fn cmake_lists(
         s.push('\n');
     }
     for pkg in packages.keys() {
-        let _ = writeln!(s, "find_package({pkg} REQUIRED)");
+        let _ = writeln!(
+            s,
+            "find_package({})",
+            cxpm_build::cmake::find_package_args(pkg)
+        );
     }
     for name in todo {
         let _ = writeln!(

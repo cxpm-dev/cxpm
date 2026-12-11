@@ -30,8 +30,25 @@ pub struct Package {
     /// Imported targets to link, e.g. `["fmt::fmt"]`.
     #[serde(default, rename = "cmake-targets")]
     pub cmake_targets: Vec<String>,
+    /// Extra `find_package` arguments, e.g. `["CONFIG", "COMPONENTS", "static"]`.
+    #[serde(default, rename = "cmake-find-args")]
+    pub cmake_find_args: Vec<String>,
     #[serde(rename = "version")]
     pub versions: Vec<Release>,
+}
+
+impl Package {
+    /// What goes in `find_package(...)` before `REQUIRED` is added: the
+    /// package name, then any extra arguments (`ZLIB CONFIG COMPONENTS static`).
+    pub fn cmake_find(&self) -> Option<String> {
+        let name = self.cmake_package.as_ref()?;
+        Some(
+            std::iter::once(name.as_str())
+                .chain(self.cmake_find_args.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

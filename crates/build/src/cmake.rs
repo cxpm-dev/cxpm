@@ -289,8 +289,9 @@ pub fn installed(prefix: &Path) -> Prebuilt {
 ///
 /// Configures a two-target project in `dir`: `base` links nothing, `probe`
 /// links the targets; the difference between their settings in the generated
-/// `build.ninja` is the package's usage. `args` are the configure arguments
-/// (generator, prefix path, compiler settings).
+/// `build.ninja` is the package's usage. `package` is what goes in
+/// `find_package` (`REQUIRED` is added after the name). `args` are the
+/// configure arguments (generator, prefix path, compiler settings).
 pub fn probe_usage(
     dir: &Path,
     args: &[String],
@@ -300,10 +301,11 @@ pub fn probe_usage(
     let io_err = |context: String| move |source| CmakeError::Io { context, source };
     let src = dir.join("src");
     fs::create_dir_all(&src).map_err(io_err(format!("creating {}", src.display())))?;
+    let find = find_package_args(package);
     let lists = format!(
         "cmake_minimum_required(VERSION 3.16)\n\
          project(cxpm_probe CXX)\n\
-         find_package({package} REQUIRED)\n\
+         find_package({find})\n\
          add_executable(base main.cpp)\n\
          add_executable(probe main.cpp)\n\
          target_link_libraries(probe PRIVATE {})\n",
@@ -335,6 +337,15 @@ pub fn probe_usage(
         src: src.display().to_string(),
         log: "\n  couldn't read the probe's build.ninja".into(),
     })
+}
+
+/// `ZLIB CONFIG COMPONENTS static` -> `ZLIB REQUIRED CONFIG COMPONENTS static`:
+/// `REQUIRED` must come before a component list.
+pub fn find_package_args(find: &str) -> String {
+    match find.split_once(' ') {
+        Some((name, rest)) => format!("{name} REQUIRED {rest}"),
+        None => format!("{find} REQUIRED"),
+    }
 }
 
 /// A build statement's variables: (name, value).
@@ -540,6 +551,15 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
         assert_eq!(usage.link, ["/store/lib/libyaml-cpp.a", "-pthread"]);
         assert_eq!(usage.libs, [PathBuf::from("/store/lib/libyaml-cpp.a")]);
         assert!(parse_probe("garbage", false).is_none());
+    }
+
+    #[test]
+    fn required_goes_before_components() {
+        assert_eq!(find_package_args("fmt"), "fmt REQUIRED");
+        assert_eq!(
+            find_package_args("ZLIB CONFIG COMPONENTS static"),
+            "ZLIB REQUIRED CONFIG COMPONENTS static"
+        );
     }
 
     #[test]

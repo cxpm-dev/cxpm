@@ -233,7 +233,7 @@ fn prepare(
             let package = registry
                 .get(name)
                 .filter(|_| from_registry)
-                .and_then(|p| Some((p.cmake_package.clone()?, p.cmake_targets.clone())));
+                .and_then(|p| Some((p.cmake_find()?, p.cmake_targets.clone())));
             let probed = match package {
                 Some((package, targets)) => {
                     match cmake_usage(project, &prefix, &deps.cmake_prefixes, &package, &targets) {
