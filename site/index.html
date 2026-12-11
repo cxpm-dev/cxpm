@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cxpm: C++ without the build-system homework</title>
+<meta name="description" content="One tool to create, build, run, test and add libraries to C++ projects. Like cargo or bun, for C++. Linux, macOS and Windows (clang or MinGW).">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1f23; --muted: #5d6470; --line: #e3e6ea;
+    --accent: #2f6fdf; --code-bg: #f4f6f8; --term-bg: #15181d; --term-fg: #e8eaed; --term-dim: #8b93a1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111317; --fg: #e8eaed; --muted: #9aa3b0; --line: #262a31;
+      --accent: #78a6ff; --code-bg: #1b1e24; --term-bg: #0b0d10; --term-fg: #e8eaed; --term-dim: #7d8694;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 56px 20px 40px; }
+  h1 { font-size: clamp(2rem, 5vw, 2.8rem); line-height: 1.15; margin: 0 0 14px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.35rem; margin: 48px 0 12px; }
+  p.lead { font-size: 1.2rem; color: var(--muted); margin: 0 0 28px; max-width: 40em; }
+  a { color: var(--accent); }
+  code { font: 0.92em ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+  .term {
+    background: var(--term-bg); color: var(--term-fg); border-radius: 10px; padding: 18px 20px;
+    font: 15px/1.7 ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; overflow-x: auto;
+  }
+  .term .p { color: var(--term-dim); user-select: none; }
+  .term .out { color: var(--term-dim); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.02rem; }
+  .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .install { display: grid; gap: 12px; }
+  .install .label { font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; }
+  footer { border-top: 1px solid var(--line); margin-top: 56px; padding-top: 18px; color: var(--muted); font-size: 0.92rem; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>C++ without the build-system homework.</h1>
+  <p class="lead">One tool to create, build, run, test and add libraries to C++ projects,
+    like <code>cargo</code> or <code>bun</code>. No CMake to write, no manual downloads,
+    no “how do I link this?”.</p>
+
+  <div class="term" aria-label="Example terminal session">
+    <div><span class="p">$ </span>cxpm init hello &amp;&amp; cd hello</div>
+    <div><span class="p">$ </span>cxpm add fmt</div>
+    <div><span class="p">$ </span>cxpm run</div>
+    <div class="out">Hello from cxpm!</div>
+  </div>
+
+  <h2>Install</h2>
+  <div class="install">
+    <div>
+      <div class="label">Linux and macOS</div>
+      <div class="term">curl -fsSL https://github.com/cxpm-dev/cxpm/raw/main/install.sh | sh</div>
+    </div>
+    <div>
+      <div class="label">Windows (PowerShell), with clang or MinGW</div>
+      <div class="term">irm https://github.com/cxpm-dev/cxpm/raw/main/install.ps1 | iex</div>
+    </div>
+  </div>
+  <p>Then run <code>cxpm doctor</code>: it checks your compiler and tools and prints the one
+    command that installs whatever is missing.</p>
+
+  <h2>What you get</h2>
+  <div class="grid">
+    <div class="card"><h3>Libraries in one command</h3>
+      <p><code>cxpm add sdl3</code>, <code>raylib</code>, <code>sqlite3</code>, <code>curl</code>,
+        <code>eigen</code>, <code>spdlog</code>… or any library on GitHub.</p></div>
+    <div class="card"><h3>Run a single file</h3>
+      <p><code>cxpm run hello.cpp</code>, no project needed. Libraries come from a
+        <code>// cxpm: fmt</code> comment.</p></div>
+    <div class="card"><h3>Bugs caught early</h3>
+      <p>Debug builds stop at memory bugs and undefined behavior, with the file and line.</p></div>
+    <div class="card"><h3>Rebuild on save</h3>
+      <p><code>cxpm run --watch</code> rebuilds and restarts your program every time you save.</p></div>
+    <div class="card"><h3>Windows, your way</h3>
+      <p>LLVM clang or MinGW’s gcc. MinGW programs run on other PCs, without its DLLs.</p></div>
+    <div class="card"><h3>Never locked in</h3>
+      <p>Works with your existing <code>CMakeLists.txt</code>, and <code>cxpm export cmake</code>
+        writes one for you any time.</p></div>
+  </div>
+
+  <h2>Learn more</h2>
+  <p>The <a href="https://github.com/cxpm-dev/cxpm#readme">README</a> walks through everything:
+    projects, libraries, tests, templates and troubleshooting.
+    <a href="https://github.com/cxpm-dev/cxpm/blob/main/docs/HOW-IT-WORKS.md">How it works</a>
+    explains what happens behind each command.</p>
+
+  <footer>
+    <span>Apache-2.0</span>
+    <a href="https://github.com/cxpm-dev/cxpm">GitHub</a>
+    <a href="https://bsky.app/profile/cxpm.dev">Bluesky</a>
+    <a href="https://x.com/cxpmdev">X</a>
+    <a href="mailto:hello@cxpm.dev">hello@cxpm.dev</a>
+  </footer>
+</main>
+</body>
+</html>
