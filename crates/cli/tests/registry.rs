@@ -367,3 +367,30 @@ fn missing_system_libraries_are_named_with_the_install_command() {
     );
     assert!(err.contains("Install"), "{err}");
 }
+
+#[test]
+fn unsupported_on_this_os_is_said_plainly() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.publish(
+        "nowhere",
+        &format!(
+            "name = \"nowhere\"\ndescription = \"Not on this OS\"\n\n\
+             [[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\n\n\
+             [version.{}]\nunsupported = \"reasons\"\n",
+            slash(&w.greet_git),
+            w.greet_rev,
+            std::env::consts::OS
+        ),
+    );
+    let app = w.new_project("app", "int main() {}\n");
+    assert_fails_with(
+        &w.cxpm(&app, &["add", "nowhere"]),
+        &format!(
+            "`nowhere` doesn't build on {} yet: reasons",
+            std::env::consts::OS
+        ),
+    );
+}

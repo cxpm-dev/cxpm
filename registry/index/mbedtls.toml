@@ -11,3 +11,6 @@ version = "4.3.0"
 url = "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.3.0/mbedtls-4.3.0.tar.bz2"
 sha256 = "1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18"
 cmake-args = ["-DENABLE_PROGRAMS=OFF", "-DENABLE_TESTING=OFF", "-DGEN_FILES=OFF", "-DMBEDTLS_FATAL_WARNINGS=OFF"]
+
+[version.windows]
+unsupported = "its build mistakes clang for Microsoft's compiler. For HTTPS, use the curl or cpr packages (Windows' own TLS)"
