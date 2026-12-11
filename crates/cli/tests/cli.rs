@@ -588,5 +588,5 @@ fn mingw_programs_run_without_its_dlls() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "ok\n");
+    assert_eq!(stdout(&out), "ok\n");
 }
