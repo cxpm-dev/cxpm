@@ -77,7 +77,10 @@ pub fn export_cmake(force: bool) -> Result<()> {
                     .and_then(|p| Some((p.cmake_find()?, p.cmake_targets.clone()))),
                 _ => None,
             }
-            .or_else(|| generated_targets(name).map(|t| (name.clone(), t))),
+            // CONFIG: find cxpm's generated package, never a CMake find
+            // module with a similar name (FindSQLite3 matches `sqlite3` on
+            // Windows and macOS, whose file names ignore case).
+            .or_else(|| generated_targets(name).map(|t| (format!("{name} CONFIG"), t))),
             dev,
         })
         .collect();

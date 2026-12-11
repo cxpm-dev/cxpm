@@ -236,7 +236,10 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
     assert_ok(&o);
     let lists = fs::read_to_string(app.join("CMakeLists.txt")).unwrap();
     assert!(lists.contains("find_package(mathlib REQUIRED)"), "{lists}");
-    assert!(lists.contains("find_package(textlib REQUIRED)"), "{lists}");
+    assert!(
+        lists.contains("find_package(textlib REQUIRED CONFIG)"),
+        "{lists}"
+    );
     assert!(lists.contains("textlib::textlib"), "{lists}");
     assert!(!lists.contains("TODO"), "{lists}");
     let prefix = stdout(&o)
