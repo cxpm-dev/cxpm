@@ -475,6 +475,25 @@ mod tests {
         };
         let got = store.fetch("lib", &source, None).unwrap();
         assert_eq!(got.pin.as_deref(), Some(sha.as_str()));
+
+        // A SHA-512 (as vcpkg records them) is checked too; the pin stays SHA-256.
+        let sha512 = crate::sha512_file(&zip_path).unwrap();
+        let other = Store::new(tmp.path().join("home2"));
+        let by_512 = crate::Source::Url {
+            url: file_url(&zip_path),
+            sha256: Some(sha512.clone()),
+        };
+        assert!(by_512.spec().ends_with(&format!("#sha512={sha512}")));
+        let got512 = other.fetch("lib", &by_512, None).unwrap();
+        assert_eq!(got512.pin.as_deref(), Some(sha.as_str()));
+        let wrong = crate::Source::Url {
+            url: file_url(&zip_path),
+            sha256: Some("0".repeat(128)),
+        };
+        let err = Store::new(tmp.path().join("home3"))
+            .fetch("lib", &wrong, None)
+            .unwrap_err();
+        assert!(err.to_string().contains("checksum mismatch"), "{err}");
         // The single top-level folder becomes the package root, as with tarballs.
         assert!(
             got.dir.join("include/lib.h").is_file(),

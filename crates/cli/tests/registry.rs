@@ -394,3 +394,30 @@ fn unsupported_on_this_os_is_said_plainly() {
         ),
     );
 }
+
+#[test]
+fn cmake_targets_are_found_when_a_recipe_names_none() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    // Like an imported vcpkg port without a usage file: the package name only.
+    w.publish(
+        "mathlib",
+        &format!(
+            "name = \"mathlib\"\ndescription = \"Adds numbers\"\ncmake-package = \"mathlib\"\n\n\
+             [[version]]\nversion = \"1.0.0\"\nurl = \"{}\"\nsha256 = \"{}\"\n",
+            w.mathlib_url, w.mathlib_sha
+        ),
+    );
+    let app = w.new_project("app", MATH_MAIN);
+    assert_ok(&w.cxpm(&app, &["add", "mathlib"]));
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "5\n");
+    // Export links the targets cxpm found.
+    assert_ok(&w.cxpm(&app, &["export", "cmake"]));
+    let lists = fs::read_to_string(app.join("CMakeLists.txt")).unwrap();
+    assert!(lists.contains("find_package(mathlib REQUIRED)"), "{lists}");
+    assert!(lists.contains("mathlib::mathlib"), "{lists}");
+}

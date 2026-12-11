@@ -292,24 +292,47 @@ pub fn installed(prefix: &Path) -> Prebuilt {
 /// `build.ninja` is the package's usage. `package` is what goes in
 /// `find_package` (`REQUIRED` is added after the name). `args` are the
 /// configure arguments (generator, prefix path, compiler settings).
+///
+/// Without `targets`, links every library target the package defines (its
+/// imported targets of a library type) and returns their names too.
 pub fn probe_usage(
     dir: &Path,
     args: &[String],
     package: &str,
     targets: &[String],
-) -> Result<Prebuilt, CmakeError> {
+) -> Result<(Prebuilt, Vec<String>), CmakeError> {
     let io_err = |context: String| move |source| CmakeError::Io { context, source };
     let src = dir.join("src");
     fs::create_dir_all(&src).map_err(io_err(format!("creating {}", src.display())))?;
     let find = find_package_args(package);
+    let link = if targets.is_empty() {
+        // IMPORTED_TARGETS: what find_package created in this directory (CMake 3.21).
+        "get_directory_property(cxpm_imported IMPORTED_TARGETS)\n\
+         set(cxpm_libs)\n\
+         foreach(t IN LISTS cxpm_imported)\n\
+           get_target_property(cxpm_type ${t} TYPE)\n\
+           if(cxpm_type MATCHES \"LIBRARY\")\n\
+             list(APPEND cxpm_libs ${t})\n\
+           endif()\n\
+         endforeach()\n\
+         list(JOIN cxpm_libs \" \" cxpm_text)\n\
+         file(WRITE \"${CMAKE_BINARY_DIR}/targets.txt\" \"${cxpm_text}\")\n\
+         target_link_libraries(probe PRIVATE ${cxpm_libs})\n"
+            .to_string()
+    } else {
+        format!(
+            "file(WRITE \"${{CMAKE_BINARY_DIR}}/targets.txt\" \"{0}\")\n\
+             target_link_libraries(probe PRIVATE {0})\n",
+            targets.join(" ")
+        )
+    };
     let lists = format!(
         "cmake_minimum_required(VERSION 3.16)\n\
          project(cxpm_probe CXX)\n\
          find_package({find})\n\
          add_executable(base main.cpp)\n\
          add_executable(probe main.cpp)\n\
-         target_link_libraries(probe PRIVATE {})\n",
-        targets.join(" ")
+         {link}"
     );
     for (name, text) in [
         ("CMakeLists.txt", lists.as_str()),
@@ -333,10 +356,19 @@ pub fn probe_usage(
     let ninja = build.join("build.ninja");
     let text =
         fs::read_to_string(&ninja).map_err(io_err(format!("reading {}", ninja.display())))?;
-    parse_probe(&text, cfg!(windows)).ok_or_else(|| CmakeError::Failed {
+    let usage = parse_probe(&text, cfg!(windows)).ok_or_else(|| CmakeError::Failed {
         src: src.display().to_string(),
         log: "\n  couldn't read the probe's build.ninja".into(),
-    })
+    })?;
+    let linked = fs::read_to_string(build.join("targets.txt")).unwrap_or_default();
+    let linked: Vec<String> = linked.split_whitespace().map(str::to_string).collect();
+    if linked.is_empty() {
+        return Err(CmakeError::Failed {
+            src: src.display().to_string(),
+            log: format!("\n  find_package({package}) defined no library targets"),
+        });
+    }
+    Ok((usage, linked))
 }
 
 /// `ZLIB CONFIG COMPONENTS static` -> `ZLIB REQUIRED CONFIG COMPONENTS static`:
