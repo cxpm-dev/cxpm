@@ -316,7 +316,7 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 - 14 recipes added (yaml-cpp, pugixml, tinyxml2, tl-expected, range-v3, cpp-httplib, ftxui,
   benchmark, taskflow, simdjson, zlib, abseil, re2, eigen). First check: all pass on Linux gcc;
   6 failed on Windows (pkg-config usage), fixed by the CMake usage probe
-  (`cmake::probe_usage`, cached as `<prefix>/.cxpm-usage`) + link response files on Windows.
+  (`cmake::probe_usage`, cached as `<prefix>/.cxpm-usage-v2`) + link response files on Windows.
 - Registry check (`registry.yml`) now runs 4 setups: Linux gcc, Linux clang, macOS, Windows;
   each recipe: debug run, `--release` run, export to plain CMake. Run 48581455106 was started
   to verify all 24 recipes; check its results first (`gh run view 48581455106`).

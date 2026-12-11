@@ -549,7 +549,9 @@ fn cmake_usage(
     package: &str,
     targets: &[String],
 ) -> Result<Prebuilt> {
-    let cache = prefix.join(".cxpm-usage");
+    // The name changes whenever what the probe returns changes, so old
+    // answers aren't reused (v2: link libraries taken whole).
+    let cache = prefix.join(".cxpm-usage-v2");
     if let Some(usage) = fs::read_to_string(&cache).ok().and_then(|t| read_usage(&t)) {
         return Ok(usage);
     }

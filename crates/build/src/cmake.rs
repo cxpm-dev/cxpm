@@ -415,15 +415,23 @@ pub fn parse_probe(ninja: &str, windows: bool) -> Option<Prebuilt> {
             .into_iter()
             .filter(|f| !f.starts_with("-std=")),
     );
-    for key in ["LINK_FLAGS", "LINK_PATH", "LINK_LIBRARIES"] {
-        for item in added(&link, key) {
-            let path = Path::new(&item);
-            if !item.starts_with('-') && path.is_absolute() && !usage.libs.iter().any(|l| l == path)
-            {
-                usage.libs.push(path.to_path_buf());
-            }
-            usage.link.push(item);
+    // The link libraries are taken whole, not as a difference: on Windows
+    // CMake links its standard system libraries (user32, gdi32, ...) into every
+    // program, `base` too, and packages like GLFW rely on that.
+    let libraries: Vec<String> = get(&link.0, "LINK_LIBRARIES")
+        .into_iter()
+        .filter(|t| !t.contains("probe.dir"))
+        .collect();
+    let link_items = added(&link, "LINK_FLAGS")
+        .into_iter()
+        .chain(added(&link, "LINK_PATH"))
+        .chain(libraries);
+    for item in link_items {
+        let path = Path::new(&item);
+        if !item.starts_with('-') && path.is_absolute() && !usage.libs.iter().any(|l| l == path) {
+            usage.libs.push(path.to_path_buf());
         }
+        usage.link.push(item);
     }
     Some(usage)
 }
@@ -548,7 +556,7 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
             ]
         );
         assert_eq!(usage.cflags, ["-DYAML_CPP_STATIC_DEFINE", "-pthread"]);
-        assert_eq!(usage.link, ["/store/lib/libyaml-cpp.a", "-pthread"]);
+        assert_eq!(usage.link, ["/store/lib/libyaml-cpp.a", "-pthread", "-lm"]);
         assert_eq!(usage.libs, [PathBuf::from("/store/lib/libyaml-cpp.a")]);
         assert!(parse_probe("garbage", false).is_none());
     }
