@@ -374,8 +374,16 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   archive, vcpkg's SHA-512 reused, patches dropped and noted, `unofficial-*` skipped).
   Recipes may give `sha512` instead of `sha256`, and `cmake-package` without
   `cmake-targets` (the probe links the package's IMPORTED_TARGETS of library type and
-  remembers them; export uses them). First batch: 48 of 60 imported, 42 pass on Linux;
-  branch `vcpkg-import`, checked on all four setups before merging.
+  remembers them; export uses them). Two batches merged: **121 recipes**, each verified on
+  Linux gcc, Linux clang, Windows clang and Windows MinGW (branches `vcpkg-import`,
+  `vcpkg-import-2`), or marked `unsupported` on one toolchain with the reason
+  (`[version.msvc]` / `[version.mingw]`; 9 such). Dropped for per-package work later:
+  brotli, date, gflags, msgpack, snappy, vulkan-memory-allocator, easyloggingpp, glslang,
+  joltphysics, kissfft, msdfgen. Not checked on macOS yet (cost; run with -f macos=true).
+- Fixes found by the imports: ZLIB_USE_STATIC_LIBS=ON for CMake builds and exported
+  CMakeLists (zlib's Windows static name `zs.lib`); `[version.msvc]` key.
+- Actions spend 2026-12: ~$4.6 net of the 10 EUR budget; importing paused to keep room
+  for CI and a release build.
 - Recipe settings per platform: `[version.mingw]` (on top of `[version.windows]`), `link`
   (system libraries; also in generated CMake packages). asio links ws2_32/mswsock on
   Windows; abseil is `unsupported` on MinGW (its code doesn't compile there).
