@@ -1,0 +1,24 @@
+# Maintainer: cxpm-dev <hello@cxpm.dev>
+# libxpm already owns /usr/bin/cxpm (an unrelated XPM tool), so this package
+# installs to /opt/cxpm/bin and puts that folder first on PATH (profile.d).
+pkgname=cxpm-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="All-in-one C++ toolchain: create, build, run, test and add libraries"
+arch=('x86_64')
+url="https://cxpm.dev"
+license=('Apache-2.0')
+depends=('gcc' 'cmake' 'git' 'curl' 'tar')
+optdepends=('ninja: otherwise cxpm downloads its own'
+            'pkgconf: link details for some libraries'
+            'clang: for cxpm fmt (clang-format)')
+provides=('cxpm')
+source=("https://github.com/cxpm-dev/cxpm/releases/download/v${pkgver}/cxpm-x86_64-unknown-linux-musl.tar.gz"
+        "cxpm.sh")
+sha256sums=('@SHA_LINUX@'
+            'SKIP')
+
+package() {
+  install -Dm755 cxpm "$pkgdir/opt/cxpm/bin/cxpm"
+  install -Dm644 cxpm.sh "$pkgdir/etc/profile.d/cxpm.sh"
+}

@@ -387,12 +387,15 @@ fn unsupported_on_this_os_is_said_plainly() {
         ),
     );
     let app = w.new_project("app", "int main() {}\n");
+    // "windows", "linux", ...; with MinGW: "Windows with MinGW".
+    let on = if mingw() {
+        "Windows with MinGW".to_string()
+    } else {
+        std::env::consts::OS.to_string()
+    };
     assert_fails_with(
         &w.cxpm(&app, &["add", "nowhere"]),
-        &format!(
-            "`nowhere` doesn't build on {} yet: reasons",
-            std::env::consts::OS
-        ),
+        &format!("`nowhere` doesn't build on {on} yet: reasons"),
     );
 }
 

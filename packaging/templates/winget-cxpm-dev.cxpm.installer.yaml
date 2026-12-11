@@ -1,0 +1,13 @@
+PackageIdentifier: cxpm-dev.cxpm
+PackageVersion: @VERSION@
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: cxpm.exe
+    PortableCommandAlias: cxpm
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/cxpm-dev/cxpm/releases/download/v@VERSION@/cxpm-x86_64-pc-windows-msvc.zip
+    InstallerSha256: @SHA_WINDOWS_UPPER@
+ManifestType: installer
+ManifestVersion: 1.6.0
