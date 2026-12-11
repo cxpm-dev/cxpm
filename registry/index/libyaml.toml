@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/libyaml at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "libyaml"
+description = "A C library for parsing and emitting YAML."
+homepage = "https://github.com/yaml/libyaml"
+cmake-package = "yaml"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "0.2.7"
+url = "https://github.com/yaml/libyaml/archive/0.2.7.tar.gz"
+sha512 = "114e8960194c342556ec4f8908f70a578b6afa792c353d56350d521b43ce36f40fb487020b7ebcc81b36525f1464d4b9ba2bc4aa87bb7b6d0ac864779d31ebd0"
+cmake-args = ["-DBUILD_TESTING=OFF", "-DINSTALL_CMAKE_DIR=share/yaml"]

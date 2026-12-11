@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/frozen at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "frozen"
+description = "Header-only library that provides 0 cost initialization for immutable containers and various algorithms. Frozen provides"
+homepage = "https://github.com/serge-sans-paille/frozen"
+cmake-package = "frozen"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.2.0"
+url = "https://github.com/serge-sans-paille/frozen/archive/1.2.0.tar.gz"
+sha512 = "644b29f60458fc5193a3fb16a347c190f9694d1bdbc75202aafe8d43eb72ce0433bbeaeb692f8ca485000d68b451ddc0236a1880ebbd64477f73198043d046b3"
+cmake-args = ["-Dfrozen.benchmark=OFF", "-Dfrozen.coverage=OFF", "-Dfrozen.installation=ON", "-Dfrozen.tests=OFF"]

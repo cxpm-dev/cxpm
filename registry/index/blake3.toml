@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/blake3 at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "blake3"
+description = "BLAKE3 cryptographic hash function."
+homepage = "https://github.com/BLAKE3-team/BLAKE3"
+cmake-package = "blake3"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "1.8.9"
+url = "https://github.com/BLAKE3-team/BLAKE3/archive/1.8.9.tar.gz"
+sha512 = "7054e5a0ad16c50c35f979a348b237a55d09121300884d9fff5eade5935ae9aa343db32606e993f72e752e8a1eafe87aa3b99ea9bf8d5b9b35f3f45432e6c0d1"
+cmake-args = ["-DBLAKE3_FETCH_TBB=OFF", "-DBLAKE3_EXAMPLES=OFF"]

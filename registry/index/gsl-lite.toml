@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/gsl-lite at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "gsl-lite"
+description = "ISO C++ Core Guidelines Library implementation for C++98, C++11 up"
+homepage = "https://github.com/gsl-lite/gsl-lite/"
+cmake-package = "gsl-lite"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["gsl-lite::gsl-lite"]
+
+[[version]]
+version = "1.1.1"
+url = "https://github.com/gsl-lite/gsl-lite/archive/v1.1.1.tar.gz"
+sha512 = "531ee856196705732c93901e5c600bb40c44c961bd41e7f13316b68147846e4ab75cde82960dddbc6ab69e819f462b183699fd4fc779cf7be94cbec4997dd566"

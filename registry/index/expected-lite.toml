@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/expected-lite at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "expected-lite"
+description = "Expected objects in C++11 and later in a single-file header-only library"
+homepage = "https://github.com/martinmoene/expected-lite"
+cmake-package = "expected-lite"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "0.10.0"
+url = "https://github.com/martinmoene/expected-lite/archive/v0.10.0.tar.gz"
+sha512 = "a5c2c3b8a2ad22938a2efaaa53fc110c0323e9c9cd384af1aaf74dc9f2e9d73451d9de1bfe6eb64546fb70853c006344bcedb09ccebbef6ea52fb10d857b1a45"
+cmake-args = ["-DEXPECTED_LITE_OPT_BUILD_TESTS=OFF", "-DEXPECTED_LITE_OPT_BUILD_EXAMPLES=OFF"]

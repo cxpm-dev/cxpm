@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/fakeit at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "fakeit"
+description = "FakeIt is a simple mocking framework for C++. It supports GCC, Clang and MS Visual C++."
+homepage = "https://github.com/eranpeer/FakeIt"
+cmake-package = "FakeIt"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "2.5.0"
+url = "https://github.com/eranpeer/FakeIt/archive/2.5.0.tar.gz"
+sha512 = "19ed2000837574598f72f28b42a4ecc7f3a7f46f69b744025521f6668da469fefbbf91f30d00460d3a7d72722fec2030d43365272953947bb530f04c707e5d65"
+cmake-args = ["-DENABLE_TESTING=OFF"]

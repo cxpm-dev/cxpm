@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/docopt at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "docopt"
+description = "Command line arguments parser that will make you smile (C++11 port)."
+cmake-package = "docopt"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "2025.10.3"
+url = "https://github.com/docopt/docopt.cpp/archive/05d507da0d153faff381f44968833ebffdc03447.tar.gz"
+sha512 = "7927231ede15c64c904694d107035a11275517adebfc90ad9843a7a590f95507372be280d1689b0b5e15cba0e9e8920aaf2634ddb864bfc64366f946290cbbd2"
+cmake-args = ["-DWITH_EXAMPLE=OFF", "-DWITH_TESTS=OFF", "-DUSE_BOOST_REGEX=OFF"]

@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/ixwebsocket at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "ixwebsocket"
+description = "Lightweight WebSocket Client and Server + HTTP Client and Server"
+homepage = "https://github.com/machinezone/IXWebSocket"
+cmake-package = "ixwebsocket"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "13.0.0"
+url = "https://github.com/machinezone/IXWebSocket/archive/v13.0.0.tar.gz"
+sha512 = "e4b25527397da6cab6f92568bc09263e25dda0f18e219443503eed9cf5b03ca52256f09bc1ca98c7c305b8933a8ab55f93d4a170e94d8911a5c280f3fe8a5c72"
+
+[version.msvc]
+unsupported = "its build fails with clang + Visual Studio (vcpkg patches it)"

@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/argh at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "argh"
+description = "Argh! A minimalist argument handler."
+homepage = "https://github.com/adishavit/argh"
+cmake-package = "argh"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.3.2"
+url = "https://github.com/adishavit/argh/archive/v1.3.2.tar.gz"
+sha512 = "66073718ef1fc31fbd0feb9daf366a2e28c759de44fb1882dc46a6d10f7a44635ae1155882dff916f55c51fad88bedebdfe361418f7669fac241feead68f2b5b"
+cmake-args = ["-DBUILD_TESTS=OFF", "-DBUILD_EXAMPLES=OFF"]

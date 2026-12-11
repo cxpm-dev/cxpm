@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/jansson at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "jansson"
+description = "Jansson is a C library for encoding, decoding and manipulating JSON data"
+homepage = "https://github.com/akheron/jansson"
+cmake-package = "jansson"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "2.15.1"
+url = "https://github.com/akheron/jansson/archive/v2.15.1.tar.gz"
+sha512 = "233f154e1f55f395bffa7c946e56995913248138541fa093abc5317a23096d1f58b8e594fcff94918d0db2f15a96652554bb429949661534b65d0569c29b52d9"
+cmake-args = ["-DJANSSON_EXAMPLES=OFF", "-DJANSSON_WITHOUT_TESTS=ON", "-DJANSSON_BUILD_DOCS=OFF", "-DJANSSON_INSTALL_CMAKE_DIR:STRING=share/jansson"]
