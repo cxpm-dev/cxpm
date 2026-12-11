@@ -313,9 +313,9 @@ next), `cxpm dist` / cross-compiling, `[scripts]`, output polish.
 
 ## Registry growth (2026-12-10/11)
 
-34 recipes. Full registry check (run 48851237841): all pass on Linux gcc, Linux clang and
-Windows (debug + `--release` + export to plain CMake each); macOS re-run pending (GitHub
-macOS runners are often unavailable; rerun with `gh run rerun <id> --failed`).
+34 recipes. Full registry check (run 48851237841): all pass on Linux gcc, Linux clang,
+macOS and Windows (debug + `--release` + export to plain CMake each). GitHub's macOS
+runners are often unavailable; rerun a cancelled job with `gh run rerun <id> --failed`.
 
 Features added for them:
 - CMake usage probe (`cmake::probe_usage`, cached as `<prefix>/.cxpm-usage-v2`): registry
