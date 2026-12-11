@@ -27,9 +27,10 @@ dependencies = { mbedtls = "^4" }
 cmake-args = ["-DCURL_USE_SCHANNEL=ON"]
 without = ["mbedtls"]
 
+# macOS: /etc/ssl/cert.pem is stale (no "SSL.com TLS ECC Root CA 2022", used by
+# Cloudflare), and the keychain (USE_APPLE_SECTRUST) needs OpenSSL or GnuTLS.
 [version.macos]
-# macOS's certificate bundle (curl doesn't find it on its own with Mbed TLS).
-cmake-args = ["-DCURL_USE_MBEDTLS=ON", "-DCURL_CA_BUNDLE=/etc/ssl/cert.pem"]
+unsupported = "HTTPS certificate checks need the system keychain on macOS, which needs OpenSSL; cxpm can't build OpenSSL yet"
 
 [version.linux]
 cmake-args = ["-DCURL_USE_MBEDTLS=ON"]
