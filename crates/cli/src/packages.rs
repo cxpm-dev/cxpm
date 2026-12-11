@@ -132,7 +132,8 @@ pub fn generate(project: &Project, deps: &Deps) -> Result<Option<PathBuf>> {
             vec![Imported {
                 name: name.clone(),
                 library: None,
-                link: vec![],
+                // System libraries its recipe names (CMake takes `ws2_32`).
+                link: deps.system_links.get(name).cloned().unwrap_or_default(),
             }],
         ));
     }

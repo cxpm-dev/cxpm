@@ -55,6 +55,10 @@ pub struct OsSettings {
     /// Set when this version doesn't build on this OS: why, shown to users.
     #[serde(default)]
     pub unsupported: Option<String>,
+    /// System libraries to link (`ws2_32`), for packages that can't say so
+    /// themselves (header-only ones).
+    #[serde(default)]
+    pub link: Vec<String>,
 }
 
 /// System requirements, per OS (`[system.linux]`). Only Linux needs them so
@@ -121,6 +125,9 @@ pub struct Release {
     pub macos: Option<OsSettings>,
     #[serde(default)]
     pub linux: Option<OsSettings>,
+    /// Windows with MinGW (gcc): applied after `[version.windows]`.
+    #[serde(default)]
+    pub mingw: Option<OsSettings>,
     /// The folder inside the download to use as the package (its
     /// `CMakeLists.txt` or headers), e.g. `build/cmake`. `/`-separated.
     #[serde(default)]
@@ -248,37 +255,52 @@ impl Package {
 }
 
 impl Release {
-    /// `cmake-args` for building on `os` (`std::env::consts::OS`): the
-    /// common ones, then that OS's.
-    pub fn cmake_args_for(&self, os: &str) -> Vec<String> {
+    /// `cmake-args` for building on `platforms` (`["linux"]`, `["windows",
+    /// "mingw"]`, ...): the common ones, then each platform's.
+    pub fn cmake_args_for(&self, platforms: &[&str]) -> Vec<String> {
         let mut args = self.cmake_args.clone();
         args.extend(
-            self.os(os)
+            self.settings(platforms)
                 .into_iter()
                 .flat_map(|e| e.cmake_args.iter().cloned()),
         );
         args
     }
 
-    /// Why this version doesn't build on `os`, if it doesn't.
-    pub fn unsupported_on(&self, os: &str) -> Option<&str> {
-        self.os(os)?.unsupported.as_deref()
+    /// Why this version doesn't build on `platforms`, if it doesn't.
+    pub fn unsupported_on(&self, platforms: &[&str]) -> Option<&str> {
+        self.settings(platforms)
+            .into_iter()
+            .find_map(|e| e.unsupported.as_deref())
     }
 
-    /// Dependencies not needed on `os` (see [`OsSettings::without`]).
-    pub fn without_for(&self, os: &str) -> &[String] {
-        self.os(os)
-            .map(|e| e.without.as_slice())
-            .unwrap_or_default()
+    /// Dependencies not needed on `platforms` (see [`OsSettings::without`]).
+    pub fn without_for(&self, platforms: &[&str]) -> Vec<&String> {
+        self.settings(platforms)
+            .into_iter()
+            .flat_map(|e| e.without.iter())
+            .collect()
     }
 
-    fn os(&self, os: &str) -> Option<&OsSettings> {
-        match os {
-            "windows" => self.windows.as_ref(),
-            "macos" => self.macos.as_ref(),
-            "linux" => self.linux.as_ref(),
-            _ => None,
-        }
+    /// System libraries to link on `platforms`.
+    pub fn link_for(&self, platforms: &[&str]) -> Vec<String> {
+        self.settings(platforms)
+            .into_iter()
+            .flat_map(|e| e.link.iter().cloned())
+            .collect()
+    }
+
+    fn settings(&self, platforms: &[&str]) -> Vec<&OsSettings> {
+        platforms
+            .iter()
+            .filter_map(|p| match *p {
+                "windows" => self.windows.as_ref(),
+                "macos" => self.macos.as_ref(),
+                "linux" => self.linux.as_ref(),
+                "mingw" => self.mingw.as_ref(),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn semver(&self) -> semver::Version {
@@ -495,10 +517,34 @@ mod tests {
         .unwrap();
         let release = &r.get("curl").unwrap().versions[0];
         assert_eq!(
-            release.cmake_args_for("windows"),
+            release.cmake_args_for(&["windows"]),
             ["-DA=1", "-DTLS=schannel"]
         );
-        assert_eq!(release.cmake_args_for("linux"), ["-DA=1"]);
+        assert_eq!(release.cmake_args_for(&["linux"]), ["-DA=1"]);
+    }
+
+    #[test]
+    fn mingw_settings_add_to_windows_ones() {
+        let r = load(&[(
+            "net",
+            &pkg(
+                "net",
+                &format!(
+                    "version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"\n\n\
+                     [version.windows]\nlink = [\"ws2_32\"]\n\n\
+                     [version.mingw]\nlink = [\"mswsock\"]\nunsupported = \"why\"\n"
+                ),
+            ),
+        )])
+        .unwrap();
+        let release = &r.get("net").unwrap().versions[0];
+        assert_eq!(release.link_for(&["windows"]), ["ws2_32"]);
+        assert_eq!(
+            release.link_for(&["windows", "mingw"]),
+            ["ws2_32", "mswsock"]
+        );
+        assert_eq!(release.unsupported_on(&["windows"]), None);
+        assert_eq!(release.unsupported_on(&["windows", "mingw"]), Some("why"));
     }
 
     #[test]
@@ -511,8 +557,8 @@ mod tests {
         };
         let r = load(&[("curl", &pkg("curl", &block("tls")))]).unwrap();
         let release = &r.get("curl").unwrap().versions[0];
-        assert_eq!(release.without_for("windows"), ["tls"]);
-        assert!(release.without_for("linux").is_empty());
+        assert_eq!(release.without_for(&["windows"]), ["tls"]);
+        assert!(release.without_for(&["linux"]).is_empty());
         let err = load(&[("curl", &pkg("curl", &block("other")))]).unwrap_err();
         assert!(err.to_string().contains("isn't a dependency"), "{err}");
     }
