@@ -368,6 +368,26 @@ Before testers: MinGW job in the registry check; fix curl on macOS; private v0.3
 importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, polish
 (errors with fixes, progress line, `--json`, manifest stability promise), cxpm.dev site.
 
+## Toward v1.0: progress (2026-12-12, owner away, working through the list)
+
+- vcpkg importer (`scripts/import-vcpkg.py`): conservative conversion of ports (GitHub
+  archive, vcpkg's SHA-512 reused, patches dropped and noted, `unofficial-*` skipped).
+  Recipes may give `sha512` instead of `sha256`, and `cmake-package` without
+  `cmake-targets` (the probe links the package's IMPORTED_TARGETS of library type and
+  remembers them; export uses them). First batch: 48 of 60 imported, 42 pass on Linux;
+  branch `vcpkg-import`, checked on all four setups before merging.
+- Recipe settings per platform: `[version.mingw]` (on top of `[version.windows]`), `link`
+  (system libraries; also in generated CMake packages). asio links ws2_32/mswsock on
+  Windows; abseil is `unsupported` on MinGW (its code doesn't compile there).
+- Polish: `--json` for `search` and `doctor`; unknown packages also suggest `--git`;
+  README states the cxpm.toml/cxpm.lock stability promise from 1.0.
+- Ready for the owner (nothing published): `packaging/` (Scoop, winget, Homebrew tap, AUR
+  `cxpm-bin` in /opt/cxpm/bin because libxpm owns /usr/bin/cxpm) with
+  `scripts/package-manifests.sh` + `scripts/check-packaging.sh` (CI); `site/` (landing page,
+  llms.txt; Cloudflare Pages suggested).
+- Owner decisions pending: private v0.3.0 release / tester access; hosting the site;
+  repo public + v1.0 release; submitting packages; AUR install location.
+
 ## What's next (no phase assigned yet)
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
