@@ -1,4 +1,4 @@
-use crate::plan::{Plan, TargetKind, path_text};
+use crate::plan::{Plan, TargetKind, is_c_source, path_text};
 use crate::shell;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,23 @@ pub fn generate(plan: &Plan) -> String {
     );
     let _ = writeln!(s, "cflags = {}", quoted(&plan.flags.cflags));
     let _ = writeln!(s, "ldflags = {}", quoted(&plan.flags.ldflags));
+    // C sources (only written when there are some, so C++-only files stay as they were).
+    let has_c = plan
+        .targets
+        .iter()
+        .any(|t| t.sources.iter().any(|src| is_c_source(src)));
+    if has_c {
+        let _ = writeln!(
+            s,
+            "cc = {}",
+            escape_value(&shell::quote(&plan.cc, plan.windows))
+        );
+        let _ = writeln!(s, "c_cflags = {}", quoted(&plan.c_cflags()));
+        s.push_str(
+            "\nrule cc\n  command = $cc -MD -MF $out.d $c_cflags $warnings $includes -c $in -o $out\n  \
+             depfile = $out.d\n  deps = gcc\n  description = CC $in\n",
+        );
+    }
     s.push_str(
         "
 rule cxx
@@ -90,7 +107,8 @@ rule ar
         let mut objects = Vec::with_capacity(t.sources.len());
         for src in &t.sources {
             let obj = escape_path(&t.object_for(src));
-            let _ = writeln!(s, "build {obj}: cxx {}", escape_path(&t.input_for(src)));
+            let rule = if is_c_source(src) { "cc" } else { "cxx" };
+            let _ = writeln!(s, "build {obj}: {rule} {}", escape_path(&t.input_for(src)));
             if t.warnings {
                 let _ = writeln!(s, "  warnings = {}", crate::plan::WARNINGS.join(" "));
             }
@@ -167,6 +185,7 @@ mod tests {
     fn sample_plan() -> Plan {
         Plan {
             cxx: "c++".into(),
+            cc: "cc".into(),
             build_dir: "build/debug".into(),
             flags: Flags {
                 cflags: vec!["-std=c++20".into(), "-O0".into(), "-g".into()],
@@ -200,6 +219,44 @@ mod tests {
     #[test]
     fn lib_and_bin() {
         insta::assert_snapshot!(generate(&sample_plan()));
+    }
+
+    #[test]
+    fn c_sources_use_the_c_compiler_without_the_cxx_standard() {
+        let mut p = sample_plan();
+        p.targets[0].sources.push("lib/sqlite3.c".into());
+        let ninja = generate(&p);
+        assert!(ninja.contains("cc = cc\nc_cflags = -O0 -g\n"), "{ninja}");
+        assert!(
+            ninja.contains(
+                "command = $cc -MD -MF $out.d $c_cflags $warnings $includes -c $in -o $out"
+            ),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains("build build/debug/obj/mathlib/lib/sqlite3.c.o: cc lib/sqlite3.c"),
+            "{ninja}"
+        );
+        assert!(
+            ninja.contains("build build/debug/obj/mathlib/lib/add.cpp.o: cxx lib/add.cpp"),
+            "{ninja}"
+        );
+        // Without C sources nothing changes.
+        assert!(!generate(&sample_plan()).contains("rule cc"));
+    }
+
+    #[test]
+    fn c_compiler_matches_the_cxx_compiler() {
+        use crate::plan::c_compiler;
+        assert_eq!(c_compiler("clang++"), "clang");
+        assert_eq!(c_compiler("clang++-19"), "clang-19");
+        assert_eq!(c_compiler("/usr/bin/g++-14"), "/usr/bin/gcc-14");
+        assert_eq!(c_compiler("x86_64-linux-gnu-g++"), "x86_64-linux-gnu-gcc");
+        assert_eq!(c_compiler("c++"), "cc");
+        assert_eq!(
+            c_compiler(r"C:\LLVM\bin\clang++.exe"),
+            r"C:\LLVM\bin\clang.exe"
+        );
     }
 
     #[test]

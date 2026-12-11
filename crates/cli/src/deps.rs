@@ -227,7 +227,26 @@ fn prepare(
     for name in resolution.order.iter().rev() {
         let dir = &dirs[name];
         let pin = resolution.lock.find(name).and_then(|p| p.pin.clone());
-        if let Some(m) = read_manifest(dir)? {
+        let release = resolution
+            .lock
+            .find(name)
+            .and_then(|p| p.source.strip_prefix("registry+")?.rsplit_once('@'))
+            .and_then(|(_, v)| registry.get(name)?.release(&v.parse().ok()?));
+        if let Some(release) = release.filter(|r| !r.sources.is_empty()) {
+            // The recipe says what to compile (no usable build system upstream).
+            native.push(vec![TargetSpec {
+                name: name.clone(),
+                kind: TargetKind::Lib,
+                root: dir.clone(),
+                package: Some(name.clone()),
+                sources: release.sources.clone(),
+                include: if release.include.is_empty() {
+                    vec![".".into()]
+                } else {
+                    release.include.clone()
+                },
+            }]);
+        } else if let Some(m) = read_manifest(dir)? {
             native.push(lib_targets(name, dir, &m)?);
         } else if dir.join("CMakeLists.txt").is_file() {
             let version = compiler_version.get_or_insert_with(|| compiler_id(&project.cxx));

@@ -62,6 +62,8 @@ pub const WARNINGS: &[&str] = &["-Wall", "-Wextra"];
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub cxx: String,
+    /// The C compiler, for `.c` sources (see [`c_compiler`]).
+    pub cc: String,
     pub build_dir: PathBuf,
     pub flags: Flags,
     pub targets: Vec<PlannedTarget>,
@@ -122,7 +124,41 @@ impl PlannedTarget {
     }
 }
 
+/// The C compiler that goes with a C++ compiler: `clang++` -> `clang`,
+/// `g++-14` -> `gcc-14`, `c++` -> `cc`. Callers let `$CC` override it.
+pub fn c_compiler(cxx: &str) -> String {
+    let (dir, file) = match cxx.rfind(['/', '\\']) {
+        Some(i) => cxx.split_at(i + 1),
+        None => ("", cxx),
+    };
+    let file = if let Some(rest) = file.strip_prefix("clang++") {
+        format!("clang{rest}")
+    } else if let Some((before, after)) = file.split_once("g++") {
+        format!("{before}gcc{after}")
+    } else if let Some((before, after)) = file.split_once("c++") {
+        format!("{before}cc{after}")
+    } else {
+        file.to_string()
+    };
+    format!("{dir}{file}")
+}
+
+/// Whether `source` is C (compiled with the C compiler), not C++.
+pub fn is_c_source(source: &Path) -> bool {
+    source.extension().is_some_and(|e| e == "c")
+}
+
 impl Plan {
+    /// Compile flags for C sources: the C++ ones without the C++ standard.
+    pub fn c_cflags(&self) -> Vec<String> {
+        self.flags
+            .cflags
+            .iter()
+            .filter(|f| !f.starts_with("-std=c++") && !f.starts_with("-std=gnu++"))
+            .cloned()
+            .collect()
+    }
+
     /// Planned libraries in link order (project first, then dependencies).
     pub fn lib_outputs(&self) -> impl Iterator<Item = &Path> {
         self.targets
@@ -139,8 +175,15 @@ impl Plan {
             for src in &t.sources {
                 let input = t.input_for(src);
                 let obj = t.object_for(src);
-                let mut args = vec![self.cxx.clone()];
-                args.extend(self.flags.cflags.iter().cloned());
+                let mut args = if is_c_source(src) {
+                    let mut a = vec![self.cc.clone()];
+                    a.extend(self.c_cflags());
+                    a
+                } else {
+                    let mut a = vec![self.cxx.clone()];
+                    a.extend(self.flags.cflags.iter().cloned());
+                    a
+                };
                 if t.warnings {
                     args.extend(WARNINGS.iter().map(|w| w.to_string()));
                 }
@@ -231,6 +274,7 @@ pub fn plan(
 
     Ok(Plan {
         cxx: cxx.to_string(),
+        cc: c_compiler(cxx),
         build_dir,
         flags: {
             let mut f = native::translate(cfg);

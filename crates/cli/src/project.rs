@@ -36,6 +36,8 @@ pub struct Project {
     pub cfg: BuildConfig,
     /// C++ compiler: `$CXX`, or `c++`.
     pub cxx: String,
+    /// C compiler for `.c` sources: `$CC`, or the one that goes with `cxx`.
+    pub cc: String,
     /// `cxpm run file.cpp`: the one file this hidden project builds.
     pub script: Option<PathBuf>,
 }
@@ -82,6 +84,9 @@ impl Project {
             manifest,
             backend,
             cfg,
+            cc: env::var("CC").unwrap_or_else(|_| {
+                cxpm_build::c_compiler(&env::var("CXX").unwrap_or_else(|_| "c++".to_string()))
+            }),
             cxx: env::var("CXX").unwrap_or_else(|_| "c++".to_string()),
             script: None,
         }

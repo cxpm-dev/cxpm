@@ -10,6 +10,9 @@ contributing.
   (`src/**/*.cpp`, or the globs of each target), writes a `build.ninja` into
   `build/<debug|release>/` and runs ninja. A build where nothing changed takes
   about 10 ms.
+- `.c` files are compiled as C with the C compiler (`$CC`, or the one that
+  goes with the C++ compiler: `clang++` -> `clang`, `g++` -> `gcc`), with the
+  same flags minus the C++ standard.
 - Every program and test links every library in the project, and every
   library's `include` folders are visible to every target.
 - **ninja:** cxpm uses the `ninja` on your `PATH`. Without one, it downloads
@@ -72,7 +75,12 @@ continues. Sources of `path` dependencies aren't watched.
     recipe's targets and reads the include folders, defines and link line from
     what CMake generated (cached next to the library). Other libraries are used
     through their pkg-config file, or else the files they installed;
+  - its recipe lists `sources` (libraries with no usable build system, like
+    sqlite's amalgamation or imgui): compiled inside your build, like a cxpm
+    library;
   - otherwise it's header-only (its `include/` folder, or its root).
+- A recipe's `subdir` points into the download, for libraries whose
+  `CMakeLists.txt` lives in a subfolder (`build/cmake`).
 - **Versions** follow Cargo/npm rules: `"11"` = `"^11"` = at least 11.0.0,
   below 12. cxpm picks the newest versions that satisfy everyone, preferring
   the ones in `cxpm.lock`.
