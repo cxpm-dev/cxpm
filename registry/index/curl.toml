@@ -15,6 +15,9 @@ cmake-args = [
     "-DBUILD_MISC_DOCS=OFF", "-DENABLE_CURL_MANUAL=OFF", "-DCURL_USE_OPENSSL=OFF",
     "-DCURL_USE_LIBPSL=OFF", "-DCURL_USE_LIBSSH2=OFF", "-DUSE_LIBIDN2=OFF", "-DUSE_NGHTTP2=OFF",
     "-DCURL_ZLIB=OFF", "-DCURL_BROTLI=OFF", "-DCURL_ZSTD=OFF", "-DCURL_DISABLE_LDAP=ON",
+    # Find mbedtls as CMake targets (not pkg-config names), so curl's own
+    # package brings them along for its users.
+    "-DCURL_USE_PKGCONFIG=OFF", "-DCURL_USE_CMAKECONFIG=ON",
 ]
 # Mbed TLS everywhere but Windows, which has its own TLS (Schannel) and
 # certificate store. Elsewhere curl finds the system's certificate bundle.
@@ -22,6 +25,7 @@ dependencies = { mbedtls = "^4" }
 
 [version.windows]
 cmake-args = ["-DCURL_USE_SCHANNEL=ON"]
+without = ["mbedtls"]
 
 [version.macos]
 cmake-args = ["-DCURL_USE_MBEDTLS=ON"]

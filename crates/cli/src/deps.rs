@@ -224,7 +224,24 @@ fn prepare(
     let mut native = Vec::new();
     let mut link: Vec<(Vec<PathBuf>, Vec<String>)> = Vec::new();
     let mut compiler_version = None;
+    // Dependencies no package needs on this OS (`without`), unless the
+    // project asks for them itself.
+    let roots = root_dependencies(&project.manifest);
+    let skip: Vec<&String> = resolution
+        .order
+        .iter()
+        .filter_map(|name| {
+            let p = resolution.lock.find(name)?;
+            let (_, v) = p.source.strip_prefix("registry+")?.rsplit_once('@')?;
+            registry.get(name)?.release(&v.parse().ok()?)
+        })
+        .flat_map(|r| r.without_for(std::env::consts::OS))
+        .filter(|name| !roots.contains_key(*name))
+        .collect();
     for name in resolution.order.iter().rev() {
+        if skip.contains(&name) {
+            continue;
+        }
         if cfg!(target_os = "linux")
             && let Some(libs) = registry.get(name).and_then(|p| p.system.linux.as_ref())
             && let Some(warning) = crate::system::check(name, libs)
@@ -330,6 +347,17 @@ fn prepare(
     for (libs, args) in link.into_iter().rev() {
         deps.prebuilt.libs.extend(libs);
         deps.prebuilt.link.extend(args);
+    }
+    // Some packages name other packages' libraries as plain `-lname` (curl:
+    // `-lmbedtls`) without saying where they are: search every dependency's
+    // lib folder. `-L` applies to every `-l`, wherever it stands.
+    for prefix in &deps.cmake_prefixes {
+        let lib = prefix.join("lib");
+        if lib.is_dir() {
+            deps.prebuilt
+                .link
+                .push(format!("-L{}", cxpm_build::path_text(&lib)));
+        }
     }
     Ok(deps)
 }
