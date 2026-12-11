@@ -122,6 +122,11 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
 
     let mut plan = cxpm_build::plan(root, &specs, &deps.prebuilt, &project.cfg, &project.cxx)?;
     plan.cc = project.cc.clone();
+    if project.cfg.mingw {
+        plan.flags
+            .ldflags
+            .extend(crate::project::mingw_link_extras(&project.cxx));
+    }
     let ninja_file = plan.build_dir.join("build.ninja");
     write_if_changed(&root.join(&ninja_file), &cxpm_build::generate_ninja(&plan))?;
 

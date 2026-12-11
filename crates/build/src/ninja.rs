@@ -92,6 +92,15 @@ rule ar
         .lib_outputs()
         .map(path_text)
         .chain(plan.extra_link.iter().cloned())
+        // Windows links read these from a response file, where `\` is an
+        // escape character; every Windows tool accepts `/`.
+        .map(|a| {
+            if plan.windows {
+                a.replace('\\', "/")
+            } else {
+                a
+            }
+        })
         .collect();
     if plan.link_group && lib_args.len() > 1 {
         lib_args.insert(0, "-Wl,--start-group".into());
@@ -291,6 +300,16 @@ mod tests {
             ninja.ends_with("default build/debug/libmathlib.a build/debug/app\n"),
             "{ninja}"
         );
+    }
+
+    #[test]
+    fn windows_link_arguments_use_forward_slashes() {
+        let mut p = sample_plan();
+        p.windows = true;
+        p.extra_link = vec![r"C:\deps\lib\mathlib.lib".into()];
+        let ninja = generate(&p);
+        assert!(ninja.contains("C:/deps/lib/mathlib.lib"), "{ninja}");
+        assert!(!ninja.contains(r"C:\deps"), "{ninja}");
     }
 
     #[test]
