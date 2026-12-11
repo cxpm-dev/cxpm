@@ -1,0 +1,23 @@
+{
+    "version": "@VERSION@",
+    "description": "All-in-one C++ toolchain: create, build, run, test and add libraries",
+    "homepage": "https://cxpm.dev",
+    "license": "Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/cxpm-dev/cxpm/releases/download/v@VERSION@/cxpm-x86_64-pc-windows-msvc.zip",
+            "hash": "@SHA_WINDOWS@"
+        }
+    },
+    "bin": "cxpm.exe",
+    "checkver": {
+        "github": "https://github.com/cxpm-dev/cxpm"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/cxpm-dev/cxpm/releases/download/v$version/cxpm-x86_64-pc-windows-msvc.zip"
+            }
+        }
+    }
+}
