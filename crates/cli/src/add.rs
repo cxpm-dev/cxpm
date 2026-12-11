@@ -126,7 +126,10 @@ fn pick_version(registry: &Registry, spec: &str) -> Result<(String, String)> {
         } else {
             format!("similar: {}", similar.join(", "))
         };
-        bail!("`{name}` is not in the registry ({hint})");
+        bail!(
+            "`{name}` is not in the registry ({hint}).\n  \
+             Any library on GitHub works too: cxpm add {name} --git <repository URL> --tag <version>"
+        );
     };
     match req {
         None => Ok((

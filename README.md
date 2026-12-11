@@ -430,6 +430,12 @@ local   = { path = "../local" }
 doctest = "2"
 ```
 
+### Stability
+
+From version 1.0, `cxpm.toml` and `cxpm.lock` stay readable by every later
+1.x version: new settings are only ever added, never renamed or removed. If a
+2.0 ever changes them, cxpm will tell you what to change.
+
 ### Environment variables
 
 | Variable | Effect |
