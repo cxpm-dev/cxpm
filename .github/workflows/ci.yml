@@ -1,9 +1,14 @@
 name: CI
 
+# macOS minutes cost 10x Linux on private repos: macOS runs weekly and when
+# started by hand (`gh workflow run ci.yml`), not on every push.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -15,12 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-          - os: macos-latest
-          - os: windows-latest          # LLVM clang + Visual Studio libraries
-          - os: windows-latest          # MinGW gcc (MSYS2 UCRT64), as many courses use
-            mingw: true
+        # ubuntu, windows (LLVM clang + Visual Studio libraries), windows with
+        # MinGW gcc (MSYS2 UCRT64, as many courses use); macOS when not a push.
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-latest"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true}]' || '[{"os":"ubuntu-latest"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true},{"os":"macos-latest"}]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
