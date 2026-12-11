@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/tabulate at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "tabulate"
+description = "Table maker for modern C++"
+homepage = "https://github.com/p-ranav/tabulate"
+cmake-package = "tabulate"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "2.2.0"
+url = "https://github.com/p-ranav/tabulate/archive/v2.2.tar.gz"
+sha512 = "bebea94c524e905332a05f58117074ef3897e8c3cfd15dc297098549acaca79778b3648cc6bd30f298328b7805429d7f41642a75b9dbc725e3a37058ccf5660a"
+cmake-args = ["-Dtabulate_BUILD_TESTS=OFF", "-DSAMPLES=OFF"]

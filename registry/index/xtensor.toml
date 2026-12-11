@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/xtensor at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "xtensor"
+description = "C++ tensors with broadcasting and lazy computing"
+homepage = "https://github.com/xtensor-stack/xtensor"
+cmake-package = "xtensor"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "0.27.2"
+url = "https://github.com/xtensor-stack/xtensor/archive/0.27.2.tar.gz"
+sha512 = "8671859e831c4eab9aff91273fb71deca1380f4e4cb64ce69aa8937464166906f259d3cd27aa5ddd969d7ced136f3306b6ce7daf8d09486bf0d45f299e8a7061"
+cmake-args = ["-DXTENSOR_ENABLE_ASSERT=OFF", "-DXTENSOR_CHECK_DIMENSION=OFF", "-DBUILD_TESTS=OFF", "-DBUILD_BENCHMARK=OFF", "-DDOWNLOAD_GTEST=OFF", "-DDOWNLOAD_GBENCHMARK=OFF", "-DDEFAULT_COLUMN_MAJOR=OFF", "-DDISABLE_VS2017=OFF"]
+dependencies = { nlohmann-json = "*", xtl = "*" }

@@ -1,0 +1,11 @@
+# Imported from vcpkg (ports/flecs at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "flecs"
+description = "A fast entity component system (ECS) for C & C++"
+homepage = "https://github.com/SanderMertens/flecs"
+cmake-package = "flecs"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "4.2.0"
+url = "https://github.com/SanderMertens/flecs/archive/v4.2.0.tar.gz"
+sha512 = "875afea913247fe40a812bfd570e9091280e356f760e57d9aa02d93af1478e307650f5c4fcaf7938eec729b46aa82d9f845d5591a3b3956f9c70a087349e7a69"

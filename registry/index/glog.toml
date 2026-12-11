@@ -1,0 +1,14 @@
+# Imported from vcpkg (ports/glog at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "glog"
+description = "C++ implementation of the Google logging module"
+homepage = "https://github.com/google/glog"
+cmake-package = "glog"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "0.7.1"
+url = "https://github.com/google/glog/archive/v0.7.1.tar.gz"
+sha512 = "2dabac87d44e4fe58beceb31b22be732b47df84c22f1af8c0e7d0f262de939889de1f16025c1256539f2833ef3393bc92034e983aa2886752bb8705801a68630"
+# Without gflags (not in the registry): command-line flags for glog are off.
+cmake-args = ["-DBUILD_TESTING=OFF", "-DWITH_PKGCONFIG=ON", "-DWITH_GFLAGS=OFF"]

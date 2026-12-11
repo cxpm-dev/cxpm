@@ -390,6 +390,8 @@ fn unsupported_on_this_os_is_said_plainly() {
     // "windows", "linux", ...; with MinGW: "Windows with MinGW".
     let on = if mingw() {
         "Windows with MinGW".to_string()
+    } else if cfg!(windows) {
+        "Windows with clang".to_string()
     } else {
         std::env::consts::OS.to_string()
     };
