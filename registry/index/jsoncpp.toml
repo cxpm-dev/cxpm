@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/jsoncpp at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "jsoncpp"
+description = "JsonCpp is a C++ library that allows manipulating JSON values, including serialization and deserialization to and from s"
+homepage = "https://github.com/open-source-parsers/jsoncpp"
+cmake-package = "jsoncpp"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.9.8"
+url = "https://github.com/open-source-parsers/jsoncpp/archive/1.9.8.tar.gz"
+sha512 = "849957d9c87edc1d375698a9ea2709b7304cabc2b05ba180dc09f68653e32316e1ae4fe0108ab63ec7b56d255ccbc6ccf8715cf8396c1438edda775bec74b05b"
+cmake-args = ["-DJSONCPP_WITH_CMAKE_PACKAGE=ON", "-DJSONCPP_WITH_PKGCONFIG_SUPPORT=ON", "-DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF", "-DJSONCPP_WITH_TESTS=OFF", "-DJSONCPP_WITH_EXAMPLE=OFF", "-DBUILD_OBJECT_LIBS=OFF"]

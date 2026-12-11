@@ -1,0 +1,13 @@
+# Imported from vcpkg (ports/xsimd at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "xsimd"
+description = "Modern, portable C++ wrappers for SIMD intrinsics"
+homepage = "https://github.com/xtensor-stack/xsimd"
+cmake-package = "xsimd"
+cmake-find-args = ["CONFIG"]
+# vcpkg patches this port; cxpm builds it unpatched.
+
+[[version]]
+version = "14.3.0"
+url = "https://github.com/xtensor-stack/xsimd/archive/14.3.0.tar.gz"
+sha512 = "a8ba9b60eb12fcd8af63af2ec0184cb44c4fd92774fd16ad370505c6b793727d4da917b72ee993174adb51f5fa6c0b0aee74bfb8b16db37ae201e916b9a6c91d"
+cmake-args = ["-DBUILD_TESTS=OFF"]

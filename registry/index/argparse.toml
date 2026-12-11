@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/argparse at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "argparse"
+description = "Argument parser for modern C++"
+homepage = "https://github.com/p-ranav/argparse"
+cmake-package = "argparse"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "3.2.0"
+url = "https://github.com/p-ranav/argparse/archive/v3.2.tar.gz"
+sha512 = "83bebae6fd022c729bc589942a2aba7d601948a93eff3c170352885ab95a30fc7d0ff15a2f42fc935ee6c2db18f4a70ecd855a45af5f37383f77745271f01d78"
+cmake-args = ["-DARGPARSE_BUILD_TESTS=OFF"]

@@ -94,11 +94,14 @@ impl Project {
         }
     }
 
-    /// Recipe settings that apply here: the OS, plus `mingw` with MinGW.
+    /// Recipe settings that apply here: the OS, plus on Windows `mingw` or
+    /// `msvc` (clang with the Visual Studio libraries).
     pub fn platforms(&self) -> Vec<&'static str> {
         let mut p = vec![env::consts::OS];
         if self.cfg.mingw {
             p.push("mingw");
+        } else if cfg!(windows) {
+            p.push("msvc");
         }
         p
     }

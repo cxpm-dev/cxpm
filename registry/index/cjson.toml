@@ -1,0 +1,12 @@
+# Imported from vcpkg (ports/cjson at 22b162da8acb) by scripts/import-vcpkg.py.
+name = "cjson"
+description = "Ultralightweight JSON parser in ANSI C"
+homepage = "https://github.com/DaveGamble/cJSON"
+cmake-package = "cJSON"
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "1.7.19"
+url = "https://github.com/DaveGamble/cJSON/archive/v1.7.19.tar.gz"
+sha512 = "7b22bdd05b8e0bf8b24ab79db128dbab9f8c2c167f4b1d3073922b8ff1e0f0e8917322283d6d4091002f014f42692984f4f641761f05965d3b66fb3eca14dc46"
+cmake-args = ["-DBUILD_SHARED_AND_STATIC_LIBS=OFF", "-DCJSON_OVERRIDE_BUILD_SHARED_LIBS=OFF", "-DENABLE_TARGET_EXPORT=ON", "-DENABLE_CJSON_TEST=OFF", "-DENABLE_CUSTOM_COMPILER_FLAGS=OFF", "-DENABLE_FUZZING=OFF", "-DCMAKE_POLICY_DEFAULT_CMP0057=NEW"]
