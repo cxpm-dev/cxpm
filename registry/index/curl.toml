@@ -1,0 +1,30 @@
+name = "curl"
+description = "libcurl: HTTP(S) and more (TLS: Mbed TLS; Windows: the OS's own TLS)"
+homepage = "https://curl.se/libcurl/"
+cmake-package = "CURL"
+cmake-find-args = ["CONFIG"]
+cmake-targets = ["CURL::libcurl"]
+
+[[version]]
+version = "8.24.0"
+url = "https://github.com/curl/curl/archive/refs/tags/curl-8_24_0.tar.gz"
+sha256 = "889729e3d720d3d50aecc11a7f28ad9a84d7eb32fa548e78f212640ac47f4932"
+# A library only, without optional dependencies cxpm doesn't provide (yet).
+cmake-args = [
+    "-DBUILD_CURL_EXE=OFF", "-DBUILD_STATIC_LIBS=ON", "-DBUILD_LIBCURL_DOCS=OFF",
+    "-DBUILD_MISC_DOCS=OFF", "-DENABLE_CURL_MANUAL=OFF", "-DCURL_USE_OPENSSL=OFF",
+    "-DCURL_USE_LIBPSL=OFF", "-DCURL_USE_LIBSSH2=OFF", "-DUSE_LIBIDN2=OFF", "-DUSE_NGHTTP2=OFF",
+    "-DCURL_ZLIB=OFF", "-DCURL_BROTLI=OFF", "-DCURL_ZSTD=OFF", "-DCURL_DISABLE_LDAP=ON",
+]
+# Mbed TLS everywhere but Windows, which has its own TLS (Schannel) and
+# certificate store. Elsewhere curl finds the system's certificate bundle.
+dependencies = { mbedtls = "^4" }
+
+[version.windows]
+cmake-args = ["-DCURL_USE_SCHANNEL=ON"]
+
+[version.macos]
+cmake-args = ["-DCURL_USE_MBEDTLS=ON"]
+
+[version.linux]
+cmake-args = ["-DCURL_USE_MBEDTLS=ON"]

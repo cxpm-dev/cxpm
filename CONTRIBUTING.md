@@ -99,6 +99,9 @@ cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/doc
 # sources = ["sqlite3.c"]                          # no usable build system: cxpm compiles these
 # include = ["."]                                  # their include folders (default: the package folder)
 # dependencies = { other = "^1" }                  # other registry packages
+
+# [version.windows]                                # extra cmake-args on one OS (also .macos, .linux)
+# cmake-args = ["-DCURL_USE_SCHANNEL=ON"]
 ```
 
 Libraries that need system libraries on Linux (X11, Wayland, OpenGL) list them,
