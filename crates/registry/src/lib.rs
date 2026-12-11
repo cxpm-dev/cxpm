@@ -47,6 +47,11 @@ pub struct OsSettings {
     /// Added after the version's `cmake-args`.
     #[serde(default, rename = "cmake-args")]
     pub cmake_args: Vec<String>,
+    /// Dependencies this OS doesn't need (curl uses Windows' own TLS, not
+    /// mbedtls). Still resolved and locked, so `cxpm.lock` is the same on
+    /// every OS; just not built or linked, unless the project asks for them.
+    #[serde(default)]
+    pub without: Vec<String>,
 }
 
 /// System requirements, per OS (`[system.linux]`). Only Linux needs them so
@@ -240,15 +245,29 @@ impl Release {
     /// `cmake-args` for building on `os` (`std::env::consts::OS`): the
     /// common ones, then that OS's.
     pub fn cmake_args_for(&self, os: &str) -> Vec<String> {
-        let extra = match os {
+        let mut args = self.cmake_args.clone();
+        args.extend(
+            self.os(os)
+                .into_iter()
+                .flat_map(|e| e.cmake_args.iter().cloned()),
+        );
+        args
+    }
+
+    /// Dependencies not needed on `os` (see [`OsSettings::without`]).
+    pub fn without_for(&self, os: &str) -> &[String] {
+        self.os(os)
+            .map(|e| e.without.as_slice())
+            .unwrap_or_default()
+    }
+
+    fn os(&self, os: &str) -> Option<&OsSettings> {
+        match os {
             "windows" => self.windows.as_ref(),
             "macos" => self.macos.as_ref(),
             "linux" => self.linux.as_ref(),
             _ => None,
-        };
-        let mut args = self.cmake_args.clone();
-        args.extend(extra.into_iter().flat_map(|e| e.cmake_args.iter().cloned()));
-        args
+        }
     }
 
     pub fn semver(&self) -> semver::Version {
@@ -284,6 +303,18 @@ impl Release {
                 }
             }
             _ => return Err("needs either `url` + `sha256`, or `git` + `rev`".into()),
+        }
+        for settings in [&self.windows, &self.macos, &self.linux]
+            .into_iter()
+            .flatten()
+        {
+            for name in &settings.without {
+                if !self.dependencies.contains_key(name) {
+                    return Err(format!(
+                        "`without` names `{name}`, which isn't a dependency"
+                    ));
+                }
+            }
         }
         if !self.include.is_empty() && self.sources.is_empty() {
             return Err(
@@ -444,6 +475,22 @@ mod tests {
             ["-DA=1", "-DTLS=schannel"]
         );
         assert_eq!(release.cmake_args_for("linux"), ["-DA=1"]);
+    }
+
+    #[test]
+    fn without_names_a_dependency() {
+        let block = |without: &str| {
+            format!(
+                "version = \"1.0.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"\ndependencies = {{ tls = \"^1\" }}\n\n\
+                 [version.windows]\nwithout = [\"{without}\"]\n"
+            )
+        };
+        let r = load(&[("curl", &pkg("curl", &block("tls")))]).unwrap();
+        let release = &r.get("curl").unwrap().versions[0];
+        assert_eq!(release.without_for("windows"), ["tls"]);
+        assert!(release.without_for("linux").is_empty());
+        let err = load(&[("curl", &pkg("curl", &block("other")))]).unwrap_err();
+        assert!(err.to_string().contains("isn't a dependency"), "{err}");
     }
 
     #[test]
