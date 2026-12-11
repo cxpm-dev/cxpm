@@ -560,7 +560,7 @@ fn cmake_usage(
         cmake::Role::Dependency,
         prefixes,
         None,
-        cfg!(windows),
+        cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
     let dir = prefix.parent().unwrap_or(prefix).join("usage-probe");
@@ -659,7 +659,7 @@ fn build_cmake_dep(
         cmake::Role::Dependency,
         dep_prefixes,
         Some(&prefix),
-        cfg!(windows),
+        cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
     args.extend(extra_args.iter().cloned());

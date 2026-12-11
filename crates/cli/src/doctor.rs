@@ -136,6 +136,15 @@ pub fn install_command(manager: Manager, missing: &[Tool]) -> Vec<String> {
             Manager::Winget => format!("winget install {list}"),
         });
     }
+    // The other Windows route, after the whole first one (MinGW is what many
+    // courses teach).
+    if manager == Manager::Winget && missing.contains(&Tool::Compiler) {
+        commands.push(
+            "Or use MinGW instead: winget install MSYS2.MSYS2, then in the \"MSYS2 UCRT64\" \
+             terminal: pacman -S mingw-w64-ucrt-x86_64-gcc, and add C:\\msys64\\ucrt64\\bin to PATH"
+                .to_string(),
+        );
+    }
     commands
 }
 
@@ -195,7 +204,7 @@ fn compiles(cxx: &str, flags: &[&str]) -> Result<(), String> {
         .arg(&src)
         .arg("-o")
         .arg(&exe);
-    if cfg!(windows) {
+    if cfg!(windows) && !crate::project::targets_mingw(cxx) {
         cmd.arg("-fms-runtime-lib=dll");
     }
     let out = cmd
@@ -248,6 +257,7 @@ pub fn doctor() -> Result<()> {
         .map_err(|e| format!("`{cxx}` {e} (set CXX to use another compiler)"))
         .and_then(|v| compiles(&cxx, &[]).map(|_| v));
     let compiler_ok = compiler.is_ok();
+    let mingw = cfg!(windows) && crate::project::targets_mingw(&cxx);
     let old_llvm = compiler
         .as_ref()
         .is_err_and(|e| e.contains("install a newer LLVM"));
@@ -261,7 +271,14 @@ pub fn doctor() -> Result<()> {
         need: Need::Required,
         result: compiler.map(|v| format!("{v} (`{cxx}`; compiles and runs a test program)")),
     });
-    if compiler_ok {
+    if compiler_ok && mingw {
+        checks.push(Check {
+            tool: None,
+            name: "sanitizers",
+            need: Need::Optional,
+            result: Err("not available with MinGW; debug builds run without them".into()),
+        });
+    } else if compiler_ok {
         // Windows: the flags cxpm's sanitized builds use there (see plan.rs).
         let flags: &[&str] = if cfg!(windows) {
             &[
@@ -474,6 +491,7 @@ mod tests {
         let win = install_command(Manager::Winget, &[Compiler, ClangFormat, Curl]);
         assert!(win[0].contains("Visual Studio Build Tools"));
         assert_eq!(win[1], "winget install LLVM.LLVM"); // compiler and clang-format: one package
+        assert!(win[2].starts_with("Or use MinGW instead"), "{win:?}");
         assert!(install_command(Manager::Apt, &[Sanitizers]).is_empty());
         assert_eq!(
             install_command(Manager::Winget, &[NewerLlvm]),

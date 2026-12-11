@@ -391,8 +391,8 @@ fn run_watch_rebuilds_on_change_and_survives_errors() {
 
 #[test]
 fn debug_builds_catch_memory_bugs_and_warn() {
-    if !have(&["ninja"]) {
-        return;
+    if !have(&["ninja"]) || mingw() {
+        return; // MinGW has no sanitizers; see mingw_programs_run_without_its_dlls
     }
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("bug");
@@ -496,8 +496,17 @@ fn doctor_passes_where_ci_has_every_tool() {
         "{}",
         stderr(&o)
     );
-    // Sanitized debug builds work on every CI system, Windows included.
-    assert!(stderr(&o).contains("ok      sanitizers"), "{}", stderr(&o));
+    // Sanitized debug builds work on every CI system, Windows included,
+    // except MinGW, which has no sanitizers.
+    if mingw() {
+        assert!(
+            stderr(&o).contains("not available with MinGW"),
+            "{}",
+            stderr(&o)
+        );
+    } else {
+        assert!(stderr(&o).contains("ok      sanitizers"), "{}", stderr(&o));
+    }
 }
 
 #[test]
@@ -547,4 +556,37 @@ fn c_sources_are_compiled_as_c() {
         .find(|e| e.contains("twice.c"))
         .unwrap();
     assert!(!entry.contains("-std=c++"), "{db}");
+}
+
+#[test]
+fn mingw_programs_run_without_its_dlls() {
+    if !have(&["ninja"]) || !mingw() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("portable");
+    assert_ok(&cxpm(tmp.path(), &["init", "portable"]));
+    // Uses libstdc++ and threads (winpthread): DLLs a MinGW program needs
+    // next to it unless they're linked in.
+    fs::write(
+        dir.join("src/main.cpp"),
+        "#include <iostream>\n#include <string>\n#include <thread>\n\
+         int main() { std::string s; std::thread t([&] { s = \"ok\"; }); t.join(); std::cout << s << '\\n'; }\n",
+    )
+    .unwrap();
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "ok\n");
+    // Run it with a PATH that has no MinGW on it: it still starts.
+    let exe = dir.join(exe("build/debug/portable"));
+    let out = std::process::Command::new(&exe)
+        .env("PATH", r"C:\Windows\System32;C:\Windows")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ok\n");
 }

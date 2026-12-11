@@ -63,6 +63,8 @@ impl Project {
             Some(BackendArg::Native) => Backend::Native,
             None => manifest.build.backend,
         };
+        let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
+        let mingw = cfg!(windows) && targets_mingw(&cxx);
         let cfg = BuildConfig {
             profile: if opts.release {
                 Profile::Release
@@ -76,18 +78,18 @@ impl Project {
             },
             lto: opts.lto,
             std: manifest.package.std.clone(),
-            sanitize: manifest.build.sanitize,
+            // MinGW's gcc ships no sanitizer runtimes.
+            sanitize: manifest.build.sanitize && !mingw,
             extra_args,
+            mingw,
         };
         Project {
             root,
             manifest,
             backend,
             cfg,
-            cc: env::var("CC").unwrap_or_else(|_| {
-                cxpm_build::c_compiler(&env::var("CXX").unwrap_or_else(|_| "c++".to_string()))
-            }),
-            cxx: env::var("CXX").unwrap_or_else(|_| "c++".to_string()),
+            cc: env::var("CC").unwrap_or_else(|_| cxpm_build::c_compiler(&cxx)),
+            cxx,
             script: None,
         }
     }
@@ -95,6 +97,22 @@ impl Project {
     pub fn build_dir(&self) -> PathBuf {
         self.root.join("build").join(self.cfg.profile.dir_name())
     }
+}
+
+/// Whether `cxx` builds for MinGW (`x86_64-w64-mingw32`, or clang's
+/// `x86_64-w64-windows-gnu`) rather than the Visual Studio libraries
+/// (`x86_64-pc-windows-msvc`). Asks the compiler: `-dumpmachine`.
+pub fn targets_mingw(cxx: &str) -> bool {
+    std::process::Command::new(cxx)
+        .arg("-dumpmachine")
+        .output()
+        .ok()
+        .is_some_and(|o| is_mingw_triple(&String::from_utf8_lossy(&o.stdout)))
+}
+
+pub fn is_mingw_triple(triple: &str) -> bool {
+    let t = triple.trim();
+    t.contains("mingw") || t.ends_with("windows-gnu")
 }
 
 pub fn find_root(start: &Path) -> Result<PathBuf> {
@@ -119,4 +137,17 @@ pub fn write_if_changed(path: &Path, contents: &str) -> Result<()> {
         fs::create_dir_all(parent)?;
     }
     fs::write(path, contents).with_context(|| format!("writing {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_mingw_triple;
+
+    #[test]
+    fn recognizes_mingw_targets() {
+        assert!(is_mingw_triple("x86_64-w64-mingw32\n"));
+        assert!(is_mingw_triple("x86_64-w64-windows-gnu"));
+        assert!(!is_mingw_triple("x86_64-pc-windows-msvc"));
+        assert!(!is_mingw_triple("x86_64-pc-linux-gnu"));
+    }
 }
