@@ -393,8 +393,14 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   `cxpm-bin` in /opt/cxpm/bin because libxpm owns /usr/bin/cxpm) with
   `scripts/package-manifests.sh` + `scripts/check-packaging.sh` (CI); `site/` (landing page,
   llms.txt; Cloudflare Pages suggested).
-- Owner decisions pending: private v0.3.0 release / tester access; hosting the site;
-  repo public + v1.0 release; submitting packages; AUR install location.
+- Owner decisions (2026-12-12): no private pre-release, testers (the friend) get v1.0 like
+  everyone else. Site on Cloudflare Pages, deployed by the manual `site` workflow
+  (`scripts/build-site.sh` adds install.sh/install.ps1 + `_headers`; `scripts/check-site.sh`
+  in CI). AUR stays in /opt/cxpm/bin.
+- Launch checklist (when the owner says go): Cloudflare Pages project `cxpm` + secrets
+  `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID`, custom domain cxpm.dev; repo public; bump to
+  1.0.0 and tag (release workflow); run `site`; switch README install commands to
+  `cxpm.dev/install.sh` / `install.ps1`; submit packaging manifests.
 
 ## What's next (no phase assigned yet)
 
