@@ -321,13 +321,17 @@ pub fn package_name(dir: &Path) -> String {
     }
 }
 
+/// The manifest for a folder without cxpm.toml, what was found, and the
+/// libraries (name, version) its includes name.
+pub type Implicit = (cxpm_manifest::Manifest, Existing, Vec<(String, String)>);
+
 /// What a folder without cxpm.toml builds as: its code as `detect` finds it,
 /// plus the registry libraries its includes name. `None` without code.
 pub fn implicit_manifest(
     dir: &Path,
     toolchain: Toolchain,
     registry: impl FnOnce() -> anyhow::Result<cxpm_registry::Registry>,
-) -> anyhow::Result<Option<(cxpm_manifest::Manifest, Existing, Vec<(String, String)>)>> {
+) -> anyhow::Result<Option<Implicit>> {
     use cxpm_manifest::{Dependency, DependencySource, Manifest, Target, TargetKind};
     let Some(found) = detect(dir, toolchain) else {
         return Ok(None);
