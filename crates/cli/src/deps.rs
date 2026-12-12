@@ -800,8 +800,34 @@ fn build_cmake_dep(
              cxpm.toml, e.g. cmake-args = [\"-D<OPTION>=OFF\"]"
         )
     })?;
+    if cfg!(windows) && !project.cfg.mingw {
+        plain_lib_names(&prefix.join("lib"));
+    }
     fs::write(&done, "")?;
     Ok(prefix)
+}
+
+/// Windows (Visual Studio libraries): static libraries named `X-static.lib`
+/// (SDL2, to not clash with a DLL's import library a static-only build
+/// doesn't have) also get the plain `X.lib`, the name old Find modules
+/// look for.
+fn plain_lib_names(lib: &Path) {
+    let Ok(entries) = fs::read_dir(lib) else {
+        return;
+    };
+    for path in entries.flatten().map(|e| e.path()) {
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        if let Some(base) = name.strip_suffix("-static.lib") {
+            let plain = lib.join(format!("{base}.lib"));
+            if !plain.exists() {
+                let _ = fs::copy(&path, &plain);
+            }
+        }
+    }
 }
 
 /// First line of `<cxx> --version`, so a compiler upgrade rebuilds dependencies.

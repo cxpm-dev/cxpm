@@ -175,7 +175,8 @@ fn default_compilers() {
             unsafe {
                 std::env::set_var(
                     "CCC_OVERRIDE_OPTIONS",
-                    "s/-std=c++11/-std=c++14/ s/-std=gnu++11/-std=gnu++14/",
+                    // Regular expressions (`+` escaped); `#` keeps clang quiet.
+                    r"# s/^-std=c\+\+11$/-std=c++14/ s/^-std=gnu\+\+11$/-std=gnu++14/",
                 );
             }
         }

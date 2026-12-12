@@ -22,6 +22,8 @@ pub struct CmakeDep {
     /// Needed by another dependency, not named in cxpm.toml: found only if
     /// that one didn't load it already.
     pub indirect: bool,
+    /// Compile definitions code using it needs, per platform (`msvc`, ...).
+    pub defines: Vec<(&'static str, String)>,
 }
 
 /// A target with its exact source files (relative to the project root).
@@ -93,6 +95,7 @@ pub fn export_cmake(force: bool) -> Result<()> {
             .or_else(|| generated_targets(name).map(|t| (format!("{name} CONFIG"), t))),
             dev,
             indirect: false,
+            defines: Vec::new(),
         })
         .collect();
 
@@ -119,7 +122,23 @@ pub fn export_cmake(force: bool) -> Result<()> {
             package: Some((find, targets)),
             dev: false,
             indirect: true,
+            defines: Vec::new(),
         });
+    }
+
+    // Definitions from the recipes (SDL2 on Windows clang), per platform.
+    let lock: Option<cxpm_resolve::Lockfile> = fs::read_to_string(&project.lock)
+        .ok()
+        .and_then(|t| t.parse().ok());
+    for d in &mut deps {
+        let release = lock
+            .as_ref()
+            .and_then(|l| l.find(&d.name))
+            .and_then(|p| p.source.strip_prefix("registry+")?.rsplit_once('@'))
+            .and_then(|(_, v)| registry.get(&d.name)?.release(&v.parse().ok()?));
+        if let Some(r) = release {
+            d.defines = r.defines_by_platform();
+        }
     }
 
     // Resolve the source globs to exact files, the way a build would.
@@ -237,6 +256,27 @@ pub fn cmake_lists(
          # (zs.lib on Windows) when asked for it. macOS's own zlib is shared only.\n\
          if(NOT APPLE)\n  set(ZLIB_USE_STATIC_LIBS ON)\nendif()"
     );
+    let mut defines: Vec<&(&str, String)> = Vec::new();
+    for d in deps {
+        for pd in &d.defines {
+            if !defines.contains(&pd) {
+                defines.push(pd);
+            }
+        }
+    }
+    for (platform, define) in defines {
+        let condition = match *platform {
+            "windows" => "WIN32",
+            "macos" => "APPLE",
+            "linux" => "CMAKE_SYSTEM_NAME STREQUAL \"Linux\"",
+            "mingw" => "MINGW",
+            _ => "WIN32 AND NOT MINGW",
+        };
+        let _ = writeln!(
+            s,
+            "if({condition})\n  add_compile_definitions({define})\nendif()"
+        );
+    }
 
     // Packages cxpm.toml names (sorted), then the ones they need, each
     // guarded by its first target: the package that needs it may have
@@ -421,18 +461,21 @@ mod tests {
                 package: Some(("fmt".into(), vec!["fmt::fmt".into()])),
                 dev: false,
                 indirect: false,
+                defines: Vec::new(),
             },
             CmakeDep {
                 name: "catch2".into(),
                 package: Some(("Catch2".into(), vec!["Catch2::Catch2WithMain".into()])),
                 dev: true,
                 indirect: false,
+                defines: Vec::new(),
             },
             CmakeDep {
                 name: "mylib".into(),
                 package: None,
                 dev: false,
                 indirect: false,
+                defines: Vec::new(),
             },
         ];
         insta::assert_snapshot!(cmake_lists(
@@ -482,6 +525,31 @@ mod tests {
         assert!(
             out.contains(
                 "target_link_libraries(game PRIVATE \"${CMAKE_CURRENT_SOURCE_DIR}/libs/glfw/lib/libglfw3.a\" opengl32 gdi32)"
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn recipe_defines_per_platform() {
+        let dep = CmakeDep {
+            name: "sdl2".into(),
+            package: Some(("SDL2".into(), vec!["SDL2::SDL2-static".into()])),
+            dev: false,
+            indirect: false,
+            defines: vec![("msvc", "__PRFCHWINTRIN_H".into())],
+        };
+        let out = cmake_lists(
+            "game",
+            "1.0",
+            "c++17",
+            &[target("game", TargetKind::Bin, &["main.cpp"], &[])],
+            &[dep],
+            &[],
+        );
+        assert!(
+            out.contains(
+                "if(WIN32 AND NOT MINGW)\n  add_compile_definitions(__PRFCHWINTRIN_H)\nendif()"
             ),
             "{out}"
         );

@@ -602,8 +602,24 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
             .map(Path::to_path_buf)
             .chain(["", "include", "inc", "src"].iter().map(|d| dir.join(d)))
             .collect();
-        for include in text.lines().filter_map(include_of) {
-            if windows && POSIX_ONLY.contains(&include.as_str()) && !posix.contains(&include) {
+        // How deep in #if blocks each line is: POSIX headers inside one
+        // (`#ifndef _WIN32`) are for other systems on purpose.
+        let mut depth = 0usize;
+        for line in text.lines() {
+            let directive = line.trim_start().strip_prefix('#').map(str::trim_start);
+            match directive {
+                Some(d) if d.starts_with("if") => depth += 1,
+                Some(d) if d.starts_with("endif") => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            let Some(include) = include_of(line) else {
+                continue;
+            };
+            if windows
+                && depth == 0
+                && POSIX_ONLY.contains(&include.as_str())
+                && !posix.contains(&include)
+            {
                 posix.push(include.clone());
             }
             if bases.iter().any(|b| b.join(&include).exists()) {
@@ -1085,7 +1101,8 @@ mod tests {
         let t = tree(&["Backend_impl.hpp", "include/Util/Math.h"]);
         fs::write(
             t.path().join("main.cpp"),
-            "#include \"Backend_Impl.hpp\"\n#include \"util/math.h\"\n#include <termios.h>\n#include <vector>\n",
+            "#include \"Backend_Impl.hpp\"\n#include \"util/math.h\"\n#include <termios.h>\n#include <vector>\n\
+             #ifndef _WIN32\n#include <poll.h>\n#endif\n",
         )
         .unwrap();
         let hints = failure_hints(t.path(), true);
@@ -1100,11 +1117,14 @@ mod tests {
                 "{hints:?}"
             );
         }
+        let last = hints.last().unwrap();
         assert!(
-            hints
-                .last()
-                .unwrap()
-                .contains("uses termios.h, which Windows doesn't have")
+            last.contains("uses termios.h, which Windows doesn't have"),
+            "{last}"
+        );
+        assert!(
+            !last.contains("poll.h"),
+            "guarded by #ifndef _WIN32: {last}"
         );
         assert!(
             failure_hints(t.path(), false)

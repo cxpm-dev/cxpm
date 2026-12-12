@@ -311,6 +311,12 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
+    // Vendored copies of GLFW (in many OpenGL tutorials) skip their example
+    // and test programs; projects without GLFW ignore these.
+    args.extend(
+        ["GLFW_BUILD_EXAMPLES", "GLFW_BUILD_TESTS", "GLFW_BUILD_DOCS"]
+            .map(|o| format!("-D{o}=OFF")),
+    );
     // Every library cxpm provided, at the end of every link line, and on
     // Windows the system libraries the code's #includes need (ws2_32).
     let group = !cfg!(target_os = "macos") && (!cfg!(windows) || project.cfg.mingw);

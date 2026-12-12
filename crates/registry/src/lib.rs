@@ -427,6 +427,22 @@ impl Release {
             .collect()
     }
 
+    /// Every platform's `defines`: (`windows`/`macos`/`linux`/`mingw`/`msvc`,
+    /// define), for exports that cover all platforms at once.
+    pub fn defines_by_platform(&self) -> Vec<(&'static str, String)> {
+        [
+            ("windows", &self.windows),
+            ("macos", &self.macos),
+            ("linux", &self.linux),
+            ("mingw", &self.mingw),
+            ("msvc", &self.msvc),
+        ]
+        .into_iter()
+        .filter_map(|(p, s)| Some((p, s.as_ref()?)))
+        .flat_map(|(p, s)| s.defines.iter().map(move |d| (p, d.clone())))
+        .collect()
+    }
+
     /// `defines` for `platforms`, in order.
     pub fn defines_for(&self, platforms: &[&str]) -> Vec<String> {
         self.settings(platforms)
