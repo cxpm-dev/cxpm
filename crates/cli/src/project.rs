@@ -59,15 +59,25 @@ impl Project {
     /// builds as `cxpm init` would set it up, without writing cxpm.toml.
     pub fn load_or_detect(opts: &BuildOpts, extra_args: Vec<String>) -> Result<Project> {
         let cwd = env::current_dir()?;
-        if find_root(&cwd).is_ok() || cwd.join("CMakeLists.txt").is_file() {
+        if find_root(&cwd).is_ok() {
             return Project::load(opts, extra_args);
+        }
+        if cwd.join("CMakeLists.txt").is_file() {
+            return Project::implicit_cmake(cwd, opts, extra_args);
         }
         let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
         let toolchain = crate::existing::Toolchain::current(&cxx);
         let found = crate::existing::implicit_manifest(&cwd, toolchain, || {
             crate::deps::registry(crate::deps::Refresh::IfOld)
         })?;
+        let other = crate::existing::other_build_system(&cwd);
         let Some((manifest, existing, libs)) = found else {
+            if let Some((what, how)) = other {
+                anyhow::bail!(
+                    "this folder builds with {what}, which cxpm can't use yet. \
+                     Build it with that: {how}"
+                );
+            }
             return Project::load(opts, extra_args);
         };
         let libs: Vec<String> = libs.iter().map(|(n, v)| format!("{n} {v}")).collect();
@@ -80,6 +90,9 @@ impl Project {
                 format!(" with {}", libs.join(", "))
             }
         );
+        if let Some((what, how)) = other {
+            eprintln!("  It also has {what}: if this build fails, try `{how}`.");
+        }
         let mut project = Project::new(cwd, manifest, opts, extra_args);
         project.lock = project
             .root
@@ -130,6 +143,48 @@ impl Project {
             script: None,
             lock: root_lock,
         }
+    }
+
+    /// A CMake project without cxpm.toml: built with its CMakeLists.txt, with
+    /// the registry libraries its `find_package` calls name.
+    fn implicit_cmake(cwd: PathBuf, opts: &BuildOpts, extra_args: Vec<String>) -> Result<Project> {
+        let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
+        let names = crate::existing::cmake_find_packages(&cwd);
+        let (libs, missing) = crate::existing::cmake_libraries(&registry, &names);
+        let mut manifest = Manifest::new_bin(&crate::existing::package_name(&cwd))?;
+        manifest.build.backend = Backend::Cmake;
+        for (lib, version) in &libs {
+            manifest.dependencies.insert(
+                lib.clone(),
+                cxpm_manifest::Dependency {
+                    source: cxpm_manifest::DependencySource::Registry {
+                        version: version.clone(),
+                    },
+                    cmake_args: Vec::new(),
+                },
+            );
+        }
+        let list: Vec<String> = libs.iter().map(|(n, v)| format!("{n} {v}")).collect();
+        eprintln!(
+            "No cxpm.toml here: building with CMakeLists.txt{}. `cxpm init` saves these settings.",
+            if list.is_empty() {
+                String::new()
+            } else {
+                format!(" and {}", list.join(", "))
+            }
+        );
+        if !missing.is_empty() {
+            eprintln!(
+                "  Not in cxpm's registry (install them yourself if the build needs them): {}",
+                missing.join(", ")
+            );
+        }
+        let mut project = Project::new(cwd, manifest, opts, extra_args);
+        project.lock = project
+            .root
+            .join("build")
+            .join(cxpm_resolve::LOCK_FILE_NAME);
+        Ok(project)
     }
 
     /// Recipe settings that apply here: the OS, plus on Windows `mingw` or

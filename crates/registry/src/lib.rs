@@ -216,6 +216,27 @@ impl Registry {
             .filter(|p| self.packages.contains_key(*p))
     }
 
+    /// The registry package `find_package(<name>)` finds: its recipe's
+    /// `cmake-package` (exact, then ignoring case), or for packages cxpm
+    /// generates (no `cmake-package`), the recipe name.
+    pub fn package_for_cmake(&self, name: &str) -> Option<&str> {
+        let find = |f: &dyn Fn(&Package) -> bool| {
+            self.packages
+                .values()
+                .find(|p| f(p))
+                .map(|p| p.name.as_str())
+        };
+        find(&|p| p.cmake_package.as_deref() == Some(name))
+            .or_else(|| {
+                find(&|p| {
+                    p.cmake_package
+                        .as_deref()
+                        .is_some_and(|c| c.eq_ignore_ascii_case(name))
+                })
+            })
+            .or_else(|| find(&|p| p.cmake_package.is_none() && p.name.eq_ignore_ascii_case(name)))
+    }
+
     /// Read `headers.txt` in `dir`, if there is one.
     fn with_headers_from(mut self, dir: &Path) -> Registry {
         if let Ok(text) = fs::read_to_string(dir.join(HEADERS_FILE)) {
@@ -793,5 +814,26 @@ mod tests {
                 "headers.txt: {include} -> unknown {package}"
             );
         }
+    }
+
+    #[test]
+    fn cmake_names_map_to_packages() {
+        let r = Registry::builtin();
+        assert_eq!(r.package_for_cmake("SDL3"), Some("sdl3"));
+        assert_eq!(r.package_for_cmake("fmt"), Some("fmt"));
+        assert_eq!(r.package_for_cmake("raylib"), Some("raylib"));
+        assert_eq!(r.package_for_cmake("EnTT"), Some("entt"));
+        assert_eq!(r.package_for_cmake("nlohmann_json"), Some("nlohmann-json"));
+        assert_eq!(r.package_for_cmake("glfw3"), Some("glfw"));
+        // Generated packages are named after the recipe.
+        assert_eq!(r.package_for_cmake("stb"), Some("stb"));
+        assert_eq!(r.package_for_cmake("OpenGL"), None);
+        assert_eq!(r.package_for_cmake("Boost"), None);
+        // No recipe claims a generic folder name as its package.
+        assert!(
+            r.packages
+                .values()
+                .all(|p| p.cmake_package.as_deref() != Some("cmake"))
+        );
     }
 }

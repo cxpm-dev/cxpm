@@ -62,7 +62,16 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
             text.push_str(&format!("{lib} = \"{version}\"\n"));
         }
         text.push_str(&targets_text(&name, found));
-    } else if !use_cmake {
+    } else if use_cmake {
+        // Libraries its find_package calls name (`find_package(SDL3)`).
+        let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
+        let names = crate::existing::cmake_find_packages(&dir);
+        let (found, _) = crate::existing::cmake_libraries(&registry, &names);
+        for (lib, version) in &found {
+            text.push_str(&format!("{lib} = \"{version}\"\n"));
+        }
+        libraries = found;
+    } else {
         text = with_template(text, &rendered)?;
     }
     // Never write a cxpm.toml that cxpm itself would reject.
@@ -80,6 +89,10 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
     eprintln!("Created `{name}` in {}", dir.display());
     if use_cmake {
         eprintln!("  cxpm builds it with your CMakeLists.txt (backend = \"cmake\")");
+        if !libraries.is_empty() {
+            let list: Vec<String> = libraries.iter().map(|(n, v)| format!("{n} {v}")).collect();
+            eprintln!("  libraries  {} (from find_package)", list.join(", "));
+        }
         eprintln!("  cxpm run    build and run it");
         return Ok(());
     }

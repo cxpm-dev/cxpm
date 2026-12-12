@@ -20,3 +20,21 @@ echo "ok       packaging manifests"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)
 "$root/scripts/release-notes.sh" "$version" >/dev/null
 echo "ok       release notes for $version"
+# changed-recipes.sh: recipes a branch touches (the registry workflow on PRs).
+repo="$work/changed"
+mkdir -p "$repo/scripts" "$repo/registry/index" "$repo/registry/tests"
+cp "$root/scripts/changed-recipes.sh" "$repo/scripts/"
+cd "$repo"
+git init -q -b main && git config user.email t@example.com && git config user.name t
+for n in fmt glm zlib; do echo "name = \"$n\"" >"registry/index/$n.toml"; done
+printf 'fmt/ fmt\nglm/ glm\n' >registry/index/headers.txt
+git add -A && git commit -qm base
+git checkout -qb change
+echo "# edited" >>registry/index/fmt.toml
+echo "int main() {}" >registry/tests/zlib.cpp
+printf 'fmt/ fmt\nglm/ glm\nzlib.h zlib\n# comment\n' >registry/index/headers.txt
+git add -A && git commit -qm change
+got=$(scripts/changed-recipes.sh main)
+[ "$got" = "fmt zlib" ] || { echo "changed-recipes.sh: got '$got'"; exit 1; }
+cd "$root"
+echo "ok       changed-recipes.sh"

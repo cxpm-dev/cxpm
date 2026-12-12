@@ -283,6 +283,146 @@ fn collect_code(dir: &Path, top: bool, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+/// Packages a CMake project asks for: `find_package(<Name> ...)` in its
+/// CMakeLists.txt files (not build output or vendored code). `QUIET` ones
+/// without `REQUIRED` are optional and left out.
+pub fn cmake_find_packages(dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    cmake_files(dir, &mut files);
+    let mut names: Vec<String> = Vec::new();
+    for file in files {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        let code: String = text
+            .lines()
+            .map(|l| l.split('#').next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let lower = code.to_ascii_lowercase();
+        let mut at = 0;
+        while let Some(i) = lower[at..].find("find_package") {
+            let start = at + i + "find_package".len();
+            at = start;
+            let before = lower[..start - "find_package".len()].chars().next_back();
+            if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+                continue; // pkg_find_package, my_find_package
+            }
+            let rest = code[start..].trim_start();
+            let Some(args) = rest.strip_prefix('(') else {
+                continue;
+            };
+            let Some(end) = args.find(')') else { continue };
+            let words: Vec<&str> = args[..end].split_whitespace().collect();
+            let Some(name) = words.first() else { continue };
+            let optional = words.contains(&"QUIET") && !words.contains(&"REQUIRED");
+            if !optional && !name.contains('$') && !names.iter().any(|n| n == name) {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names
+}
+
+fn cmake_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    for p in entries(dir) {
+        let name = name_of(&p);
+        let lower = name.to_ascii_lowercase();
+        if p.is_dir() {
+            let skip = hidden(&name)
+                || VENDOR_DIRS.contains(&lower.as_str())
+                || ["build", "out", "target"].contains(&lower.as_str())
+                || lower.starts_with("cmake-build");
+            if !skip {
+                cmake_files(&p, out);
+            }
+        } else if name == "CMakeLists.txt" {
+            out.push(p);
+        }
+    }
+}
+
+/// CMake packages that come with CMake or the system, not from a registry.
+const SYSTEM_CMAKE_PACKAGES: &[&str] = &[
+    "Threads",
+    "OpenGL",
+    "PkgConfig",
+    "X11",
+    "Vulkan",
+    "OpenMP",
+    "Git",
+    "Doxygen",
+    "Python",
+    "Python3",
+    "PythonInterp",
+    "PythonLibs",
+    "Perl",
+    "BISON",
+    "FLEX",
+    "Iconv",
+    "Intl",
+    "Java",
+    "JNI",
+    "CUDA",
+    "CUDAToolkit",
+    "Wayland",
+    "Curses",
+];
+
+/// Registry libraries for `find_package` names, and the names that need
+/// installing some other way (Boost, Qt...).
+pub fn cmake_libraries(
+    registry: &cxpm_registry::Registry,
+    names: &[String],
+) -> (Vec<(String, String)>, Vec<String>) {
+    let mut libs: Vec<(String, String)> = Vec::new();
+    let mut missing = Vec::new();
+    for name in names {
+        let found = registry
+            .package_for_cmake(name)
+            .and_then(|p| Some((p, registry.get(p)?.latest()?)));
+        match found {
+            Some((p, v)) => {
+                if !libs.iter().any(|(n, _)| n == p) {
+                    libs.push((p.to_string(), v.to_string()));
+                }
+            }
+            None if !SYSTEM_CMAKE_PACKAGES.contains(&name.as_str()) => missing.push(name.clone()),
+            None => {}
+        }
+    }
+    (libs, missing)
+}
+
+/// A build system cxpm doesn't use, if the folder has one: (what, how to
+/// build with it).
+pub fn other_build_system(dir: &Path) -> Option<(&'static str, &'static str)> {
+    let has = |f: &str| dir.join(f).is_file();
+    let has_ext = |ext: &str| {
+        entries(dir)
+            .iter()
+            .any(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)))
+    };
+    if has("meson.build") {
+        Some((
+            "Meson (meson.build)",
+            "meson setup build && meson compile -C build",
+        ))
+    } else if has("configure") || has("configure.ac") {
+        Some(("autotools (configure)", "./configure && make"))
+    } else if has("BUILD.bazel") || has("WORKSPACE") || has("MODULE.bazel") {
+        Some(("Bazel", "bazel build //..."))
+    } else if has("Makefile") || has("makefile") || has("GNUmakefile") {
+        Some(("a Makefile", "make"))
+    } else if has_ext("sln") || has_ext("vcxproj") {
+        Some(("Visual Studio (.sln)", "open it in Visual Studio"))
+    } else if has("premake5.lua") {
+        Some(("premake (premake5.lua)", "premake5 gmake2 && make"))
+    } else {
+        None
+    }
+}
+
 /// Registry libraries (name, newest version) behind `includes`.
 pub fn libraries(registry: &cxpm_registry::Registry, includes: &[String]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -584,6 +724,64 @@ mod tests {
         assert_eq!(include_of("# include \"x.h\" // c"), Some("x.h".into()));
         assert_eq!(include_of("// #include <no.h>"), None);
         assert_eq!(include_of("#define include"), None);
+    }
+
+    #[test]
+    fn find_package_calls() {
+        let t = tree(&[]);
+        let w = |f: &str, text: &str| {
+            let p = t.path().join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        w(
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.16)\n\
+             find_package(SDL3 REQUIRED CONFIG)\nFIND_PACKAGE ( fmt )\n\
+             # find_package(Commented)\nfind_package(Optional QUIET)\n\
+             find_package(Wanted QUIET REQUIRED)\nfind_package(${DEP})\n\
+             pkg_find_package(NotIt)\nfind_package(\n  glm\n  CONFIG\n)\n",
+        );
+        w(
+            "src/CMakeLists.txt",
+            "find_package(fmt REQUIRED)\nfind_package(Threads)\n",
+        );
+        w("build/CMakeLists.txt", "find_package(Generated)\n");
+        w("third_party/x/CMakeLists.txt", "find_package(Vendored)\n");
+        assert_eq!(
+            cmake_find_packages(t.path()),
+            ["SDL3", "fmt", "Wanted", "glm", "Threads"]
+        );
+        let r = cxpm_registry::Registry::builtin();
+        let names: Vec<String> = ["SDL3", "fmt", "Threads", "Boost", "OpenGL"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let (libs, missing) = cmake_libraries(&r, &names);
+        let libs: Vec<&str> = libs.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(libs, ["sdl3", "fmt"]);
+        assert_eq!(missing, ["Boost"]);
+    }
+
+    #[test]
+    fn other_build_systems() {
+        assert_eq!(
+            other_build_system(tree(&["meson.build", "a.c"]).path())
+                .unwrap()
+                .1,
+            "meson setup build && meson compile -C build"
+        );
+        assert_eq!(
+            other_build_system(tree(&["Makefile", "a.cpp"]).path())
+                .unwrap()
+                .0,
+            "a Makefile"
+        );
+        assert_eq!(
+            other_build_system(tree(&["Game.sln"]).path()).unwrap().0,
+            "Visual Studio (.sln)"
+        );
+        assert!(other_build_system(tree(&["main.cpp"]).path()).is_none());
     }
 
     #[test]

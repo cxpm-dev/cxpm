@@ -1,5 +1,25 @@
 # Existing CMake projects
 
+## Clone and run
+
+```sh
+git clone https://github.com/someone/their-tool
+cd their-tool
+cxpm run
+```
+
+```
+No cxpm.toml here: building with CMakeLists.txt and sdl3 3.4.22, fmt 12.2.1. `cxpm init` saves these settings.
+```
+
+The libraries its `find_package(...)` lines ask for come from the
+[library list](library-list.md). Others (Boost, Qt, ...) are listed so you can
+install them yourself:
+
+```
+  Not in cxpm's registry (install them yourself if the build needs them): Boost
+```
+
 ## Use cxpm with your CMakeLists.txt
 
 ```sh
@@ -9,7 +29,8 @@ cxpm add fmt
 cxpm run
 ```
 
-Your files stay as they are. Use libraries the usual CMake way:
+`cxpm init` also adds the libraries its `find_package` lines name. Your files
+stay as they are. Use libraries the usual CMake way:
 
 ```cmake
 find_package(fmt REQUIRED)

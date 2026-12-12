@@ -97,5 +97,17 @@ See the [library list](library-list.md).
 
 ## A CMake project
 
-If your folder has a `CMakeLists.txt`, see
+`cxpm run` works there too, using the `CMakeLists.txt`: see
 [Existing CMake projects](cmake.md).
+
+## Other build systems
+
+cxpm doesn't use Makefiles, Meson, autotools, Bazel or Visual Studio
+solutions. It says so and prints the command to build with them instead:
+
+```
+error: this folder builds with Meson (meson.build), which cxpm can't use yet. Build it with that: meson setup build && meson compile -C build
+```
+
+Simple projects with a Makefile often build anyway, since cxpm compiles the
+`.cpp` files it finds.

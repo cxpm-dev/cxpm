@@ -2,7 +2,7 @@
 name = "entt"
 description = "Gaming meets modern C++ - a fast and reliable entity-component system and much more"
 homepage = "https://github.com/skypjack/entt"
-cmake-package = "cmake"
+cmake-package = "EnTT"
 cmake-find-args = ["CONFIG"]
 
 [[version]]
