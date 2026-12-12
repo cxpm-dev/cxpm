@@ -27,7 +27,7 @@ jobs:
         run: |
           sleep 15
           for path in / /docs/ /docs/library-list.html /install.sh /install.ps1; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "https://cxpm.dev$path")
+            code=$(curl -sL -o /dev/null -w '%{http_code}' "https://cxpm.dev$path")
             [ "$code" = 200 ] || { echo "$path: HTTP $code"; exit 1; }
           done
           for path in /install.sh /install.ps1; do
