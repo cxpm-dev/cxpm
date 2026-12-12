@@ -53,6 +53,16 @@ pub(crate) fn project_specs(project: &Project) -> Result<Vec<TargetSpec>> {
     let has_tests = targets
         .values()
         .any(|t| t.kind == cxpm_manifest::TargetKind::Test);
+    // Header folders of the project's programs and libraries, for tests found
+    // in tests/ (they already link the same `link = [...]` libraries).
+    let mut project_include: Vec<String> = Vec::new();
+    for t in targets.values() {
+        for inc in &t.include {
+            if !project_include.contains(inc) {
+                project_include.push(inc.clone());
+            }
+        }
+    }
     let mut specs: Vec<TargetSpec> = targets
         .into_iter()
         .map(|(name, t)| TargetSpec {
@@ -98,7 +108,7 @@ pub(crate) fn project_specs(project: &Project) -> Result<Vec<TargetSpec>> {
                     "tests/{}",
                     file.file_name().unwrap().to_string_lossy()
                 )],
-                include: vec![],
+                include: project_include.clone(),
             });
         }
     }

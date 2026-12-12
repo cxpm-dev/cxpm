@@ -41,6 +41,42 @@ fn every_tests_file_is_a_test_program() {
     assert!(err.contains("2 passed, 0 failed"), "{err}");
 }
 
+/// Existing code (`cxpm init` found `include/` and `libs/`): tests in
+/// tests/ find the same headers as the program.
+#[test]
+fn tests_find_the_programs_headers() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("game");
+    write(
+        &dir,
+        "include/util.h",
+        "#pragma once\ninline int twice(int x) { return 2 * x; }\n",
+    );
+    write(
+        &dir,
+        "libs/jsonish/jsonish.hpp",
+        "#pragma once\ninline const char* empty() { return \"{}\"; }\n",
+    );
+    write(
+        &dir,
+        "main.cpp",
+        "#include \"util.h\"\n#include \"jsonish.hpp\"\nint main() { return twice(0) + empty()[2]; }\n",
+    );
+    assert_ok(&cxpm(&dir, &["init"]));
+    write(
+        &dir,
+        "tests/util.cpp",
+        "#include \"util.h\"\n#include \"jsonish.hpp\"\n\
+         int main() { return twice(2) == 4 && empty()[0] == '{' ? 0 : 1; }\n",
+    );
+    let o = cxpm(&dir, &["test"]);
+    assert_ok(&o);
+    assert!(stderr(&o).contains("PASS util"), "{}", stderr(&o));
+}
+
 #[test]
 fn build_does_not_build_tests() {
     if !have(&["ninja"]) {
