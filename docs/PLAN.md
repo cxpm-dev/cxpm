@@ -432,6 +432,13 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   batches, add ccache, run full sweeps weekly. Prebuilt binaries (binary cache): not until there
   are users beyond the owner and a friend (owner, 2026-12-12).
 
+- Own builds first (2026-12-12, owner's call after the real-repo rounds): a folder with no
+  cxpm.toml and no CMakeLists.txt that has a `nob.c`, `Makefile` or `build.sh` (not on Windows)
+  is built with that (`crates/cli/src/own_build.rs`, CC/CXX set to cxpm's compilers, output on
+  stderr); `cxpm run` starts the program it made (untracked executables, not `nob`). If it
+  fails, the old guessing runs (`existing.rs`, which leaves `nob.c` out). Per-repo fixes stop:
+  fix only what a fresh sample of repos shows in two or more of them.
+
 ## Later: larger teams (only if people besides the owner ask for it)
 
 Owner's decision (2026-12-12): build these only when real users need them. cxpm is for

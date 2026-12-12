@@ -188,11 +188,15 @@ fn all_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
     }
 }
 
-/// One program per file with a `main`, when there are several.
+/// One program per file with a `main`, when there are several, or when a
+/// build program (`nob.c`) sits next to them: it is the repo's build tool,
+/// never part of a program, so the sources are listed without it.
 fn programs(dir: &Path, sources: &[String]) -> Vec<Program> {
     let mut files = Vec::new();
     all_files(dir, "", &mut files);
     files.retain(|f| matches(f, sources));
+    let build_tool = files.iter().any(|f| f == "nob.c");
+    files.retain(|f| f != "nob.c");
     let vendored = |f: &str| {
         let first = f.split('/').next().unwrap_or("").to_ascii_lowercase();
         VENDOR_DIRS.contains(&first.as_str())
@@ -201,7 +205,7 @@ fn programs(dir: &Path, sources: &[String]) -> Vec<Program> {
         .iter()
         .filter(|f| !vendored(f) && has_main(&dir.join(f)))
         .collect();
-    if mains.len() < 2 {
+    if mains.is_empty() || (mains.len() < 2 && !build_tool) {
         return Vec::new();
     }
     let others: Vec<String> = files

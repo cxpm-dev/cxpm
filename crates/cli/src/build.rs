@@ -28,7 +28,30 @@ pub struct Built {
 }
 
 pub fn build(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
-    build_project(Project::load_or_detect(opts, backend_args)?)
+    let cwd = std::env::current_dir()?;
+    let own = crate::project::find_root(&cwd)
+        .is_err()
+        .then(|| crate::own_build::detect(&cwd))
+        .flatten();
+    let Some(kind) = own else {
+        return build_project(Project::load_or_detect(opts, backend_args)?);
+    };
+    eprintln!("No cxpm.toml here: building with {}.", kind.describe());
+    let failed = match crate::own_build::run(kind, &cwd) {
+        Ok(()) => {
+            return Ok(Built {
+                package: crate::existing::package_name(&cwd),
+                programs: crate::own_build::programs(&cwd),
+            });
+        }
+        Err(e) => e,
+    };
+    eprintln!("  {failed:#}: building the sources directly instead.");
+    build_project(Project::load_or_detect(opts, backend_args)?).map_err(|e| {
+        e.context(format!(
+            "{failed:#}, and building the sources directly failed too"
+        ))
+    })
 }
 
 fn build_project(project: Project) -> Result<Built> {
@@ -495,7 +518,7 @@ fn build_for_run(target: Option<String>, opts: &BuildOpts) -> Result<PathBuf> {
         None => match (find(&built.package), built.programs.as_slice()) {
             (Some(bin), _) => bin,
             (None, [only]) => only,
-            (None, []) => bail!("this package has no binary targets"),
+            (None, []) => bail!("the build made no program to run"),
             (None, _) => bail!("several binary targets; pick one: cxpm run <{}>", names()),
         },
     };

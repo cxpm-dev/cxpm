@@ -126,14 +126,34 @@ See the [library list](library-list.md).
 `cxpm run` works there too, using the `CMakeLists.txt`: see
 [Existing CMake projects](cmake.md).
 
+## Repos with their own build
+
+If the repo comes with its own build, a `Makefile`, a `nob.c` or (on Linux and
+macOS) a `build.sh`, `cxpm run` builds with it, then starts the program it made:
+
+```sh
+git clone https://github.com/someone/their-tool
+cd their-tool
+cxpm run
+```
+
+```
+No cxpm.toml here: building with its Makefile.
+```
+
+If several programs come out, pick one: `cxpm run <name>`. If that build
+fails (no `make` on Windows, a Linux-only Makefile), cxpm builds the code it
+finds instead:
+
+```
+  its Makefile failed: building the sources directly instead.
+```
+
 ## Other build systems
 
-cxpm doesn't use Makefiles, Meson, autotools, Bazel or Visual Studio
-solutions. It says so and prints the command to build with them instead:
+cxpm doesn't use Meson, autotools, Bazel or Visual Studio solutions. It says
+so and prints the command to build with them instead:
 
 ```
 error: this folder builds with Meson (meson.build), which cxpm can't use yet. Build it with that: meson setup build && meson compile -C build
 ```
-
-Simple projects with a Makefile often build anyway, since cxpm compiles the
-`.cpp` files it finds.
