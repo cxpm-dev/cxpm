@@ -13,7 +13,12 @@ pub fn translate(cfg: &BuildConfig) -> Flags {
     let mut f = Flags::default();
     f.cflags.push(format!("-std={}", cfg.std));
     match cfg.profile {
-        Profile::Debug => f.cflags.extend(["-O0".into(), "-g".into()]),
+        Profile::Debug => {
+            f.cflags.extend(["-O0".into(), "-g".into()]);
+            // clang with the Visual Studio libraries writes the debugger's
+            // .pdb file only when linking with -g; elsewhere it's harmless.
+            f.ldflags.push("-g".into());
+        }
         Profile::Release => f.cflags.extend(["-O2".into(), "-DNDEBUG".into()]),
     }
     if cfg.lto {

@@ -1,0 +1,19 @@
+---
+source: crates/cli/src/vscode.rs
+assertion_line: 158
+expression: tasks_json()
+---
+// Written by cxpm. Delete this line to keep your own changes.
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "cxpm build",
+      "type": "shell",
+      "command": "cxpm",
+      "args": ["build"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+---
+source: crates/cli/src/vscode.rs
+assertion_line: 152
+expression: "launch_json(&programs(), tc)"
+---
+// Written by cxpm. Delete this line to keep your own changes.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug game",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/game.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "cxpm build",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug editor",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/editor.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "cxpm build",
+      "console": "integratedTerminal"
+    }
+  ]
+}
