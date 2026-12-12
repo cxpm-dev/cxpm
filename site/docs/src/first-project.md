@@ -13,7 +13,15 @@ Hello from cxpm!
 ```
 
 Your code goes in `src/`. Every `.cpp` file there is built; there's no list to
-keep up to date. Settings are in `cxpm.toml`.
+keep up to date. Headers go next to them or in `include/`:
+
+```
+hello/
+  cxpm.toml        settings
+  include/util.h
+  src/main.cpp     #include "util.h"
+  src/util.cpp
+```
 
 ## Debug and release
 
