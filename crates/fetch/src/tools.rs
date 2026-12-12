@@ -9,15 +9,64 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A pinned release of a tool: a zip archive holding one executable.
+/// A pinned release of a tool: a zip archive holding one executable, or a
+/// whole archive (`whole`) kept as it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tool {
     pub name: &'static str,
     pub version: &'static str,
     pub url: String,
     pub sha256: &'static str,
-    /// The executable's name inside the zip, and on disk.
+    /// The executable's name inside the zip, and on disk; for a whole
+    /// archive, its path inside the unpacked archive.
     pub file: &'static str,
+    /// Unpack the whole archive (`.zip` or `.tar.gz`), not one file.
+    pub whole: bool,
+}
+
+pub const CMAKE3_VERSION: &str = "3.31.12";
+
+/// The official CMake 3.31 release for `os`/`arch`: for projects that ask for
+/// behavior CMake 4 removed. None where Kitware publishes no binary.
+pub fn cmake3(os: &str, arch: &str) -> Option<Tool> {
+    let (asset, sha256, file) = match (os, arch) {
+        ("linux", "x86_64") => (
+            "cmake-3.31.12-linux-x86_64.tar.gz",
+            "0dc2e9a6860f06bf10bd8fadc03e35d9eeb4df46e33763a7e480e987758f385c",
+            "cmake-3.31.12-linux-x86_64/bin/cmake",
+        ),
+        ("linux", "aarch64") => (
+            "cmake-3.31.12-linux-aarch64.tar.gz",
+            "83f8fd91d2038a56556e1400390fcfe42f79602940c494f6c6f1cdae7f9e7f40",
+            "cmake-3.31.12-linux-aarch64/bin/cmake",
+        ),
+        ("macos", _) => (
+            "cmake-3.31.12-macos-universal.tar.gz",
+            "799af7fd545db9bf1b9cfe72f8095880e727a2d4e0df0e3dffc3bc7b95c2d3b0",
+            "cmake-3.31.12-macos-universal/CMake.app/Contents/bin/cmake",
+        ),
+        ("windows", "x86_64") => (
+            "cmake-3.31.12-windows-x86_64.zip",
+            "0c4baa40f28b3f8225eb3fdf6946c987b4fe901403b4eaf2fbbd9378100aaa0c",
+            "cmake-3.31.12-windows-x86_64/bin/cmake.exe",
+        ),
+        ("windows", "aarch64") => (
+            "cmake-3.31.12-windows-arm64.zip",
+            "e4160c1842dea858ad376ff2ec17587104515b51714eca5963b8bdd798105553",
+            "cmake-3.31.12-windows-arm64/bin/cmake.exe",
+        ),
+        _ => return None,
+    };
+    Some(Tool {
+        name: "cmake",
+        version: CMAKE3_VERSION,
+        url: format!(
+            "https://github.com/Kitware/CMake/releases/download/v{CMAKE3_VERSION}/{asset}"
+        ),
+        sha256,
+        file,
+        whole: true,
+    })
 }
 
 pub const NINJA_VERSION: &str = "1.13.2";
@@ -61,6 +110,7 @@ pub fn ninja(os: &str, arch: &str) -> Option<Tool> {
         } else {
             "ninja"
         },
+        whole: false,
     })
 }
 
@@ -94,7 +144,11 @@ impl Store {
             return Ok(path);
         }
         let tmp = self.temp_dir()?;
-        let archive = tmp.path().join("archive.zip");
+        let archive = tmp.path().join(if tool.url.ends_with(".zip") {
+            "archive.zip"
+        } else {
+            "archive.tar.gz"
+        });
         download(&tool.url, &archive)?;
         let actual = sha256_file(&archive)?;
         if !actual.eq_ignore_ascii_case(tool.sha256) {
@@ -103,16 +157,36 @@ impl Store {
                 tool.url, tool.sha256
             )));
         }
-        let zip = fs::read(&archive).map_err(io_err("reading the download"))?;
-        let bytes = unzip_file(&zip, tool.file).map_err(|e| msg(format!("{}: {e}", tool.url)))?;
-
         let staged = tmp.path().join("dir");
         fs::create_dir(&staged).map_err(io_err("creating a temporary directory"))?;
-        let exe = staged.join(tool.file);
-        fs::write(&exe, bytes).map_err(io_err(format!("writing {}", exe.display())))?;
-        make_executable(&exe)?;
+        if tool.whole {
+            if tool.url.ends_with(".zip") {
+                let zip = fs::read(&archive).map_err(io_err("reading the download"))?;
+                unzip_all(&zip, &staged).map_err(|e| msg(format!("{}: {e}", tool.url)))?;
+            } else {
+                run(Command::new("tar")
+                    .arg("xzf")
+                    .arg(&archive)
+                    .arg("-C")
+                    .arg(&staged))?;
+            }
+            if !staged.join(tool.file).is_file() {
+                return Err(msg(format!("{}: no {} inside", tool.url, tool.file)));
+            }
+        } else {
+            let zip = fs::read(&archive).map_err(io_err("reading the download"))?;
+            let bytes =
+                unzip_file(&zip, tool.file).map_err(|e| msg(format!("{}: {e}", tool.url)))?;
+            let exe = staged.join(tool.file);
+            fs::write(&exe, bytes).map_err(io_err(format!("writing {}", exe.display())))?;
+            make_executable(&exe)?;
+        }
 
-        let dir = path.parent().expect("tool path has a parent");
+        // The folder named after the tool and version holds what was staged.
+        let dir = self
+            .root
+            .join("tools")
+            .join(format!("{}-{}", tool.name, tool.version));
         fs::create_dir_all(dir.parent().unwrap()).map_err(io_err("creating the tools folder"))?;
         // Another process may have finished first; then keep theirs.
         if let Err(e) = fs::rename(&staged, dir)
@@ -519,6 +593,7 @@ mod tests {
             url: file_url(&zip_path),
             sha256: sha,
             file: "mytool",
+            whole: false,
         };
         let exe = store.tool(&tool).unwrap();
         assert_eq!(exe, store.tool_path(&tool));
@@ -544,5 +619,43 @@ mod tests {
         let err = store.tool(&bad).unwrap_err().to_string();
         assert!(err.contains("checksum mismatch"), "{err}");
         assert!(!store.tool_path(&bad).exists());
+    }
+
+    #[test]
+    fn downloads_a_whole_archive_tool() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip_path = tmp.path().join("cm.zip");
+        fs::write(
+            &zip_path,
+            make_zip(
+                &[
+                    ("cm-1/bin/cm.exe", b"exe".as_slice()),
+                    ("cm-1/share/module.cmake", b"# module".as_slice()),
+                ],
+                8,
+            ),
+        )
+        .unwrap();
+        let sha = Box::leak(sha256_file(&zip_path).unwrap().into_boxed_str());
+        let store = Store::new(tmp.path().join("home"));
+        let tool = Tool {
+            name: "cm",
+            version: "1",
+            url: file_url(&zip_path),
+            sha256: sha,
+            file: "cm-1/bin/cm.exe",
+            whole: true,
+        };
+        let exe = store.tool(&tool).unwrap();
+        assert_eq!(fs::read(&exe).unwrap(), b"exe");
+        let share = exe
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("share/module.cmake");
+        assert!(share.is_file(), "the rest of the archive is kept");
+        assert!(cmake3("linux", "x86_64").is_some_and(|t| t.whole));
+        assert!(cmake3("freebsd", "x86_64").is_none());
     }
 }

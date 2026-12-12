@@ -15,6 +15,25 @@ Found by building 24 real GitHub repos with no setup (`scripts/check-repos.sh`).
 
 ### New
 
+- **SDL2 and its add-ons** (`sdl2`, `sdl2-image`, `sdl2-mixer`, `sdl2-ttf`,
+  `sdl2-net`), **FreeType** and **Assimp** in the registry: what most game and
+  OpenGL tutorials use.
+- Source files named `*_windows`, `*_linux`, `*_macos`, `*_posix` are only
+  built on that system.
+- Debug builds on Linux don't report leaks inside system libraries (SDL's
+  D-Bus, graphics drivers) as the program's.
+- `#include <SDL2/SDL_mixer.h>` works as well as `"SDL_mixer.h"`: a library's
+  `include/` folder is always visible (also in `cxpm export cmake`).
+- `cxpm export cmake` also links the libraries a dependency needs, for packages
+  that lose them when installed static (SDL2_ttf).
+- Repos built with their own `nob.c` get the command to build them.
+- CMake projects whose own Find modules link only a library's main file (most
+  SDL2 and OpenGL tutorials) link its dependencies too; on Windows also the
+  system libraries their `#include`s need.
+- Windows with clang: code asking for C++11 gets C++14 (Microsoft's C++
+  library needs it), as it builds with MinGW.
+- Projects asking for CMake behavior CMake 4 removed (old GLFW copies in
+  OpenGL tutorials) build with CMake 3.31, downloaded once.
 - A failed build points out an `#include` whose upper/lower case doesn't match
   the file (Linux), and POSIX-only headers on Windows (use WSL).
 

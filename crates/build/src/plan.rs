@@ -327,6 +327,29 @@ pub fn plan(
     })
 }
 
+/// Whether a source file's name says it's for another OS (Go's rule):
+/// `x_windows.c` / `x_win32.c`, `x_linux.c`, `x_macos.c` / `x_darwin.c`,
+/// `x_posix.c` / `x_unix.c` (Linux and macOS). Only applied to files a
+/// wildcard matched; a file named in `sources` is always built.
+pub fn for_other_os(path: &Path, os: &str) -> bool {
+    let stem = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    let Some((_, suffix)) = stem.rsplit_once(['_', '-']) else {
+        return false;
+    };
+    let windows = os == "windows";
+    match suffix {
+        "windows" | "win32" | "win64" => !windows,
+        "posix" | "unix" => windows,
+        "linux" => os != "linux",
+        "macos" | "darwin" | "osx" => os != "macos",
+        _ => false,
+    }
+}
+
 fn expand_sources(root: &Path, spec: &TargetSpec) -> Result<Vec<PathBuf>, PlanError> {
     let root_str = root
         .to_str()
@@ -344,7 +367,8 @@ fn expand_sources(root: &Path, spec: &TargetSpec) -> Result<Vec<PathBuf>, PlanEr
         let entries = glob::glob(&full).map_err(|e| bad(pattern, e.to_string()))?;
         for entry in entries {
             let path = entry.map_err(|e| bad(pattern, e.to_string()))?;
-            if path.is_file() {
+            let wildcard = pattern.contains(['*', '?', '[']);
+            if path.is_file() && !(wildcard && for_other_os(&path, std::env::consts::OS)) {
                 let rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
                 found.insert(rel);
             }
@@ -364,6 +388,22 @@ mod tests {
     use super::*;
     use crate::config::{Link, Profile};
     use std::fs;
+
+    #[test]
+    fn files_for_other_systems_are_left_out() {
+        let p = Path::new;
+        assert!(for_other_os(p("src/ffmpeg_windows.c"), "linux"));
+        assert!(!for_other_os(p("src/ffmpeg_windows.c"), "windows"));
+        assert!(for_other_os(p("src/hotreload_posix.c"), "windows"));
+        assert!(!for_other_os(p("src/hotreload_posix.c"), "macos"));
+        assert!(for_other_os(p("audio_linux.cpp"), "macos"));
+        assert!(!for_other_os(p("audio_darwin.cpp"), "macos"));
+        assert!(!for_other_os(p("my_window.cpp"), "linux"));
+        assert!(
+            !for_other_os(p("windows.cpp"), "linux"),
+            "no suffix: always built"
+        );
+    }
 
     fn cfg(profile: Profile) -> BuildConfig {
         BuildConfig {

@@ -165,6 +165,22 @@ fn default_compilers() {
             }
         }
     }
+    // clang with Visual Studio's C++ library: that library needs C++14 or
+    // newer, so code asking for C++11 (`-std=c++11` in old CMakeLists) gets
+    // C++14 there, as it builds with MinGW and elsewhere.
+    if cfg!(windows) && std::env::var_os("CCC_OVERRIDE_OPTIONS").is_none() {
+        let cxx = std::env::var("CXX").unwrap_or_default();
+        if cxx.contains("clang") && !project::targets_mingw(&cxx) {
+            // SAFETY: as above, still before any other thread exists.
+            unsafe {
+                std::env::set_var(
+                    "CCC_OVERRIDE_OPTIONS",
+                    // Regular expressions (`+` escaped); `#` keeps clang quiet.
+                    r"# s/^-std=c\+\+11$/-std=c++14/ s/^-std=gnu\+\+11$/-std=gnu++14/",
+                );
+            }
+        }
+    }
 }
 
 fn run_cli(cli: Cli) -> Result<()> {

@@ -663,3 +663,37 @@ fn doctor_json_lists_every_check() {
     }
     assert_eq!(v["ready"].as_bool().unwrap(), o.status.success());
 }
+
+/// Old CMakeLists.txt files (tutorials from 2015) build with CMake 4: a
+/// minimum below 3.5, in the project and in a subfolder.
+#[test]
+fn old_cmake_projects_build() {
+    if !have(&["cmake", "ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("oldie");
+    fs::create_dir_all(dir.join("lib")).unwrap();
+    fs::write(
+        dir.join("CMakeLists.txt"),
+        "cmake_minimum_required(VERSION 3.0)\nproject(oldie CXX)\n\
+         add_subdirectory(lib)\nadd_executable(oldie main.cpp)\n\
+         target_link_libraries(oldie old)\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("lib/CMakeLists.txt"),
+        "cmake_minimum_required(VERSION 2.8.12)\nproject(old CXX)\n\
+         add_library(old old.cpp)\n",
+    )
+    .unwrap();
+    fs::write(dir.join("lib/old.cpp"), "int old() { return 7; }\n").unwrap();
+    fs::write(
+        dir.join("main.cpp"),
+        "#include <iostream>\nint old();\nint main() { std::cout << old() << '\\n'; }\n",
+    )
+    .unwrap();
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "7\n");
+}

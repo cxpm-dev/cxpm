@@ -19,6 +19,11 @@ pub struct CmakeDep {
     pub package: Option<(String, Vec<String>)>,
     /// Only for tests.
     pub dev: bool,
+    /// Needed by another dependency, not named in cxpm.toml: found only if
+    /// that one didn't load it already.
+    pub indirect: bool,
+    /// Compile definitions code using it needs, per platform (`msvc`, ...).
+    pub defines: Vec<(&'static str, String)>,
 }
 
 /// A target with its exact source files (relative to the project root).
@@ -67,7 +72,7 @@ pub fn export_cmake(force: bool) -> Result<()> {
             .collect();
         (!libs.is_empty()).then_some(libs)
     };
-    let deps: Vec<CmakeDep> = all
+    let mut deps: Vec<CmakeDep> = all
         .into_iter()
         .map(|(name, dep, dev)| CmakeDep {
             name: name.clone(),
@@ -89,8 +94,52 @@ pub fn export_cmake(force: bool) -> Result<()> {
             // Windows and macOS, whose file names ignore case).
             .or_else(|| generated_targets(name).map(|t| (format!("{name} CONFIG"), t))),
             dev,
+            indirect: false,
+            defines: Vec::new(),
         })
         .collect();
+
+    // Libraries the dependencies need, linked too (after them): some
+    // packages lose that link when installed static (SDL2_ttf -> SDL2).
+    let mut indirect: Vec<(&String, &Vec<String>)> = installed
+        .cmake_targets
+        .iter()
+        .filter(|(name, _)| !deps.iter().any(|d| &d.name == *name))
+        .collect();
+    indirect.sort();
+    for (name, linked) in indirect {
+        let Some(p) = registry.get(name) else {
+            continue;
+        };
+        let Some(find) = p.cmake_find() else { continue };
+        let targets = if p.cmake_targets.is_empty() {
+            linked.clone()
+        } else {
+            p.cmake_targets.clone()
+        };
+        deps.push(CmakeDep {
+            name: name.clone(),
+            package: Some((find, targets)),
+            dev: false,
+            indirect: true,
+            defines: Vec::new(),
+        });
+    }
+
+    // Definitions from the recipes (SDL2 on Windows clang), per platform.
+    let lock: Option<cxpm_resolve::Lockfile> = fs::read_to_string(&project.lock)
+        .ok()
+        .and_then(|t| t.parse().ok());
+    for d in &mut deps {
+        let release = lock
+            .as_ref()
+            .and_then(|l| l.find(&d.name))
+            .and_then(|p| p.source.strip_prefix("registry+")?.rsplit_once('@'))
+            .and_then(|(_, v)| registry.get(&d.name)?.release(&v.parse().ok()?));
+        if let Some(r) = release {
+            d.defines = r.defines_by_platform();
+        }
+    }
 
     // Resolve the source globs to exact files, the way a build would.
     let specs = project_specs(&project)?;
@@ -207,11 +256,41 @@ pub fn cmake_lists(
          # (zs.lib on Windows) when asked for it. macOS's own zlib is shared only.\n\
          if(NOT APPLE)\n  set(ZLIB_USE_STATIC_LIBS ON)\nendif()"
     );
+    let mut defines: Vec<&(&str, String)> = Vec::new();
+    for d in deps {
+        for pd in &d.defines {
+            if !defines.contains(&pd) {
+                defines.push(pd);
+            }
+        }
+    }
+    for (platform, define) in defines {
+        let condition = match *platform {
+            "windows" => "WIN32",
+            "macos" => "APPLE",
+            "linux" => "CMAKE_SYSTEM_NAME STREQUAL \"Linux\"",
+            "mingw" => "MINGW",
+            _ => "WIN32 AND NOT MINGW",
+        };
+        let _ = writeln!(
+            s,
+            "if({condition})\n  add_compile_definitions({define})\nendif()"
+        );
+    }
 
+    // Packages cxpm.toml names (sorted), then the ones they need, each
+    // guarded by its first target: the package that needs it may have
+    // loaded it already, and CMake's package files refuse a second load.
     let mut packages: BTreeMap<&str, ()> = BTreeMap::new();
+    let mut indirect: Vec<(&str, &[String])> = Vec::new();
     let mut todo = Vec::new();
     for d in deps {
         match &d.package {
+            Some((pkg, targets)) if d.indirect => {
+                if !targets.is_empty() {
+                    indirect.push((pkg, targets));
+                }
+            }
             Some((pkg, _)) => {
                 packages.insert(pkg, ());
             }
@@ -224,11 +303,29 @@ pub fn cmake_lists(
     if !packages.is_empty() {
         // Some packages use Threads::Threads without loading it (angelscript).
         let _ = writeln!(s, "find_package(Threads)");
+        // Like cxpm: each dependency's include/ folder is visible too
+        // (`#include <SDL2/SDL_mixer.h>` as well as "SDL_mixer.h").
+        let _ = writeln!(
+            s,
+            "foreach(cxpm_prefix IN LISTS CMAKE_PREFIX_PATH)\n  \
+             if(EXISTS \"${{cxpm_prefix}}/include\")\n    \
+             include_directories(SYSTEM \"${{cxpm_prefix}}/include\")\n  \
+             endif()\nendforeach()"
+        );
     }
     for pkg in packages.keys() {
         let _ = writeln!(
             s,
             "find_package({})",
+            cxpm_build::cmake::find_package_args(pkg)
+        );
+    }
+    for (pkg, targets) in indirect {
+        let guard: Vec<String> = targets.iter().map(|t| format!("NOT TARGET {t}")).collect();
+        let _ = writeln!(
+            s,
+            "if({})\n  find_package({})\nendif()",
+            guard.join(" AND "),
             cxpm_build::cmake::find_package_args(pkg)
         );
     }
@@ -240,11 +337,21 @@ pub fn cmake_lists(
     }
 
     let dep_targets = |dev: bool| -> Vec<String> {
-        deps.iter()
-            .filter(|d| dev || !d.dev)
-            .filter_map(|d| d.package.as_ref())
-            .flat_map(|(_, t)| t.iter().cloned())
-            .collect()
+        let mut out: Vec<String> = Vec::new();
+        for d in deps.iter().filter(|d| dev || !d.dev) {
+            for t in d.package.iter().flat_map(|(_, t)| t) {
+                // A library another one needs: link it only if loaded.
+                let t = if d.indirect {
+                    format!("$<TARGET_NAME_IF_EXISTS:{t}>")
+                } else {
+                    t.clone()
+                };
+                if !out.contains(&t) {
+                    out.push(t);
+                }
+            }
+        }
+        out
     };
     let shared_includes: Vec<&str> = targets
         .iter()
@@ -353,16 +460,22 @@ mod tests {
                 name: "fmt".into(),
                 package: Some(("fmt".into(), vec!["fmt::fmt".into()])),
                 dev: false,
+                indirect: false,
+                defines: Vec::new(),
             },
             CmakeDep {
                 name: "catch2".into(),
                 package: Some(("Catch2".into(), vec!["Catch2::Catch2WithMain".into()])),
                 dev: true,
+                indirect: false,
+                defines: Vec::new(),
             },
             CmakeDep {
                 name: "mylib".into(),
                 package: None,
                 dev: false,
+                indirect: false,
+                defines: Vec::new(),
             },
         ];
         insta::assert_snapshot!(cmake_lists(
@@ -412,6 +525,31 @@ mod tests {
         assert!(
             out.contains(
                 "target_link_libraries(game PRIVATE \"${CMAKE_CURRENT_SOURCE_DIR}/libs/glfw/lib/libglfw3.a\" opengl32 gdi32)"
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn recipe_defines_per_platform() {
+        let dep = CmakeDep {
+            name: "sdl2".into(),
+            package: Some(("SDL2".into(), vec!["SDL2::SDL2-static".into()])),
+            dev: false,
+            indirect: false,
+            defines: vec![("msvc", "__PRFCHWINTRIN_H".into())],
+        };
+        let out = cmake_lists(
+            "game",
+            "1.0",
+            "c++17",
+            &[target("game", TargetKind::Bin, &["main.cpp"], &[])],
+            &[dep],
+            &[],
+        );
+        assert!(
+            out.contains(
+                "if(WIN32 AND NOT MINGW)\n  add_compile_definitions(__PRFCHWINTRIN_H)\nendif()"
             ),
             "{out}"
         );

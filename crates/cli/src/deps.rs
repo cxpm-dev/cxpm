@@ -295,6 +295,16 @@ fn prepare(
             }
             deps.system_links.insert(name.clone(), libs);
         }
+        // Definitions code using the package needs here (SDL2 on clang).
+        for define in recipe
+            .map(|r| r.defines_for(&platforms))
+            .unwrap_or_default()
+        {
+            let flag = format!("-D{define}");
+            if !deps.prebuilt.cflags.contains(&flag) {
+                deps.prebuilt.cflags.push(flag);
+            }
+        }
         if let Some(why) = recipe.and_then(|r| r.unsupported_on(&platforms)) {
             let on = if project.cfg.mingw {
                 "Windows with MinGW"
@@ -652,7 +662,7 @@ fn cmake_usage(
     // answers aren't reused (v2: link libraries taken whole; v3: targets).
     let cache = prefix.join(".cxpm-usage-v3");
     if let Some(usage) = fs::read_to_string(&cache).ok().and_then(|t| read_usage(&t)) {
-        return Ok(usage);
+        return Ok(with_prefix_include(usage, prefix));
     }
     let mut args = cmake::configure_args(
         &project.cfg,
@@ -666,7 +676,22 @@ fn cmake_usage(
     let usage = cmake::probe_usage(&dir, &args, package, targets).map_err(|e| anyhow!("{e}"))?;
     let _ = fs::remove_dir_all(&dir);
     fs::write(&cache, write_usage(&usage.0, &usage.1))?;
-    Ok(usage)
+    Ok(with_prefix_include(usage, prefix))
+}
+
+/// Also the install's `include/` folder: packages often point only at a
+/// subfolder (SDL2_mixer: `include/SDL2`), but code writes both
+/// `#include "SDL_mixer.h"` and `#include <SDL2/SDL_mixer.h>`.
+fn with_prefix_include(
+    mut usage: (Prebuilt, Vec<String>),
+    prefix: &Path,
+) -> (Prebuilt, Vec<String>) {
+    let include = prefix.join("include");
+    let same = |p: &PathBuf| p == &include || p.canonicalize().ok() == include.canonicalize().ok();
+    if include.is_dir() && !usage.0.includes.iter().any(same) {
+        usage.0.includes.push(include);
+    }
+    usage
 }
 
 /// One `kind<TAB>value` line per item, in order.
@@ -767,15 +792,42 @@ fn build_cmake_dep(
     );
     args.push(crate::ninja::cmake_arg()?);
     args.extend(extra_args.iter().cloned());
-    cmake::build(src, &base.join("build"), &args, true, true).map_err(|e| {
+    let program = crate::ninja::cmake_for(src)?;
+    cmake::build_with(&program, src, &base.join("build"), &args, true, true).map_err(|e| {
         anyhow!(
             "dependency `{name}`: {e}\n  \
              If it tries to build tests or examples it doesn't ship, turn them off in \
              cxpm.toml, e.g. cmake-args = [\"-D<OPTION>=OFF\"]"
         )
     })?;
+    if cfg!(windows) && !project.cfg.mingw {
+        plain_lib_names(&prefix.join("lib"));
+    }
     fs::write(&done, "")?;
     Ok(prefix)
+}
+
+/// Windows (Visual Studio libraries): static libraries named `X-static.lib`
+/// (SDL2, to not clash with a DLL's import library a static-only build
+/// doesn't have) also get the plain `X.lib`, the name old Find modules
+/// look for.
+fn plain_lib_names(lib: &Path) {
+    let Ok(entries) = fs::read_dir(lib) else {
+        return;
+    };
+    for path in entries.flatten().map(|e| e.path()) {
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        if let Some(base) = name.strip_suffix("-static.lib") {
+            let plain = lib.join(format!("{base}.lib"));
+            if !plain.exists() {
+                let _ = fs::copy(&path, &plain);
+            }
+        }
+    }
 }
 
 /// First line of `<cxx> --version`, so a compiler upgrade rebuilds dependencies.
