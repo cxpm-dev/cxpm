@@ -414,6 +414,12 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   Public repo: GitHub Actions minutes are free (macOS too), so the budget limits no longer apply.
   For 1.0: friends' feedback, then submit packaging manifests (winget, Scoop, Homebrew, AUR).
 
+- 0.9.1 (2026-12-12): MinGW users aren't sent to LLVM for clang-format; g++ wins over clang++
+  without Visual Studio. 0.9.2: doctor marks optional tools; `cxpm init` builds existing code
+  without a build file (loose *.cpp, include/, libs/ with prebuilt .a/.lib + DLL copying) via
+  the new `link = [...]` target setting; macOS fixes. Full registry run with macOS: 119/121 ok
+  on every system (curl/cpr not on macOS; per-toolchain skips as listed in the recipes).
+
 ## Later: larger teams (only if people besides the owner ask for it)
 
 Owner's decision (2026-12-12): build these only when real users need them. cxpm is for
