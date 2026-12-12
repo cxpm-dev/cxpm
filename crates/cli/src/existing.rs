@@ -543,7 +543,9 @@ pub fn other_build_system(dir: &Path) -> Option<(&'static str, &'static str)> {
             .iter()
             .any(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)))
     };
-    if has("meson.build") {
+    if has("nob.c") {
+        Some(("its own build program (nob.c)", "cc -o nob nob.c && ./nob"))
+    } else if has("meson.build") {
         Some((
             "Meson (meson.build)",
             "meson setup build && meson compile -C build",

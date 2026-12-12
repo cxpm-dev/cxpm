@@ -1,0 +1,10 @@
+name = "assimp"
+description = "Assimp: load 3D models (OBJ, FBX, glTF, Collada and 40+ more)"
+homepage = "https://www.assimp.org"
+cmake-package = "assimp"
+
+[[version]]
+version = "6.0.6"
+url = "https://github.com/assimp/assimp/archive/refs/tags/v6.0.6.tar.gz"
+sha256 = "5f7ed412b76575621df0525a762b31da5874afff352b3a890c6308db4ac7204c"
+cmake-args = ["-DASSIMP_BUILD_TESTS=OFF", "-DASSIMP_BUILD_ASSIMP_TOOLS=OFF", "-DASSIMP_BUILD_SAMPLES=OFF", "-DASSIMP_INSTALL_PDB=OFF", "-DASSIMP_WARNINGS_AS_ERRORS=OFF", "-DASSIMP_BUILD_ZLIB=ON", "-DASSIMP_NO_EXPORT=ON", "-DASSIMP_BUILD_DRACO=OFF"]

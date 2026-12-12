@@ -1,0 +1,11 @@
+name = "sdl2-ttf"
+description = "SDL2_ttf: draw text with TrueType fonts in SDL2"
+homepage = "https://github.com/libsdl-org/SDL_ttf"
+cmake-package = "SDL2_ttf"
+
+[[version]]
+version = "2.24.0"
+url = "https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz"
+sha256 = "0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd"
+dependencies = { sdl2 = "^2.32", freetype = "^2.15" }
+cmake-args = ["-DBUILD_SHARED_LIBS=OFF", "-DSDL2TTF_VENDORED=OFF", "-DSDL2TTF_HARFBUZZ=OFF", "-DSDL2TTF_SAMPLES=OFF"]

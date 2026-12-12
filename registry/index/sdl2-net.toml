@@ -1,0 +1,11 @@
+name = "sdl2-net"
+description = "SDL2_net: simple cross-platform TCP/UDP networking for SDL2"
+homepage = "https://github.com/libsdl-org/SDL_net"
+cmake-package = "SDL2_net"
+
+[[version]]
+version = "2.4.0"
+url = "https://github.com/libsdl-org/SDL_net/releases/download/release-2.4.0/SDL2_net-2.4.0.tar.gz"
+sha256 = "9cbca2527feb3f1a622d48ba65cc7dee9b1e3f2c55ceafb7d7720bb058aafb30"
+dependencies = { sdl2 = "^2.32" }
+cmake-args = ["-DBUILD_SHARED_LIBS=OFF", "-DSDL2NET_SAMPLES=OFF"]

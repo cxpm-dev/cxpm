@@ -1,0 +1,17 @@
+name = "sdl2"
+description = "SDL2: windows, input, audio and graphics for games (the version most tutorials use)"
+homepage = "https://libsdl.org"
+cmake-package = "SDL2"
+
+# Optional: without these SDL still builds, but without X11/Wayland windows.
+[system.linux]
+pkg-config = ["x11", "xext", "xkbcommon", "wayland-client", "wayland-egl"]
+apt = "libx11-dev libxext-dev libxkbcommon-dev libwayland-dev"
+dnf = "libX11-devel libXext-devel libxkbcommon-devel wayland-devel"
+pacman = "libx11 libxext libxkbcommon wayland"
+
+[[version]]
+version = "2.32.10"
+url = "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz"
+sha256 = "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
+cmake-args = ["-DSDL_SHARED=OFF", "-DSDL_STATIC=ON", "-DSDL_TEST=OFF", "-DSDL2_DISABLE_INSTALL=OFF"]

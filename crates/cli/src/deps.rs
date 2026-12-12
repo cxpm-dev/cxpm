@@ -652,7 +652,7 @@ fn cmake_usage(
     // answers aren't reused (v2: link libraries taken whole; v3: targets).
     let cache = prefix.join(".cxpm-usage-v3");
     if let Some(usage) = fs::read_to_string(&cache).ok().and_then(|t| read_usage(&t)) {
-        return Ok(usage);
+        return Ok(with_prefix_include(usage, prefix));
     }
     let mut args = cmake::configure_args(
         &project.cfg,
@@ -666,7 +666,22 @@ fn cmake_usage(
     let usage = cmake::probe_usage(&dir, &args, package, targets).map_err(|e| anyhow!("{e}"))?;
     let _ = fs::remove_dir_all(&dir);
     fs::write(&cache, write_usage(&usage.0, &usage.1))?;
-    Ok(usage)
+    Ok(with_prefix_include(usage, prefix))
+}
+
+/// Also the install's `include/` folder: packages often point only at a
+/// subfolder (SDL2_mixer: `include/SDL2`), but code writes both
+/// `#include "SDL_mixer.h"` and `#include <SDL2/SDL_mixer.h>`.
+fn with_prefix_include(
+    mut usage: (Prebuilt, Vec<String>),
+    prefix: &Path,
+) -> (Prebuilt, Vec<String>) {
+    let include = prefix.join("include");
+    let same = |p: &PathBuf| p == &include || p.canonicalize().ok() == include.canonicalize().ok();
+    if include.is_dir() && !usage.0.includes.iter().any(same) {
+        usage.0.includes.push(include);
+    }
+    usage
 }
 
 /// One `kind<TAB>value` line per item, in order.
