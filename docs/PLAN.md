@@ -398,7 +398,7 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   (`scripts/build-site.sh` adds install.sh/install.ps1 + `_headers`; `scripts/check-site.sh`
   in CI). AUR stays in /opt/cxpm/bin.
 - Launch checklist (when the owner says go): secrets
-  `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` are set (token expires 2027-01-11: renew and
+  `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` are set (narrow token "cxpm-site-deploy (GitHub Actions)": Workers Scripts + cxpm.dev routes/DNS, expires 2027-12-31: renew and
   `gh secret set` it if launch is later; `wrangler deploy --dry-run` passed); repo public; bump to
   1.0.0 and tag (release workflow); run `site`; switch README install commands to
   `cxpm.dev/install.sh` / `install.ps1`; submit packaging manifests.

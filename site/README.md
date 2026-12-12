@@ -14,8 +14,9 @@ Worker `cxpm` and attaches `cxpm.dev`; nothing to create in the dashboard.
 
 One-time setup:
 
-1. Cloudflare → My Profile → API Tokens → Create token → "Edit Cloudflare
-   Workers" template → Account: yours, Zone: `cxpm.dev` → create.
+1. Cloudflare → API Tokens → Create Custom Token with only: Account →
+   Workers Scripts: Edit, Account Settings: Read; Zone `cxpm.dev` → Workers
+   Routes: Edit, Zone: Read, DNS: Edit. (Never an all-permissions token.)
 2. GitHub repo → Settings → Secrets and variables → Actions: add
    `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID` (the long
    hex id in the dashboard's address, `dash.cloudflare.com/<id>/...`).
