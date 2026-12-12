@@ -394,11 +394,11 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   `scripts/package-manifests.sh` + `scripts/check-packaging.sh` (CI); `site/` (landing page,
   llms.txt; Cloudflare Pages suggested).
 - Owner decisions (2026-12-12): no private pre-release, testers (the friend) get v1.0 like
-  everyone else. Site on Cloudflare Pages, deployed by the manual `site` workflow
+  everyone else. Site on Cloudflare (a static-files Worker, `site/wrangler.toml`), deployed by the manual `site` workflow
   (`scripts/build-site.sh` adds install.sh/install.ps1 + `_headers`; `scripts/check-site.sh`
   in CI). AUR stays in /opt/cxpm/bin.
-- Launch checklist (when the owner says go): Cloudflare Pages project `cxpm` + secrets
-  `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID`, custom domain cxpm.dev; repo public; bump to
+- Launch checklist (when the owner says go): secrets
+  `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID`; repo public; bump to
   1.0.0 and tag (release workflow); run `site`; switch README install commands to
   `cxpm.dev/install.sh` / `install.ps1`; submit packaging manifests.
 
