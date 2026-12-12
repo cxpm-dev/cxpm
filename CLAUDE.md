@@ -7,7 +7,8 @@ the design for the next steps, and the gate each phase must pass.
 
 ## Rules
 
-- **The repo is private at `cxpm-dev/cxpm`.** Never make it public or publish crates; the owner decides when.
+- **The repo is public at `cxpm-dev/cxpm`** (since 2026-12-12). Never publish crates, tag releases,
+  submit packages or deploy the site without the owner saying so.
   Local commits at the end of each phase are fine (end messages with the
   Co-Authored-By line from your environment).
 - **Keep it simple but functional.** No speculative features, no big dependencies
