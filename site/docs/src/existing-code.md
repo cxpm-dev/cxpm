@@ -25,6 +25,7 @@ Your files stay where they are. cxpm finds:
 | `.cpp` files at the top, or in `src/` | the code to build |
 | `include/` (or `inc/`) | header folder (`-Iinclude`) |
 | `libs/`, `lib/`, `external/`, ... with `include/` folders or headers | header folders |
+| `.cpp` and `.c` files there (Dear ImGui, glad's `src/glad.c`) | built with your code |
 | library files there (`.a` with MinGW, `.lib` with clang; `.a` or `.so` on Linux, `.a` or `.dylib` on macOS) | libraries to link |
 | `.dll` files next to them (or in a `bin/` folder beside them) | copied next to your program |
 | `.so` and `.dylib` files | found when your program starts, from any folder |
@@ -39,6 +40,15 @@ type = "bin"
 sources = ["*.cpp"]
 include = ["include", "libs/glfw/include"]
 link = ["libs/glfw/lib-mingw-w64/libglfw3.a", "opengl32", "gdi32"]
+```
+
+Examples, tests, Dear ImGui's `backends/` and libraries with their own
+`CMakeLists.txt` aren't built. Add the files you use to `sources`:
+
+```toml
+sources = ["*.cpp", "libs/imgui/*.cpp",
+           "libs/imgui/backends/imgui_impl_glfw.cpp",
+           "libs/imgui/backends/imgui_impl_opengl3.cpp"]
 ```
 
 ## System libraries
