@@ -43,10 +43,21 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         Backend::Native
     };
 
+    // Code already here, without a build file: build it as it is.
+    let existing = match (&template, use_cmake) {
+        (None, false) => {
+            let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
+            crate::existing::detect(&dir, crate::existing::Toolchain::current(&cxx))
+        }
+        _ => None,
+    };
+
     let template = template.unwrap_or_default();
     let rendered = templates::render(template, &name);
     let mut text = manifest_text(&name, backend);
-    if !use_cmake {
+    if let Some(found) = &existing {
+        text.push_str(&targets_text(&name, found));
+    } else if !use_cmake {
         text = with_template(text, &rendered)?;
     }
     // Never write a cxpm.toml that cxpm itself would reject.
@@ -54,7 +65,7 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         .context("internal error: the generated cxpm.toml is invalid")?;
 
     fs::write(&manifest_path, text)?;
-    if !use_cmake {
+    if !use_cmake && existing.is_none() {
         for (path, contents) in &rendered.files {
             write_if_missing(&dir.join(path), contents)?;
         }
@@ -64,6 +75,18 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
     eprintln!("Created `{name}` in {}", dir.display());
     if use_cmake {
         eprintln!("  cxpm builds it with your CMakeLists.txt (backend = \"cmake\")");
+        eprintln!("  cxpm run    build and run it");
+        return Ok(());
+    }
+    if let Some(found) = &existing {
+        eprintln!("  Found your code (see [targets.{name}] in cxpm.toml):");
+        eprintln!("    sources  {}", found.sources.join(", "));
+        if !found.include.is_empty() {
+            eprintln!("    include  {}", found.include.join(", "));
+        }
+        if !found.link.is_empty() {
+            eprintln!("    link     {}", found.link.join(", "));
+        }
         eprintln!("  cxpm run    build and run it");
         return Ok(());
     }
@@ -77,6 +100,34 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         eprintln!("  {command:<width$}   {what}");
     }
     Ok(())
+}
+
+/// `[targets.<name>]` for code `cxpm init` found.
+fn targets_text(name: &str, found: &crate::existing::Existing) -> String {
+    let list = |items: &[String]| -> String {
+        let quoted: Vec<String> = items.iter().map(|i| format!("{i:?}")).collect();
+        format!("[{}]", quoted.join(", "))
+    };
+    let mut s = format!(
+        "\n# Your code, as `cxpm init` found it. Edit the lists if something is missing.\n\
+         [targets.{name}]\n\
+         type = \"bin\"\n\
+         sources = {}\n",
+        list(&found.sources)
+    );
+    if !found.include.is_empty() {
+        s.push_str(&format!(
+            "include = {}      # header folders (-I)\n",
+            list(&found.include)
+        ));
+    }
+    if !found.link.is_empty() || cfg!(windows) {
+        s.push_str(&format!(
+            "link = {}      # prebuilt library files and system libraries (opengl32, gdi32, ...)\n",
+            list(&found.link)
+        ));
+    }
+    s
 }
 
 /// Add a template's libraries (newest registry versions, like `cxpm add`; they

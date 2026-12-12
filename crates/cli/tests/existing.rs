@@ -1,0 +1,171 @@
+//! `cxpm init` in folders that already have code but no build file: loose
+//! `.cpp` files, `src/` + `include/`, and prebuilt libraries in `libs/`.
+
+mod common;
+
+use common::*;
+use std::fs;
+use std::path::Path;
+
+const TOOLS: &[&str] = &["ninja"];
+
+fn write(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+#[test]
+fn loose_files_and_an_include_folder() {
+    if !have(TOOLS) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("game");
+    write(
+        &dir.join("include/player.h"),
+        "#pragma once\nint score();\n",
+    );
+    write(
+        &dir.join("player.cpp"),
+        "#include \"player.h\"\nint score() { return 42; }\n",
+    );
+    write(
+        &dir.join("main.cpp"),
+        "#include <iostream>\n#include \"player.h\"\nint main() { std::cout << score() << '\\n'; }\n",
+    );
+
+    let o = cxpm(&dir, &["init"]);
+    assert_ok(&o);
+    assert!(stderr(&o).contains("Found your code"), "{}", stderr(&o));
+    assert!(!dir.join("src/main.cpp").exists(), "no template code added");
+    let toml = fs::read_to_string(dir.join("cxpm.toml")).unwrap();
+    assert!(toml.contains("sources = [\"*.cpp\"]"), "{toml}");
+    assert!(toml.contains("include = [\"include\"]"), "{toml}");
+
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "42\n");
+}
+
+#[test]
+fn prebuilt_library_in_libs() {
+    if !have(TOOLS) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Make a prebuilt library with this compiler: a cxpm library project.
+    let maker = tmp.path().join("maker");
+    write(
+        &maker.join("cxpm.toml"),
+        "[package]\nname = \"maker\"\nversion = \"0.1.0\"\n\n[build]\nbackend = \"native\"\n\n\
+         [targets.greet]\ntype = \"lib\"\nsources = [\"greet.cpp\"]\ninclude = [\"include\"]\n",
+    );
+    write(
+        &maker.join("include/greet.h"),
+        "#pragma once\n#include <string>\nstd::string greet(const std::string& who);\n",
+    );
+    write(
+        &maker.join("greet.cpp"),
+        "#include \"greet.h\"\nstd::string greet(const std::string& w) { return \"Hello, \" + w + \"!\"; }\n",
+    );
+    assert_ok(&cxpm(&maker, &["build", "--release"]));
+    let built = maker.join("build/release/libgreet.a");
+    assert!(built.is_file());
+
+    // The program, with the library's files the way downloads ship them.
+    let dir = tmp.path().join("app");
+    // clang with Visual Studio's libraries links `.lib` files.
+    let lib_name = if cfg!(windows) && !mingw() {
+        "greet.lib"
+    } else {
+        "libgreet.a"
+    };
+    write(
+        &dir.join("libs/greet/include/greet.h"),
+        &fs::read_to_string(maker.join("include/greet.h")).unwrap(),
+    );
+    fs::create_dir_all(dir.join("libs/greet/lib")).unwrap();
+    fs::copy(&built, dir.join("libs/greet/lib").join(lib_name)).unwrap();
+    write(
+        &dir.join("src/main.cpp"),
+        "#include <iostream>\n#include \"greet.h\"\nint main() { std::cout << greet(\"app\") << '\\n'; }\n",
+    );
+
+    let o = cxpm(&dir, &["init"]);
+    assert_ok(&o);
+    let toml = fs::read_to_string(dir.join("cxpm.toml")).unwrap();
+    assert!(
+        toml.contains(&format!("link = [\"libs/greet/lib/{lib_name}\"]")),
+        "{toml}"
+    );
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "Hello, app!\n");
+
+    // A missing file in `link` says which.
+    let toml = toml.replace(lib_name, "nope.a");
+    fs::write(dir.join("cxpm.toml"), toml).unwrap();
+    let o = cxpm(&dir, &["build"]);
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains("libs/greet/lib/nope.a, which doesn't exist"),
+        "{}",
+        stderr(&o)
+    );
+}
+
+/// MinGW: a DLL with its import library, as SDL/SFML downloads ship them
+/// (`lib/` + `bin/`). The program starts without the DLL on PATH.
+#[test]
+fn mingw_dll_is_copied_next_to_the_program() {
+    if !mingw() || !have(TOOLS) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("app");
+    let cxx = std::env::var("CXX").unwrap_or_else(|_| "g++".into());
+    let lib = dir.join("libs/greet");
+    write(
+        &lib.join("include/greet.h"),
+        "#pragma once\nint answer();\n",
+    );
+    write(
+        &tmp.path().join("greet.cpp"),
+        "int answer() { return 7; }\n",
+    );
+    fs::create_dir_all(lib.join("bin")).unwrap();
+    fs::create_dir_all(lib.join("lib")).unwrap();
+    let status = std::process::Command::new(&cxx)
+        .arg("-shared")
+        .arg(tmp.path().join("greet.cpp"))
+        .arg("-o")
+        .arg(lib.join("bin/greet.dll"))
+        .arg(format!(
+            "-Wl,--out-implib,{}",
+            slash(&lib.join("lib/libgreet.dll.a"))
+        ))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    write(
+        &dir.join("main.cpp"),
+        "#include <iostream>\n#include \"greet.h\"\nint main() { std::cout << answer() << '\\n'; }\n",
+    );
+
+    assert_ok(&cxpm(&dir, &["init"]));
+    assert_ok(&cxpm(&dir, &["build"]));
+    let exe = dir.join("build/debug/app.exe");
+    assert!(dir.join("build/debug/greet.dll").is_file());
+    // Run it directly, not through cxpm, with only Windows on PATH.
+    let out = std::process::Command::new(&exe)
+        .env("PATH", r"C:\Windows\System32;C:\Windows")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "7");
+}

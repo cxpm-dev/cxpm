@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### New
+
+- **Existing code without a build file:** `cxpm init` in its folder finds the
+  sources (`*.cpp` at the top or in `src/`), `include/` folders and prebuilt
+  libraries in `libs/`, and writes them into `cxpm.toml`. Then `cxpm run`.
+- **`link = [...]`** in `[targets.<name>]`: prebuilt library files in the
+  project and system libraries (`opengl32`). On Windows, their DLLs are
+  copied next to your programs. `cxpm export cmake` keeps them.
+
 ### Fixed
 
 - macOS: libraries that use the system's zlib (ixwebsocket) build again, and

@@ -115,6 +115,10 @@ pub struct Target {
     pub sources: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub include: Vec<String>,
+    /// Prebuilt library files in the project (`libs/libglfw3.a`) and system
+    /// libraries (`opengl32`) that the project's programs and tests link.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub link: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,6 +176,7 @@ impl Manifest {
                 kind: TargetKind::Bin,
                 sources: default_sources(),
                 include: Vec::new(),
+                link: Vec::new(),
             },
         )])
     }

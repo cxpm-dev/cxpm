@@ -67,3 +67,22 @@ skipping `build/`, `build-cmake/`, `target/` and hidden folders (for a single
 file: only that file's folder). On a change it stops the running program,
 rebuilds and starts it again; a failed build is reported and watching
 continues. Sources of `path` dependencies aren't watched.
+
+## Existing code (`cxpm init` without a build file)
+
+- Sources: `src/**/*.{cpp,cc,cxx,c}` if `src/` has any; otherwise the files at
+  the top (`*.cpp`) plus `<folder>/**/*.cpp` for other top-level folders,
+  except `build`, `bin`, `obj`, `out`, `target`, `tests`, `test`, `examples`,
+  `docs`, `include`, hidden folders and vendor folders.
+- Vendor folders (`libs`, `lib`, `external`, `extern`, `third_party`,
+  `3rdparty`, `vendor`, `deps`, `dependencies`), up to 4 levels deep: every
+  `include` folder and every folder with headers becomes an include folder;
+  library files this compiler links (`.a` for MinGW/Linux/macOS, `.lib` for
+  clang with Visual Studio, also `.so`/`.dylib`) go into `link`. Of
+  `libfoo.a` and `libfoo.dll.a`, only the static one; `foo-d` debug builds are
+  left out when a release build is there.
+- `link` entries with a folder or a library extension are files (relative to
+  the project, linked by path); others are system libraries (`-l<name>`). They
+  apply to every program and test. On Windows, after a build, `.dll` files from
+  each linked file's folder and a `bin/` folder next to it are copied next to
+  the programs (only when changed).

@@ -6,6 +6,7 @@
 
 - [Install](install.md)
 - [Your first project](first-project.md)
+- [Use your existing code](existing-code.md)
 - [Try the beta](try-it.md)
 
 # Guides
