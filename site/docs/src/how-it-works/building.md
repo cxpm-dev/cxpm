@@ -31,6 +31,10 @@ of parts (abseil) stay under the command-line length limit.
 
 ## Sanitizers and warnings
 
+- On Linux, `cxpm run` and `cxpm test` give LeakSanitizer a suppressions file
+  (unless `LSAN_OPTIONS` is set) for leaks inside system libraries a program
+  can't fix: D-Bus (SDL), fontconfig, X11, Mesa/NVIDIA drivers, ALSA, PulseAudio.
+
 - Debug builds of native projects use AddressSanitizer and UBSan
   (`-fsanitize=address,undefined -fno-omit-frame-pointer`). Not with
   `--static`: the sanitizer runtimes can't be linked statically. On Linux,
