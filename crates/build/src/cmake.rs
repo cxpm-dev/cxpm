@@ -95,6 +95,11 @@ pub fn configure_args(
             // CMake 4 rejects `cmake_minimum_required` below 3.5, which many
             // older libraries still declare; this is CMake's documented escape hatch.
             "-DCMAKE_POLICY_VERSION_MINIMUM=3.5".into(),
+            // CMake 3.28+ scans every C++20 source for modules, which breaks
+            // with some CMake and GCC versions (GCC 14 + CMake 3.28 on Windows:
+            // "failed reading mapper ... .modmap") even in CMake's own compiler
+            // check. Libraries that need modules turn it back on themselves.
+            "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF".into(),
         ]),
         Role::Project => {
             args.push("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON".into());
@@ -718,6 +723,14 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
     fn dependencies_ignore_passthrough_args() {
         let args = configure_args(&cfg(), Role::Dependency, &[], None, false);
         assert!(!args.contains(&"-DFOO=1".to_string()));
+    }
+
+    #[test]
+    fn dependencies_are_not_scanned_for_modules() {
+        let off = "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF".to_string();
+        assert!(configure_args(&cfg(), Role::Dependency, &[], None, false).contains(&off));
+        // The project's own CMakeLists.txt decides for itself.
+        assert!(!configure_args(&cfg(), Role::Project, &[], None, false).contains(&off));
     }
 
     #[test]
