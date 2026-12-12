@@ -58,6 +58,9 @@ pub fn configure_args(
     let mut args = vec![
         "-G".to_string(),
         "Ninja".to_string(),
+        // cxpm passes settings for any library (ZLIB_USE_STATIC_LIBS, ...);
+        // CMake would warn about each one a project doesn't use.
+        "--no-warn-unused-cli".to_string(),
         format!("-DCMAKE_BUILD_TYPE={build_type}"),
         format!("-DCMAKE_CXX_STANDARD={std}"),
     ];

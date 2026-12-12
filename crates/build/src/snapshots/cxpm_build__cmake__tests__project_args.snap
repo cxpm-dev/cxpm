@@ -6,6 +6,7 @@ expression: "configure_args(&c, Role::Project, &[], None, false)"
 [
     "-G",
     "Ninja",
+    "--no-warn-unused-cli",
     "-DCMAKE_BUILD_TYPE=Debug",
     "-DCMAKE_CXX_STANDARD=20",
     "-DZLIB_USE_STATIC_LIBS=ON",
