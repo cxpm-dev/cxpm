@@ -28,7 +28,7 @@ cglm/ cglm
 cjson/ cjson
 CLI/ cli11
 concurrencpp/ concurrencpp
-concurrentqueue/ concurrentqueue
+moodycamel/ concurrentqueue
 httplib.h cpp-httplib
 zmq.hpp cppzmq
 zmq_addon.hpp cppzmq
@@ -38,7 +38,7 @@ ctre.hpp ctre
 ctre/ ctre
 curl/ curl
 cxxopts.hpp cxxopts
-docopt/ docopt
+docopt.h docopt
 doctest/ doctest
 double-conversion/ double-conversion
 draco/ draco
@@ -88,7 +88,10 @@ mbedtls/ mbedtls
 psa/ mbedtls
 meshoptimizer.h meshoptimizer
 mimalloc.h mimalloc
-minizip/ minizip-ng
+mz.h minizip-ng
+mz_zip.h minizip-ng
+mz_zip_rw.h minizip-ng
+mz_strm.h minizip-ng
 gsl/ ms-gsl
 nameof.hpp nameof
 nanosvg.h nanosvg
@@ -112,7 +115,8 @@ raymath.h raylib
 rlgl.h raylib
 re2/ re2
 reactphysics3d/ reactphysics3d
-readerwriterqueue/ readerwriterqueue
+readerwriterqueue.h readerwriterqueue
+readerwritercircularbuffer.h readerwriterqueue
 recastnavigation/ recastnavigation
 tsl/robin_map.h robin-map
 tsl/robin_set.h robin-map
@@ -126,7 +130,6 @@ sqlite3.h sqlite3
 SQLiteCpp/ sqlitecpp
 stb_image.h stb
 stb_image_write.h stb
-stb_image_resize2.h stb
 stb_truetype.h stb
 stb_rect_pack.h stb
 stb_ds.h stb
@@ -149,7 +152,6 @@ tsl/ordered_map.h tsl-ordered-map
 tsl/ordered_set.h tsl-ordered-map
 ankerl/ unordered-dense
 utf8proc.h utf8proc
-utf8.h utfcpp
 utf8cpp/ utfcpp
 xsimd/ xsimd
 xtensor/ xtensor

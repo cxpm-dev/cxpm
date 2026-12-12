@@ -221,6 +221,10 @@ pub fn cmake_lists(
     if !packages.is_empty() || !todo.is_empty() {
         s.push('\n');
     }
+    if !packages.is_empty() {
+        // Some packages use Threads::Threads without loading it (angelscript).
+        let _ = writeln!(s, "find_package(Threads)");
+    }
     for pkg in packages.keys() {
         let _ = writeln!(
             s,
