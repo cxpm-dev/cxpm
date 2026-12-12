@@ -406,7 +406,7 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   (bug with `cxpm doctor` output, package request), `SECURITY.md` (private advisories),
   `docs/TRY-IT.md` (15-minute test guide), release notes from CHANGELOG.md
   (`scripts/release-notes.sh`, checked in CI).
-- Launch checklist: tag v0.9.0 (release workflow); repo public (owner confirms); enable private
+- Launch checklist: v0.9.0 released 2026-12-12 (private until the repo is public); repo public (owner confirms); enable private
   vulnerability reporting; run the `site` workflow (Cloudflare secrets set: narrow token
   "cxpm-site-deploy (GitHub Actions)", Workers Scripts + cxpm.dev routes/DNS, expires
   2027-12-31); switch README install commands to `cxpm.dev/install.sh` / `install.ps1`.
