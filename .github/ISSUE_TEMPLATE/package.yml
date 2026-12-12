@@ -1,0 +1,16 @@
+name: Add a library to the registry
+description: Ask for a library that `cxpm add <name>` doesn't know yet.
+labels: [package]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Library
+      description: Name and link (GitHub page or website).
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What you use it for
+      description: Optional. Did `cxpm add <name> --git <url> --tag <version>` work in the meantime?

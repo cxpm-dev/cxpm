@@ -18,8 +18,9 @@ No CMake files to write, no manual downloads, no "how do I link this?".
 And if you ever want to leave, `cxpm export cmake` writes a normal
 `CMakeLists.txt` for you.
 
-> **Status: early.** It works on Linux, macOS and Windows and is tested on all
-> three, but it's young. The registry has 121 popular libraries
+> **Status: public beta (0.9).** It works on Linux, macOS and Windows and is
+> tested on all three, but it's young: [try it](docs/TRY-IT.md) and tell us
+> what breaks. The registry has 121 popular libraries
 > (listed [below](#add-a-library)), new ones arrive without updating cxpm, and
 > you can add almost any other library straight from git or a download link.
 
@@ -458,6 +459,8 @@ From version 1.0, `cxpm.toml` and `cxpm.lock` stay readable by every later
 
 ## More
 
+- [Trying cxpm](docs/TRY-IT.md): a 15-minute test run, and how to report
+  problems.
 - [How cxpm works](docs/HOW-IT-WORKS.md): what it does behind each command.
 - [Contributing](CONTRIBUTING.md): building cxpm, tests, adding a library to
   the registry. Plan and status: [`docs/PLAN.md`](docs/PLAN.md).

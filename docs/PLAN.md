@@ -401,11 +401,16 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   everyone else. Site on Cloudflare (a static-files Worker, `site/wrangler.toml`), deployed by the manual `site` workflow
   (`scripts/build-site.sh` adds install.sh/install.ps1 + `_headers`; `scripts/check-site.sh`
   in CI). AUR stays in /opt/cxpm/bin.
-- Launch checklist (when the owner says go): secrets
-  `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` are set (narrow token "cxpm-site-deploy (GitHub Actions)": Workers Scripts + cxpm.dev routes/DNS, expires 2027-12-31: renew and
-  `gh secret set` it if launch is later; `wrangler deploy --dry-run` passed); repo public; bump to
-  1.0.0 and tag (release workflow); run `site`; switch README install commands to
-  `cxpm.dev/install.sh` / `install.ps1`; submit packaging manifests.
+- **0.9.0 = public beta** (owner, 2026-12-12): friends test it, 1.0 follows their feedback
+  (the cxpm.toml/cxpm.lock stability promise starts at 1.0). Added for it: issue templates
+  (bug with `cxpm doctor` output, package request), `SECURITY.md` (private advisories),
+  `docs/TRY-IT.md` (15-minute test guide), release notes from CHANGELOG.md
+  (`scripts/release-notes.sh`, checked in CI).
+- Launch checklist: tag v0.9.0 (release workflow); repo public (owner confirms); enable private
+  vulnerability reporting; run the `site` workflow (Cloudflare secrets set: narrow token
+  "cxpm-site-deploy (GitHub Actions)", Workers Scripts + cxpm.dev routes/DNS, expires
+  2027-12-31); switch README install commands to `cxpm.dev/install.sh` / `install.ps1`.
+  For 1.0: submit packaging manifests (winget, Scoop, Homebrew, AUR).
 
 ## What's next (no phase assigned yet)
 

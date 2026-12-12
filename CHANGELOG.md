@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (since 0.2.0)
+## 0.9.0 (2026-12-12): public beta
+
+Everything since 0.2.0.
 
 ### New
 

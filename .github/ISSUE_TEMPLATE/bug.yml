@@ -1,0 +1,38 @@
+name: Something doesn't work
+description: A command failed, a library didn't build, or the output is wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran, what it printed, and what you expected.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `cxpm doctor`
+      description: Run `cxpm doctor` in a terminal and paste everything it prints.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - Windows with MinGW (gcc)
+        - Windows with LLVM clang + Visual Studio
+        - Linux
+        - macOS
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: project
+    attributes:
+      label: Your cxpm.toml
+      description: If the problem is in a project, paste its cxpm.toml (or link the repository).
+      render: toml
