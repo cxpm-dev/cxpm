@@ -1,0 +1,33 @@
+# Real C/C++ repos for scripts/check-repos.sh: clone, then `cxpm build` with
+# no setup. A measurement of how often "clone and cxpm run" works, not a list
+# that must all pass. Grouped by kind; one repo per line.
+
+# Small programs, beginner style
+DIMITRISDT/StackDisplayImplementation
+carlini/printf-tac-toe
+antirez/ttt-rl
+antirez/kilo
+skeeto/endlessh
+progschj/ThreadPool
+mtrebi/thread-pool
+ryomashita/nlohmann-json-example
+voidlib/nlohmann-json-simple-example
+alexgb0/restapi-cpp-httplib-example
+
+# Graphics and games
+raysan5/raylib-game-template
+ssloy/tinyrenderer
+ssloy/tinyraytracer
+ssloy/tinykaboom
+tsoding/olive.c
+tsoding/musializer
+Konf/LearnOpenGL-CLion
+yujqiao/DungeonRush
+ravbug/sdl3-sample
+JoeyDeVries/LearnOpenGL
+
+# CMake project templates and libraries
+cpp-best-practices/cmake_template
+TheLartians/ModernCppStarter
+kokkos/mdspan
+nothings/stb-imv

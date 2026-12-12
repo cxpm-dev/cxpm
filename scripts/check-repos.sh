@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Clone each repo in scripts/repos.txt (or the ones given) and run `cxpm build`
+# with no setup, the way someone who just cloned it would. Prints one line per
+# repo (ok / FAILED with the first error) and a total; with GITHUB_STEP_SUMMARY
+# set, also a table. Always exits 0: it measures, it doesn't gate.
+#   scripts/check-repos.sh                 # every repo in repos.txt
+#   scripts/check-repos.sh antirez/kilo    # just these
+set -u
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cargo build --release -q --manifest-path "$root/Cargo.toml" || exit 1
+cxpm="$root/target/release/cxpm"
+export CXPM_HOME="${CXPM_HOME:-$work/home}"
+
+if [ $# -gt 0 ]; then repos=("$@"); else
+  mapfile -t repos < <(grep -vE '^\s*(#|$)' "$root/scripts/repos.txt")
+fi
+
+ok=0; total=0; rows=""
+for repo in "${repos[@]}"; do
+  total=$((total + 1))
+  dir="$work/$(echo "$repo" | tr '/' '_')"
+  start=$SECONDS
+  if ! git clone -q --depth 1 --recurse-submodules --shallow-submodules \
+      "https://github.com/$repo" "$dir" >"$work/clone.log" 2>&1; then
+    status=FAILED; why="clone failed"
+  elif (cd "$dir" && timeout 1200 "$cxpm" build) >"$dir.log" 2>&1; then
+    status=ok; why=""; ok=$((ok + 1))
+  else
+    status=FAILED
+    why=$(grep -m1 -E "error|Error|undefined reference|not found|can't" "$dir.log" \
+      | sed -E 's#'"$dir"'/?##g; s/[[:space:]]+/ /g' | cut -c1-160)
+    [ -n "$why" ] || why=$(tail -1 "$dir.log" | cut -c1-160)
+  fi
+  printf '%-7s %-42s %4ss  %s\n' "$status" "$repo" "$((SECONDS - start))" "$why"
+  rows+="| $repo | $status | ${why//|/\\|} |"$'\n'
+  rm -rf "$dir"
+done
+echo "$ok of $total repos built with no setup"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  {
+    echo "### Clone and build: $ok of $total"
+    echo
+    echo "| Repo | Result | First error |"
+    echo "|---|---|---|"
+    printf '%s' "$rows"
+  } >>"$GITHUB_STEP_SUMMARY"
+fi
+exit 0

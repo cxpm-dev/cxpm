@@ -30,7 +30,7 @@ cxpm run
 
 ```
 Created `myprogram` in C:\Users\you\myprogram
-  Found your code (see [targets.myprogram] in cxpm.toml):
+  Found your code (see [targets] in cxpm.toml):
     sources  *.cpp
     include  include, libs/glfw/include
     link     libs/glfw/lib-mingw-w64/libglfw3.a
@@ -71,6 +71,16 @@ sources = ["*.cpp", "libs/imgui/*.cpp",
            "libs/imgui/backends/imgui_impl_opengl3.cpp"]
 ```
 
+## Several programs in one folder
+
+If more than one file has a `main` (exercises, or a program and its variants),
+each becomes its own program, built with the other source files:
+
+```sh
+cxpm run ex1
+cxpm run ex2
+```
+
 ## System libraries
 
 If linking fails with `undefined reference to` a Windows or OpenGL function,
@@ -97,5 +107,17 @@ See the [library list](library-list.md).
 
 ## A CMake project
 
-If your folder has a `CMakeLists.txt`, see
+`cxpm run` works there too, using the `CMakeLists.txt`: see
 [Existing CMake projects](cmake.md).
+
+## Other build systems
+
+cxpm doesn't use Makefiles, Meson, autotools, Bazel or Visual Studio
+solutions. It says so and prints the command to build with them instead:
+
+```
+error: this folder builds with Meson (meson.build), which cxpm can't use yet. Build it with that: meson setup build && meson compile -C build
+```
+
+Simple projects with a Makefile often build anyway, since cxpm compiles the
+`.cpp` files it finds.

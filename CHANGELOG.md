@@ -7,6 +7,13 @@
 - **Run a repo without setup:** `cxpm run` in a folder with code but no
   `cxpm.toml` builds it, and adds the registry libraries its `#include`s name
   (`raylib.h` gets raylib). `cxpm init` adds them too.
+- **CMake repos too:** with a `CMakeLists.txt` and no `cxpm.toml`, `cxpm run`
+  builds with it and fetches the registry libraries its `find_package` lines
+  name; others (Boost, Qt) are listed to install yourself.
+- A folder where several files have a `main` (exercises) builds one program
+  per file: `cxpm run ex1`.
+- Folders that build with Meson, autotools, Bazel, a Makefile or a Visual
+  Studio solution get a clear message with the command to use instead.
 
 ### Fixed
 
@@ -14,6 +21,8 @@
   `My-Game`).
 - ninja's logs (`.ninja_log`, `.ninja_deps`) stay in `build/` instead of the
   project folder.
+- angelscript and blake3 are really built (they were treated as header-only).
+- entt, pegtl, rapidjson and utfcpp have their right CMake package names.
 
 ## 0.9.3 (2026-12-12)
 

@@ -424,6 +424,14 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   branch must be up to date, applies to admins. Tester agents' first batch (PRs #1-#7) merged
   and released as 0.9.3.
 
+- Clone and run (2026-12-12): no cxpm.toml -> build what's there (native: detected sources +
+  libraries from #includes via registry/index/headers.txt; CMake: CMakeLists.txt + libraries
+  from find_package via recipes' cmake-package). Other build systems get a message.
+- Registry CI scaling: PRs touching registry/ check only the changed recipes
+  (scripts/changed-recipes.sh) on every OS. From ~300 recipes: shard full runs into parallel
+  batches, add ccache, run full sweeps weekly. Prebuilt binaries (binary cache): not until there
+  are users beyond the owner and a friend (owner, 2026-12-12).
+
 ## Later: larger teams (only if people besides the owner ask for it)
 
 Owner's decision (2026-12-12): build these only when real users need them. cxpm is for

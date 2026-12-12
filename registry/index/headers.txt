@@ -152,7 +152,7 @@ tsl/ordered_map.h tsl-ordered-map
 tsl/ordered_set.h tsl-ordered-map
 ankerl/ unordered-dense
 utf8proc.h utf8proc
-utf8cpp/ utfcpp
+utf8.h utfcpp
 xsimd/ xsimd
 xtensor/ xtensor
 xtl/ xtl

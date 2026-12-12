@@ -520,3 +520,47 @@ fn clone_without_cxpm_toml_runs() {
     assert_ok(&o);
     assert_eq!(stdout(&o), "1005\n");
 }
+
+/// A CMake project cloned without cxpm.toml: `cxpm run` builds it with its
+/// CMakeLists.txt and fetches the libraries its find_package calls name.
+#[test]
+fn cmake_clone_without_cxpm_toml_runs() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let dir = w.root.join("cmake-clone");
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.cpp"), MATH_MAIN).unwrap();
+    fs::write(
+        dir.join("CMakeLists.txt"),
+        "cmake_minimum_required(VERSION 3.16)\nproject(clone CXX)\n\
+         find_package(mathlib REQUIRED)\nfind_package(Threads)\nfind_package(Boost QUIET)\n\
+         add_executable(clone src/main.cpp)\n\
+         target_link_libraries(clone PRIVATE mathlib::mathlib)\n",
+    )
+    .unwrap();
+
+    let o = w.cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "1005\n");
+    assert!(
+        stderr(&o).contains("No cxpm.toml here: building with CMakeLists.txt and mathlib 2.0.0"),
+        "{}",
+        stderr(&o)
+    );
+    assert!(!dir.join("cxpm.toml").exists());
+    assert!(!dir.join("cxpm.lock").exists());
+
+    let o = cxpm_with_input_env(
+        &dir,
+        &["init"],
+        "y\n",
+        &[("CXPM_HOME", &w.home), ("CXPM_REGISTRY", &w.index)],
+    );
+    assert_ok(&o);
+    let toml = read(&dir.join("cxpm.toml"));
+    assert!(toml.contains("backend = \"cmake\""), "{toml}");
+    assert!(toml.contains("mathlib = \"2.0.0\""), "{toml}");
+}

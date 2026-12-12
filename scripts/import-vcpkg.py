@@ -174,11 +174,14 @@ def convert(ref: str, port: str, known: set[str]) -> tuple[str, str]:
         fkeys = {"PACKAGE_NAME", "CONFIG_PATH", "TOOLS_PATH", "DO_NOT_DELETE_PARENT_CONFIG_PATH", "NO_PREFIX_CORRECTION"}
         config_path = keyword_values(fixup, "CONFIG_PATH", fkeys)
         package_name = keyword_values(fixup, "PACKAGE_NAME", fkeys)
-        if config_path and "$" not in config_path[0]:
-            package = config_path[0].rstrip("/").split("/")[-1]
-        elif package_name and "$" not in package_name[0]:
+        last = config_path[0].rstrip("/").split("/")[-1] if config_path else ""
+        if package_name and "$" not in package_name[0]:
             package = package_name[0]
+        elif last and "$" not in last and last.lower() not in ("cmake", "lib", "share"):
+            package = last
         else:
+            # A generic folder (`CONFIG_PATH cmake`) says nothing; the port
+            # name is the best guess, and check-registry.sh verifies it.
             package = port
         find_args = ["CONFIG"]
 
