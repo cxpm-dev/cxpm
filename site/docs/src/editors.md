@@ -23,7 +23,32 @@ Pick one:
   }
   ```
 
-Run and debug from the terminal:
+### Debug with F5
+
+Build once in VS Code's terminal:
+
+```sh
+cxpm run
+```
+
+cxpm adds `.vscode/launch.json` and `.vscode/tasks.json`. Now set a
+breakpoint (click left of a line number) and press **F5**: cxpm builds, and
+the program stops at your breakpoint. With several programs, pick one in the
+Run and Debug view.
+
+You need the **Microsoft C/C++ extension** for debugging, and a debugger:
+
+| Your setup | Debugger | Usually |
+|---|---|---|
+| Windows, MinGW | gdb | comes with MinGW (MSYS2: `pacman -S mingw-w64-ucrt-x86_64-gdb`) |
+| Windows, clang | Visual Studio's | comes with Visual Studio |
+| Linux | gdb | `sudo apt install gdb` |
+| macOS | lldb | comes with Xcode's command line tools |
+
+Changed `launch.json` yourself? Delete its first line (`// Written by cxpm...`)
+and cxpm leaves it alone.
+
+To rebuild and restart on every save instead:
 
 ```sh
 cxpm run --watch

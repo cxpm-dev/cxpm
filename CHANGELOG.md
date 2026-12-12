@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **F5 debugging in VS Code:** after a build in VS Code's terminal, cxpm writes
+  `.vscode/launch.json` and `tasks.json`, so F5 builds and stops at your
+  breakpoints (gdb with MinGW and on Linux, lldb on macOS, Visual Studio's
+  debugger with clang on Windows).
+
+### Fixed
+
+- Windows with clang: debug builds write a `.pdb`, so debuggers find the code.
+
 ## 0.9.5 (2026-12-12)
 
 Found by building 24 real GitHub repos with no setup (`scripts/check-repos.sh`).

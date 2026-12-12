@@ -577,7 +577,8 @@ mod tests {
         assert_eq!(p.extra_libs, prebuilt.libs);
         assert_eq!(p.flags.cflags.last().unwrap(), "-DMATH_STATIC");
         assert_eq!(p.extra_link, prebuilt.link);
-        assert!(p.flags.ldflags.is_empty());
+        // Only the debug -g: prebuilt libraries go in extra_link.
+        assert_eq!(p.flags.ldflags, ["-g"]);
     }
 
     #[test]

@@ -447,7 +447,11 @@ a batch worth it (version numbers may skip).
 In this order (from "what would make it worth recommending"):
 1. **F5 debugging in VS Code**: `cxpm init` (and existing projects) get `.vscode/launch.json` +
    `tasks.json` that build with cxpm and debug the program (gdb with MinGW/Linux, lldb on macOS,
-   clang + Visual Studio libraries on Windows). Started first.
+   clang + Visual Studio libraries on Windows). Done on branch `vscode-debug`: written after
+   a debug build when TERM_PROGRAM=vscode or `.vscode/` exists (`crates/cli/src/vscode.rs`,
+   marker first line = cxpm owns the file); debug links with `-g` (.pdb on clang/MSVC).
+   Not done: `cxpm init` doesn't write them (no program paths before a build); gdb isn't
+   checked by `cxpm doctor`.
 2. **Fast first builds of popular libraries**: prebuilt copies of the top ~20 (raylib, SDL,
    GLFW, fmt, ImGui, Box2D...) for the common compilers, instead of building from source on
    first use. Not the hosted binary cache; just these.
