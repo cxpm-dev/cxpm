@@ -60,6 +60,10 @@ pub struct OsSettings {
     /// themselves (header-only ones).
     #[serde(default)]
     pub link: Vec<String>,
+    /// Compile definitions for code that uses the package (`__PRFCHWINTRIN_H`
+    /// keeps SDL2's headers from redefining a clang built-in).
+    #[serde(default)]
+    pub defines: Vec<String>,
 }
 
 /// System requirements, per OS (`[system.linux]`). Only Linux needs them so
@@ -420,6 +424,30 @@ impl Release {
         self.settings(platforms)
             .into_iter()
             .flat_map(|e| e.link.iter().cloned())
+            .collect()
+    }
+
+    /// Every platform's `defines`: (`windows`/`macos`/`linux`/`mingw`/`msvc`,
+    /// define), for exports that cover all platforms at once.
+    pub fn defines_by_platform(&self) -> Vec<(&'static str, String)> {
+        [
+            ("windows", &self.windows),
+            ("macos", &self.macos),
+            ("linux", &self.linux),
+            ("mingw", &self.mingw),
+            ("msvc", &self.msvc),
+        ]
+        .into_iter()
+        .filter_map(|(p, s)| Some((p, s.as_ref()?)))
+        .flat_map(|(p, s)| s.defines.iter().map(move |d| (p, d.clone())))
+        .collect()
+    }
+
+    /// `defines` for `platforms`, in order.
+    pub fn defines_for(&self, platforms: &[&str]) -> Vec<String> {
+        self.settings(platforms)
+            .into_iter()
+            .flat_map(|e| e.defines.iter().cloned())
             .collect()
     }
 

@@ -81,6 +81,18 @@ cxpm run ex1
 cxpm run ex2
 ```
 
+## Files for one system
+
+Files named for a system are only built there, so code with a Windows and a
+Linux version of a file builds on both:
+
+| File name ends with | Built on |
+|---|---|
+| `_windows`, `_win32` | Windows |
+| `_linux` | Linux |
+| `_macos`, `_darwin` | macOS |
+| `_posix`, `_unix` | Linux and macOS |
+
 ## System libraries
 
 On Windows, cxpm adds the system libraries your `#include`s need (for example

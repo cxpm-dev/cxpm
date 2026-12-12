@@ -311,7 +311,38 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
-    cmake::build(root, &build_dir, &args, false, false).map_err(|e| {
+    // Vendored copies of GLFW (in many OpenGL tutorials) skip their example
+    // and test programs; projects without GLFW ignore these.
+    args.extend(
+        ["GLFW_BUILD_EXAMPLES", "GLFW_BUILD_TESTS", "GLFW_BUILD_DOCS"]
+            .map(|o| format!("-D{o}=OFF")),
+    );
+    // Every library cxpm provided, at the end of every link line, and on
+    // Windows the system libraries the code's #includes need (ws2_32).
+    let group = !cfg!(target_os = "macos") && (!cfg!(windows) || project.cfg.mingw);
+    let mut link_all = deps.prebuilt.link.clone();
+    if cfg!(windows) {
+        let includes =
+            crate::existing::external_includes(root, &crate::existing::Existing::default());
+        for lib in crate::links::windows_libs_for(&includes) {
+            let flag = format!("-l{lib}");
+            if !link_all.contains(&flag) {
+                link_all.push(flag);
+            }
+        }
+    }
+    if let Some(arg) = cmake::link_all_arg(&build_dir, &link_all, group)? {
+        args.push(arg);
+    }
+    let program = crate::ninja::cmake_for(root)?;
+    cmake::build_with(&program, root, &build_dir, &args, false, false).map_err(|e| {
+        let text = e.to_string();
+        if text.contains("may not be set to OLD behavior") {
+            eprintln!(
+                "hint: this project (or a library it includes) asks for CMake behavior \
+                 that CMake 4 removed: build it with CMake 3.31, or update that library"
+            );
+        }
         for hint in crate::existing::failure_hints(root, cfg!(windows)) {
             eprintln!("hint: {hint}");
         }
@@ -362,11 +393,52 @@ fn is_executable(path: &Path) -> Result<bool> {
         .is_some_and(|e| e.eq_ignore_ascii_case("exe")))
 }
 
+/// Leaks LeakSanitizer finds inside system libraries (not the program's
+/// code) and can't be fixed by it: D-Bus, fonts, X11, graphics drivers.
+const LSAN_SUPPRESSIONS: &str = "\
+# Leaks in system libraries, not in your program (written by cxpm).
+leak:libdbus
+leak:SDL_DBus_Init
+leak:libfontconfig
+leak:libX11
+leak:libxcb
+leak:libGLX
+leak:libGL.so
+leak:libEGL
+leak:_dri.so
+leak:libnvidia
+leak:libasound
+leak:libpulse
+leak:libwayland
+leak:libglib
+";
+
+/// A command that starts a built program. On Linux, LeakSanitizer (on in
+/// debug builds) skips leaks of system libraries unless LSAN_OPTIONS says
+/// otherwise.
+fn program(path: &Path) -> Command {
+    let mut cmd = Command::new(path);
+    if cfg!(target_os = "linux")
+        && std::env::var_os("LSAN_OPTIONS").is_none()
+        && let Some(dir) = path.parent()
+    {
+        let file = dir.join("cxpm-lsan-suppressions.txt");
+        if write_if_changed(&file, LSAN_SUPPRESSIONS).is_ok() {
+            cmd.env(
+                "LSAN_OPTIONS",
+                // Quoted: the path may contain spaces.
+                format!("suppressions=\"{}\":print_suppressions=0", file.display()),
+            );
+        }
+    }
+    cmd
+}
+
 pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String], watch: bool) -> Result<()> {
     if watch {
         return crate::watch::watch(&watch_roots(target.as_deref())?, || {
             let path = build_for_run(target.clone(), opts)?;
-            let child = Command::new(&path)
+            let child = program(&path)
                 .args(args)
                 .spawn()
                 .with_context(|| format!("running {}", path.display()))?;
@@ -374,7 +446,7 @@ pub fn run(target: Option<String>, opts: &BuildOpts, args: &[String], watch: boo
         });
     }
     let path = build_for_run(target, opts)?;
-    let status = Command::new(&path)
+    let status = program(&path)
         .args(args)
         .status()
         .with_context(|| format!("running {}", path.display()))?;
@@ -482,7 +554,7 @@ pub fn test(
     let mut failed = Vec::new();
     for (name, path) in &selected {
         let start = Instant::now();
-        let out = Command::new(path)
+        let out = program(path)
             .args(args)
             .current_dir(&project.root)
             .output()
