@@ -206,6 +206,12 @@ fn cmake_project_finds_cmake_dependencies() {
     assert_ok(&o);
     assert_eq!(stdout(&o), "cmake: 2+3=5\n");
     assert!(app.join("compile_commands.json").is_file());
+    // Settings cxpm passes that this project doesn't use aren't the user's problem.
+    assert!(
+        !stderr(&o).contains("Manually-specified variables were not used"),
+        "{}",
+        stderr(&o)
+    );
 }
 
 #[test]
