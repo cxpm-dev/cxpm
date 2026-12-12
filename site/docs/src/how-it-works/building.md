@@ -47,7 +47,10 @@ of parts (abseil) stay under the command-line length limit.
 
 - cxpm asks the compiler what it builds for (`-dumpmachine`): `…-windows-msvc`
   means clang with the Visual Studio libraries, `…-mingw32` / `…-windows-gnu`
-  means MinGW. Without `$CXX`, it uses `clang++` when installed, else `g++`.
+  means MinGW. Without `$CXX`, it uses `clang++`, unless `g++` is also installed and there is
+  no Visual Studio (then clang could only build for MinGW if it targets it
+  itself; LLVM is often installed just for clang-format). `clang-format` is
+  also found in `C:\Program Files\LLVM\bin` when LLVM isn't on `PATH`.
 - **clang + Visual Studio:** the DLL C runtime everywhere (`-fms-runtime-lib=dll`),
   `llvm-ar`, sanitizers as described above.
 - **MinGW:** `ar` and the GNU linker; programs are linked with `-static`, so

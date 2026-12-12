@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Windows with MinGW: `cxpm doctor` no longer tells you to install LLVM for
+  clang-format; it gives the MSYS2 command instead. cxpm also keeps using
+  MinGW's gcc when LLVM is installed without Visual Studio, and finds
+  `clang-format` in LLVM's folder when LLVM isn't on `PATH`.
+
 ## 0.9.0 (2026-12-12): public beta
 
 Everything since 0.2.0.
