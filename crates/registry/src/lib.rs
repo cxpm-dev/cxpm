@@ -4,8 +4,9 @@
 //! where to download each one, its checksum, CMake options, and the registry
 //! packages it depends on.
 //!
-//! The index comes from a directory (`$CXPM_REGISTRY`) or, by default, the
-//! built-in copy compiled from `registry/index/` in this repository.
+//! The index comes from a directory (`$CXPM_REGISTRY`, or the downloaded copy
+//! of `registry/index/`) and the built-in copy compiled from that folder,
+//! merged with [`Registry::overlay`].
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -159,10 +160,15 @@ pub enum RegistryError {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Registry {
     packages: BTreeMap<String, Package>,
+    /// Files a lenient load skipped (written for a newer cxpm): name, reason.
+    skipped: BTreeMap<String, String>,
 }
+
+/// When the built-in index was last changed (Unix seconds; 0 if unknown).
+pub const BUILTIN_TIME: u64 = builtin::TIME;
 
 impl Registry {
     /// The index compiled into this binary.
@@ -192,6 +198,61 @@ impl Registry {
         Self::from_files(files.into_iter())
     }
 
+    /// Like [`Registry::from_dir`], but files that don't parse or validate are
+    /// skipped and remembered ([`Registry::skipped`]): a downloaded index may
+    /// use recipe fields this cxpm doesn't know yet.
+    pub fn from_dir_lenient(dir: &Path) -> Result<Registry, RegistryError> {
+        let io = |source| RegistryError::Io {
+            path: dir.display().to_string(),
+            source,
+        };
+        let mut registry = Registry::default();
+        let mut paths: Vec<_> = fs::read_dir(dir)
+            .map_err(io)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let text = fs::read_to_string(&path).map_err(io)?;
+            match Self::from_files(std::iter::once((name.clone(), text))) {
+                Ok(one) => registry.packages.extend(one.packages),
+                Err(e) => {
+                    registry.skipped.insert(name, e.to_string());
+                }
+            }
+        }
+        Ok(registry)
+    }
+
+    /// Merge `newer` on top: its packages replace these, keeping versions only
+    /// this one has (so old lockfiles still find their recipes).
+    pub fn overlay(mut self, newer: Registry) -> Registry {
+        for (name, mut pkg) in newer.packages {
+            if let Some(old) = self.packages.remove(&name) {
+                for r in old.versions {
+                    if !pkg.versions.iter().any(|n| n.version == r.version) {
+                        pkg.versions.push(r);
+                    }
+                }
+            }
+            self.skipped.remove(&name);
+            self.packages.insert(name, pkg);
+        }
+        for (name, why) in newer.skipped {
+            self.skipped.entry(name).or_insert(why);
+        }
+        self
+    }
+
+    /// Why the package file `name` was skipped, if it was (see
+    /// [`Registry::from_dir_lenient`]). It can be skipped and still be in the
+    /// index through an older copy.
+    pub fn skipped(&self, name: &str) -> Option<&str> {
+        self.skipped.get(name).map(String::as_str)
+    }
+
     fn from_files(
         files: impl Iterator<Item = (String, String)>,
     ) -> Result<Registry, RegistryError> {
@@ -214,7 +275,10 @@ impl Registry {
             }
             packages.insert(pkg.name.clone(), pkg);
         }
-        Ok(Registry { packages })
+        Ok(Registry {
+            packages,
+            skipped: BTreeMap::new(),
+        })
     }
 
     pub fn get(&self, name: &str) -> Option<&Package> {
@@ -598,5 +662,68 @@ mod tests {
         fs::write(tmp.path().join("README.md"), "ignored").unwrap();
         let r = Registry::from_dir(tmp.path()).unwrap();
         assert_eq!(r.len(), 1);
+    }
+
+    fn release(version: &str, sha: char) -> String {
+        format!(
+            "version = \"{version}\"\nurl = \"https://x/{version}.tgz\"\nsha256 = \"{}\"",
+            sha.to_string().repeat(64)
+        )
+    }
+
+    #[test]
+    fn lenient_load_skips_files_for_a_newer_cxpm() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("a.toml"), pkg("a", &release("1.0.0", 'a'))).unwrap();
+        let future = pkg("b", &format!("{}\nfuture-field = 1", release("1.0.0", 'b')));
+        fs::write(tmp.path().join("b.toml"), future).unwrap();
+        assert!(Registry::from_dir(tmp.path()).is_err());
+        let r = Registry::from_dir_lenient(tmp.path()).unwrap();
+        assert!(r.get("a").is_some());
+        assert!(r.get("b").is_none());
+        assert!(r.skipped("b").unwrap().contains("future-field"));
+        assert!(r.skipped("a").is_none());
+    }
+
+    #[test]
+    fn overlay_prefers_newer_and_keeps_old_versions() {
+        let old = load(&[
+            ("a", &pkg("a", &release("1.0.0", 'a'))),
+            ("b", &pkg("b", &release("1.0.0", 'b'))),
+        ])
+        .unwrap();
+        let newer = load(&[(
+            "a",
+            &format!(
+                "{}\n[[version]]\n{}\n",
+                pkg("a", &release("1.0.0", 'c')),
+                release("2.0.0", 'd')
+            ),
+        )])
+        .unwrap();
+        let mut newer_skipped = newer.clone();
+        newer_skipped.skipped.insert("b".into(), "future".into());
+        newer_skipped.skipped.insert("c".into(), "future".into());
+
+        let r = old.overlay(newer_skipped);
+        let a = r.get("a").unwrap();
+        assert_eq!(a.latest().unwrap().to_string(), "2.0.0");
+        let one = a.release(&"1.0.0".parse().unwrap()).unwrap();
+        assert!(
+            one.sha256.as_deref().unwrap().starts_with('c'),
+            "newer recipe wins"
+        );
+        assert_eq!(a.versions.len(), 2);
+        assert!(
+            r.get("b").is_some(),
+            "old copy still serves a skipped package"
+        );
+        assert_eq!(r.skipped("b"), Some("future"));
+        assert_eq!(r.skipped("c"), Some("future"));
+
+        // A package only in the older index keeps its versions too.
+        let only_old = load(&[("a", &pkg("a", &release("0.9.0", 'e')))]).unwrap();
+        let r = only_old.overlay(newer);
+        assert_eq!(r.get("a").unwrap().versions.len(), 3);
     }
 }

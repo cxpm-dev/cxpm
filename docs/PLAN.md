@@ -97,7 +97,8 @@ How dependencies are built (`crates/cli/src/deps.rs`):
 - Index: flat `registry/index/<name>.toml` (shard into `fm/fmt.toml` only if it gets large).
   Releases use `url` + `sha256` or `git` + 40-char `rev`. Registry packages may only depend on
   registry packages, and their dependencies come from the recipe, never from files in the tarball.
-- Index source: `$CXPM_REGISTRY` directory, else the built-in copy.
+- Index source: `$CXPM_REGISTRY` directory, else the downloaded copy of `registry/index/`
+  merged with the built-in one (see HOW-IT-WORKS "The registry updates itself").
 - Solver: `resolve::registry::solve` (backtracking, highest-first, locked-first, explains conflicts).
   CLI fixpoint in `crates/cli/src/deps.rs::install`: solve → walk graph → add newly discovered
   registry requirements from git/path packages → repeat.
@@ -393,6 +394,9 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   `cxpm-bin` in /opt/cxpm/bin because libxpm owns /usr/bin/cxpm) with
   `scripts/package-manifests.sh` + `scripts/check-packaging.sh` (CI); `site/` (landing page,
   llms.txt; Cloudflare Pages suggested).
+- Registry download (2026-12-12): cxpm downloads `registry/index/` from this repo (shallow,
+  sparse git; hourly for add/search, always for update, retry on a missing recipe), merged
+  with the built-in copy; recipes for a newer cxpm are skipped. Tests: `tests/index.rs`.
 - Owner decisions (2026-12-12): no private pre-release, testers (the friend) get v1.0 like
   everyone else. Site on Cloudflare (a static-files Worker, `site/wrangler.toml`), deployed by the manual `site` workflow
   (`scripts/build-site.sh` adds install.sh/install.ps1 + `_headers`; `scripts/check-site.sh`
@@ -406,7 +410,7 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
 ## What's next (no phase assigned yet)
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
-- Grow the registry: more recipes, a vcpkg port importer, the `cxpm-dev/index` repo.
+- Grow the registry: more recipes (vcpkg importer: `scripts/import-vcpkg.py`).
 - Registry on macOS/Windows: done. `.github/workflows/registry.yml` (manual, `gh workflow run
   registry.yml [-f packages="fmt glm"]`) runs `scripts/check-registry.sh` on all three OSes.
   All 10 recipes pass on Linux, macOS and Windows (run 47770461034, 2026-12-07). Run it after
@@ -418,9 +422,9 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
 - No binary cache (prebuilt downloads): left for later, it overlaps with the planned hosted
   service. Each library is built once per machine into the store.
 - Tests that skip locally count as passed; always confirm with `CI=1`.
-- More recipes; a vcpkg port importer to grow the index; the `cxpm-dev/index` repo (git-hosted
-  index, cached in `$CXPM_HOME/index`, built-in copy as offline fallback).
-- `cxpm add` only knows the built-in/`$CXPM_REGISTRY` index; no remote index yet.
+- Registry download: from this repository's `registry/index/` (index.rs), not a separate
+  `cxpm-dev/index` repo; recipes and their CI checks stay together. Until the repo is public
+  the download fails ("isn't public") and the built-in copy is used.
 - Windows: `cl.exe` not supported (clang only).
 - Windows: Chocolatey's `pkgconfiglite` fails silently on catch2's `.pc` files; cxpm falls back to
   linking the `.lib` files, which works. A newer pkg-config (e.g. pkgconf) may fix it.

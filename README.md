@@ -19,9 +19,9 @@ And if you ever want to leave, `cxpm export cmake` writes a normal
 `CMakeLists.txt` for you.
 
 > **Status: early.** It works on Linux, macOS and Windows and is tested on all
-> three, but it's young. The built-in registry has 121 popular libraries
-> (listed [below](#add-a-library)), and you can add almost any
-> other library straight from git or a download link.
+> three, but it's young. The registry has 121 popular libraries
+> (listed [below](#add-a-library)), new ones arrive without updating cxpm, and
+> you can add almost any other library straight from git or a download link.
 
 ---
 
@@ -445,7 +445,8 @@ From version 1.0, `cxpm.toml` and `cxpm.lock` stay readable by every later
 |---|---|
 | `CXX`, `CC` | compiler to use (default `c++`; `clang++` on Windows) |
 | `CXPM_HOME` | where downloaded libraries are kept (default `~/.cxpm`) |
-| `CXPM_REGISTRY` | use this folder of recipes instead of the built-in registry |
+| `CXPM_REGISTRY` | use this folder of recipes instead of the registry |
+| `CXPM_INDEX_URL` | git repository to download the registry from; empty = never download |
 
 ### Limitations
 

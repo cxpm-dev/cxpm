@@ -7,6 +7,7 @@ mod deps;
 mod doctor;
 mod export;
 mod fmt;
+mod index;
 mod init;
 mod ninja;
 mod packages;

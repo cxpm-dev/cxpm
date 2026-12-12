@@ -139,6 +139,11 @@ pacman = "libx11 wayland"
   `cmake-package` and `cmake-targets`.
 - Add new releases as extra `[[version]]` blocks; keep old ones so existing
   lockfiles keep working.
+- Recipes on `main` reach every installed cxpm within an hour (the registry is
+  downloaded from this repository), so a merged recipe must work with released
+  cxpm versions. A recipe that uses a field older versions don't know is
+  skipped by them (they keep the copy built into them), so add new fields only
+  where needed.
 
 ## Architecture rules
 
