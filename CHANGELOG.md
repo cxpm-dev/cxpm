@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.3 (2026-12-12)
 
 Found by testing on Windows (MinGW) and Linux as new users.
 
