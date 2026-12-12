@@ -204,7 +204,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         fs::create_dir_all(tmp.path().join("libs")).unwrap();
         fs::write(tmp.path().join("libs/libglfw3.a"), "").unwrap();
-        let entries: Vec<String> = ["libs/libglfw3.a", "opengl32", "-lgdi32", "opengl32", ""]
+        let entries: Vec<String> = ["libs/libglfw3.a", "glfw", "-lpng", "glfw", ""]
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -213,11 +213,7 @@ mod tests {
         assert_eq!(links.files, std::slice::from_ref(&file));
         assert_eq!(
             links.args,
-            [
-                file.display().to_string(),
-                "-lopengl32".into(),
-                "-lgdi32".into()
-            ]
+            [file.display().to_string(), "-lglfw".into(), "-lpng".into()]
         );
 
         let err = resolve(tmp.path(), &["libs/missing.a".to_string()]).unwrap_err();

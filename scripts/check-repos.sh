@@ -18,6 +18,11 @@ if [ $# -gt 0 ]; then repos=("$@"); else
   while read -r line; do repos+=("$line"); done < <(grep -vE '^[[:space:]]*(#|$)' "$root/scripts/repos.txt")
 fi
 
+# 20 minutes per repo, where there's a timeout command (macOS has none).
+limit=""
+if command -v timeout >/dev/null; then limit="timeout 1200"
+elif command -v gtimeout >/dev/null; then limit="gtimeout 1200"; fi
+
 ok=0; total=0; rows=""
 for repo in "${repos[@]}"; do
   total=$((total + 1))
@@ -26,7 +31,7 @@ for repo in "${repos[@]}"; do
   if ! git clone -q --depth 1 --recurse-submodules --shallow-submodules \
       "https://github.com/$repo" "$dir" >"$work/clone.log" 2>&1; then
     status=FAILED; why="clone failed"
-  elif (cd "$dir" && timeout 1200 "$cxpm" build) >"$dir.log" 2>&1; then
+  elif (cd "$dir" && $limit "$cxpm" build) >"$dir.log" 2>&1; then
     status=ok; why=""; ok=$((ok + 1))
   else
     status=FAILED
