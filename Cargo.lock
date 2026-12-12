@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "cxpm-build"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "glob",
  "insta",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "cxpm-cli"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "cxpm-emit"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "insta",
  "serde",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "cxpm-fetch"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "miniz_oxide",
  "sha2",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "cxpm-manifest"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "insta",
  "semver",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "cxpm-registry"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "semver",
  "serde",
@@ -234,7 +234,7 @@ dependencies = [
 
 [[package]]
 name = "cxpm-resolve"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "insta",
  "semver",
