@@ -15,7 +15,7 @@ you is exactly what we want to hear.
    ```
 
 3. **Try your own code**, ideally a program that uses external libraries.
-   Run `cxpm init` in its folder, then `cxpm run`
+   Run `cxpm run` in its folder, with no setup
    ([Use your existing code](existing-code.md)). It finds your sources,
    `include/` and `libs/` folders, or uses your `CMakeLists.txt`.
 

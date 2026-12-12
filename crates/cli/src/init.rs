@@ -20,11 +20,8 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
 
     let name = match name {
         Some(n) => n,
-        None => dir
-            .file_name()
-            .and_then(|n| n.to_str())
-            .context("cannot infer a package name from the directory; pass --name")?
-            .to_string(),
+        // The folder's name, with spaces and the like turned into `-`.
+        None => crate::existing::package_name(&dir),
     };
     Manifest::new_bin(&name)
         .with_context(|| format!("`{name}` is not a valid package name; pass --name"))?;
@@ -55,7 +52,15 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
     let template = template.unwrap_or_default();
     let rendered = templates::render(template, &name);
     let mut text = manifest_text(&name, backend);
+    let mut libraries = Vec::new();
     if let Some(found) = &existing {
+        // Libraries its #includes name (`raylib.h` -> raylib).
+        let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
+        libraries =
+            crate::existing::libraries(&registry, &crate::existing::external_includes(&dir, found));
+        for (lib, version) in &libraries {
+            text.push_str(&format!("{lib} = \"{version}\"\n"));
+        }
         text.push_str(&targets_text(&name, found));
     } else if !use_cmake {
         text = with_template(text, &rendered)?;
@@ -86,6 +91,10 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         }
         if !found.link.is_empty() {
             eprintln!("    link     {}", found.link.join(", "));
+        }
+        if !libraries.is_empty() {
+            let list: Vec<String> = libraries.iter().map(|(n, v)| format!("{n} {v}")).collect();
+            eprintln!("    libraries  {} (from your #includes)", list.join(", "));
         }
         eprintln!("  cxpm run    build and run it");
         return Ok(());

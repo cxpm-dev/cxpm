@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Run a repo without setup:** `cxpm run` in a folder with code but no
+  `cxpm.toml` builds it, and adds the registry libraries its `#include`s name
+  (`raylib.h` gets raylib). `cxpm init` adds them too.
+
+### Fixed
+
+- `cxpm init` in a folder whose name has spaces works (`My Game` becomes
+  `My-Game`).
+- ninja's logs (`.ninja_log`, `.ninja_deps`) stay in `build/` instead of the
+  project folder.
+
 ## 0.9.3 (2026-12-12)
 
 Found by testing on Windows (MinGW) and Linux as new users.

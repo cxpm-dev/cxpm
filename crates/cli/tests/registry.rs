@@ -471,3 +471,52 @@ fn recipes_can_name_system_libraries_to_link() {
         stderr(&o)
     );
 }
+
+/// A fresh clone with no cxpm.toml: `cxpm run` builds the code it finds and
+/// adds the libraries its includes name (headers.txt), writing nothing but
+/// build/. `cxpm init` then saves the same settings.
+#[test]
+fn clone_without_cxpm_toml_runs() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    fs::write(w.index.join("headers.txt"), "mathlib/ mathlib\n").unwrap();
+    let dir = w.root.join("Cloned Repo");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("main.cpp"), MATH_MAIN).unwrap();
+
+    let o = w.cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "1005\n", "newest mathlib, 2.0.0");
+    assert!(
+        stderr(&o).contains("No cxpm.toml here: building *.cpp with mathlib 2.0.0"),
+        "{}",
+        stderr(&o)
+    );
+    assert!(!dir.join("cxpm.toml").exists());
+    assert!(
+        !dir.join("cxpm.lock").exists(),
+        "the lockfile stays in build/"
+    );
+    assert!(dir.join("build/cxpm.lock").is_file());
+    assert!(
+        !dir.join(".ninja_log").exists(),
+        "ninja's logs stay in build/"
+    );
+
+    let o = w.cxpm(&dir, &["init"]);
+    assert_ok(&o);
+    assert!(
+        stderr(&o).contains("libraries  mathlib 2.0.0"),
+        "{}",
+        stderr(&o)
+    );
+    let toml = read(&dir.join("cxpm.toml"));
+    assert!(toml.contains("mathlib = \"2.0.0\""), "{toml}");
+    assert!(toml.contains("name = \"Cloned-Repo\""), "{toml}");
+    let o = w.cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "1005\n");
+}
