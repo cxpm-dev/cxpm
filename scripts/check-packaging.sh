@@ -16,3 +16,7 @@ if command -v ruby >/dev/null; then ruby -c "$work/out/homebrew/cxpm.rb" >/dev/n
 bash -n "$work/out/aur/PKGBUILD"
 grep -q '^pkgver=9.8.7$' "$work/out/aur/PKGBUILD"
 echo "ok       packaging manifests"
+# The release workflow takes its notes from CHANGELOG.md.
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)
+"$root/scripts/release-notes.sh" "$version" >/dev/null
+echo "ok       release notes for $version"
