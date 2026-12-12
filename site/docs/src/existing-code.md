@@ -1,7 +1,26 @@
 # Use your existing code
 
-Got a program that you build with something like `g++ *.cpp -o program`? Run
-`cxpm init` in its folder:
+Got a program that you build with something like `g++ *.cpp -o program`?
+Just run it:
+
+```sh
+git clone https://github.com/someone/their-game
+cd their-game
+cxpm run
+```
+
+```
+No cxpm.toml here: building *.cpp with raylib 6.2.0. `cxpm init` saves these settings.
+```
+
+cxpm builds the code it finds, and the libraries it uses come from its
+`#include` lines: `#include "raylib.h"` gets raylib, `#include <fmt/core.h>`
+gets fmt (see the [library list](library-list.md)). Nothing is written into
+the folder except `build/`.
+
+## Save the settings
+
+To keep the settings (or change them), run `cxpm init` in the folder:
 
 ```sh
 cd myprogram
@@ -18,7 +37,8 @@ Created `myprogram` in C:\Users\you\myprogram
   cxpm run    build and run it
 ```
 
-Your files stay where they are. cxpm finds:
+It also adds the libraries your `#include`s name to `[dependencies]`. Your
+files stay where they are. cxpm finds:
 
 | In your folder | cxpm uses it as |
 |---|---|

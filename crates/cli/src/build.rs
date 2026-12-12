@@ -28,7 +28,7 @@ pub struct Built {
 }
 
 pub fn build(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
-    build_project(Project::load(opts, backend_args)?)
+    build_project(Project::load_or_detect(opts, backend_args)?)
 }
 
 fn build_project(project: Project) -> Result<Built> {
@@ -443,7 +443,7 @@ pub fn test(
     verbose: bool,
     args: &[String],
 ) -> Result<()> {
-    let project = Project::load(opts, Vec::new())?;
+    let project = Project::load_or_detect(opts, Vec::new())?;
     let deps = deps::install(&project, false)?;
     if project.backend == Backend::Cmake {
         build_cmake(&project, &deps)?;
@@ -502,7 +502,7 @@ pub fn test(
 }
 
 pub fn install(opts: &BuildOpts, update: bool) -> Result<()> {
-    let project = Project::load(opts, Vec::new())?;
+    let project = Project::load_or_detect(opts, Vec::new())?;
     deps::install(&project, update)?;
     let n = project.manifest.dependencies.len() + project.manifest.dev_dependencies.len();
     eprintln!(

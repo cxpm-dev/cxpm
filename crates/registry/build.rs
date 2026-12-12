@@ -21,6 +21,12 @@ fn main() {
     }
     out.push_str("];\n");
     out.push_str(&format!("pub const TIME: u64 = {};\n", index_time(&dir)));
+    let headers = dir.join("headers.txt");
+    println!("cargo:rerun-if-changed={}", headers.display());
+    out.push_str(&format!(
+        "pub static HEADERS: &str = include_str!({:?});\n",
+        headers
+    ));
     fs::write(
         Path::new(&env::var("OUT_DIR").unwrap()).join("builtin.rs"),
         out,

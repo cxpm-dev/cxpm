@@ -1,3 +1,9 @@
-// Smoke test for angelscript (imported from vcpkg): builds and links the package.
+// angelscript: create and release a script engine.
+#include <angelscript.h>
 #include <iostream>
-int main() { std::cout << "angelscript ok\n"; }
+int main() {
+    asIScriptEngine* engine = asCreateScriptEngine();
+    if (!engine) return 1;
+    std::cout << "angelscript " << asGetLibraryVersion() << '\n';
+    engine->ShutDownAndRelease();
+}

@@ -21,7 +21,7 @@ use cxpm_fetch::{GitRef, Source, Store};
 use cxpm_manifest::{Dependency, DependencySource, Manifest};
 use cxpm_registry::Registry;
 use cxpm_resolve::registry::{Candidate, Requirement, Version, VersionReq};
-use cxpm_resolve::{LOCK_FILE_NAME, Loaded, Lockfile, Request, Resolution};
+use cxpm_resolve::{Loaded, Lockfile, Request, Resolution};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -117,7 +117,7 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
 }
 
 fn install_with(project: &Project, update: bool, refresh: Refresh) -> Result<Deps> {
-    let lock_path = project.root.join(LOCK_FILE_NAME);
+    let lock_path = project.lock.clone();
     let lock_exists = lock_path.exists();
     let root_deps = root_dependencies(&project.manifest);
     if root_deps.is_empty() && !lock_exists {

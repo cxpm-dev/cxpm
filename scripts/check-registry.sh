@@ -37,7 +37,33 @@ for name in "${names[@]}"; do
   if (cd "$dir" && "$cxpm" add "$name" && "$cxpm" run && "$cxpm" run --release \
       && configure=$("$cxpm" export cmake) && eval "$configure" \
       && cmake --build build-cmake && ./build-cmake/check) >"$dir/log" 2>&1; then
-    echo "ok       $name ($((SECONDS - start))s)"
+    # headers.txt: each include mapped to this library is in its include folders.
+    if missing=$(python3 -I - "$root/registry/index/headers.txt" "$name" "$dir/compile_commands.json" <<'PY'
+import json, os, sys
+headers, name, db = sys.argv[1:]
+dirs = set()
+for c in json.load(open(db)):
+    args = c["arguments"]
+    for i, a in enumerate(args):
+        for flag in ("-I", "-isystem"):
+            if a == flag and i + 1 < len(args):
+                dirs.add(args[i + 1])
+            elif a.startswith(flag) and len(a) > len(flag):
+                dirs.add(a[len(flag):])
+bad = []
+for line in open(headers):
+    parts = line.split("#")[0].split()
+    if len(parts) == 2 and parts[1] == name:
+        if not any(os.path.exists(os.path.join(d, parts[0])) for d in dirs):
+            bad.append(parts[0])
+print(" ".join(bad))
+sys.exit(1 if bad else 0)
+PY
+    ); then
+      echo "ok       $name ($((SECONDS - start))s)"
+    else
+      echo "FAILED   $name: headers.txt names $missing, not in its include folders"; failed=1
+    fi
   elif grep -q "doesn't build on" "$dir/log"; then
     echo "skip     $name ($(grep -o "doesn't build on [^:]*" "$dir/log" | head -1 | sed 's/ yet$//'))"
   else

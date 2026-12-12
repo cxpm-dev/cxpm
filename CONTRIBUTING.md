@@ -137,6 +137,9 @@ pacman = "libx11 wayland"
   `CXX=clang++ scripts/check-registry.sh <name>`; both must print `ok`. The
   script also exports the test project to CMake and builds it, which checks
   `cmake-package` and `cmake-targets`.
+- Add the library's main headers to `registry/index/headers.txt` (`raylib.h raylib`,
+  or a folder: `fmt/ fmt`), so `cxpm run` finds the library from `#include`s.
+  `scripts/check-registry.sh` checks each entry exists in the library.
 - Add new releases as extra `[[version]]` blocks; keep old ones so existing
   lockfiles keep working.
 - Recipes on `main` reach every installed cxpm within an hour (the registry is
