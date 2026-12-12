@@ -9,6 +9,9 @@ the design for the next steps, and the gate each phase must pass.
 
 - **The repo is public at `cxpm-dev/cxpm`** (since 2026-12-12). Never publish crates, tag releases,
   submit packages or deploy the site without the owner saying so.
+- **`main` is protected** (since 2026-12-12): every change goes through a pull request whose CI
+  passes on Linux, Windows (clang and MinGW) and macOS; no direct pushes, even for admins.
+  Releases: bump the version and CHANGELOG in a PR, merge it, then tag the merged commit.
   Local commits at the end of each phase are fine (end messages with the
   Co-Authored-By line from your environment).
 - **Keep it simple but functional.** No speculative features, no big dependencies
