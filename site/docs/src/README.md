@@ -18,7 +18,7 @@ Works on Linux, macOS and Windows (MinGW or LLVM clang).
 
 | I want to... | Page |
 |---|---|
-| build code I already have (`g++ *.cpp`) | [Use your existing code](existing-code.md) |
+| build code I already have, or someone's repo (`g++ *.cpp`) | [Use your existing code](existing-code.md) |
 | use a library like fmt, SDL or sqlite | [Add a library](add-a-library.md) |
 | run one `.cpp` file quickly | [Run a single file](single-file.md) |
 | write tests | [Write tests](tests.md) |

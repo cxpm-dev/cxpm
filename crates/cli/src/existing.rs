@@ -220,6 +220,148 @@ pub fn detect(dir: &Path, toolchain: Toolchain) -> Option<Existing> {
     Some(found)
 }
 
+/// `#include`s in the project's own files (not vendor folders, tests or
+/// build output) that aren't headers the project has: the libraries it
+/// expects to be installed (`raylib.h`, `fmt/core.h`).
+pub fn external_includes(dir: &Path, found: &Existing) -> Vec<String> {
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    let search: Vec<std::path::PathBuf> = std::iter::once(dir.to_path_buf())
+        .chain(found.include.iter().map(|i| dir.join(i)))
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    for file in files {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        for include in text.lines().filter_map(include_of) {
+            let local = file
+                .parent()
+                .into_iter()
+                .chain(search.iter().map(|p| p.as_path()))
+                .any(|d| d.join(&include).exists());
+            if !local && !out.contains(&include) {
+                out.push(include);
+            }
+        }
+    }
+    out
+}
+
+/// The path in `#include <x>` / `#include "x"`.
+fn include_of(line: &str) -> Option<String> {
+    let rest = line.trim_start().strip_prefix('#')?.trim_start();
+    let rest = rest.strip_prefix("include")?.trim_start();
+    let (open, close) = match rest.chars().next()? {
+        '<' => ('<', '>'),
+        '"' => ('"', '"'),
+        _ => return None,
+    };
+    let inner = rest.strip_prefix(open)?;
+    Some(inner[..inner.find(close)?].trim().to_string())
+}
+
+/// The project's own source and header files.
+fn collect_code(dir: &Path, top: bool, out: &mut Vec<std::path::PathBuf>) {
+    for p in entries(dir) {
+        let name = name_of(&p);
+        let lower = name.to_ascii_lowercase();
+        if p.is_dir() {
+            let skip = hidden(&name)
+                || VENDOR_DIRS.contains(&lower.as_str())
+                || lower.starts_with("cmake-build")
+                || (top
+                    && SKIP_DIRS.contains(&lower.as_str())
+                    && lower != "include"
+                    && lower != "inc");
+            if !skip {
+                collect_code(&p, false, out);
+            }
+        } else if ext_in(&p, SOURCE_EXTENSIONS) || ext_in(&p, HEADER_EXTENSIONS) {
+            out.push(p);
+        }
+    }
+}
+
+/// Registry libraries (name, newest version) behind `includes`.
+pub fn libraries(registry: &cxpm_registry::Registry, includes: &[String]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for include in includes {
+        let Some(name) = registry.package_for_include(include) else {
+            continue;
+        };
+        let Some(version) = registry.get(name).and_then(|p| p.latest()) else {
+            continue;
+        };
+        if !out.iter().any(|(n, _)| n == name) {
+            out.push((name.to_string(), version.to_string()));
+        }
+    }
+    out
+}
+
+/// A package name from a folder name (`Stack Display` -> `Stack-Display`).
+pub fn package_name(dir: &Path) -> String {
+    let raw = name_of(dir);
+    let name: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let name = name.trim_matches('-').to_string();
+    if name.is_empty() {
+        "app".to_string()
+    } else {
+        name
+    }
+}
+
+/// The manifest for a folder without cxpm.toml, what was found, and the
+/// libraries (name, version) its includes name.
+pub type Implicit = (cxpm_manifest::Manifest, Existing, Vec<(String, String)>);
+
+/// What a folder without cxpm.toml builds as: its code as `detect` finds it,
+/// plus the registry libraries its includes name. `None` without code.
+pub fn implicit_manifest(
+    dir: &Path,
+    toolchain: Toolchain,
+    registry: impl FnOnce() -> anyhow::Result<cxpm_registry::Registry>,
+) -> anyhow::Result<Option<Implicit>> {
+    use cxpm_manifest::{Dependency, DependencySource, Manifest, Target, TargetKind};
+    let Some(found) = detect(dir, toolchain) else {
+        return Ok(None);
+    };
+    let libs = libraries(&registry()?, &external_includes(dir, &found));
+    let name = package_name(dir);
+    let mut manifest = Manifest::new_bin(&name)?;
+    manifest.targets.insert(
+        name,
+        Target {
+            kind: TargetKind::Bin,
+            sources: found.sources.clone(),
+            include: found.include.clone(),
+            link: found.link.clone(),
+        },
+    );
+    for (lib, version) in &libs {
+        manifest.dependencies.insert(
+            lib.clone(),
+            Dependency {
+                source: DependencySource::Registry {
+                    version: version.clone(),
+                },
+                cmake_args: Vec::new(),
+            },
+        );
+    }
+    Ok(Some((manifest, found, libs)))
+}
+
 fn relative(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
@@ -410,6 +552,38 @@ mod tests {
         assert_eq!(e.link, ["lib/libSDL2.a", "lib/libfoo.dll.a"]);
         let e = detect(t.path(), Toolchain::Msvc).unwrap();
         assert_eq!(e.link, ["lib/sfml-graphics.lib"]);
+    }
+
+    #[test]
+    fn includes_of_libraries_the_code_expects() {
+        let t = tree(&[]);
+        let w = |f: &str, text: &str| {
+            let p = t.path().join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        w(
+            "main.cpp",
+            "#include <iostream>\n#include \"raylib.h\"\n  #  include <fmt/core.h> // x\n\
+             #include \"Stack.hpp\"\n#include \"Fonts/a_font.h\"\n#include \"game.h\"\n",
+        );
+        w(
+            "Stack.hpp",
+            "#pragma once\n#include <vector>\n#include \"raylib.h\"\n",
+        );
+        w("Fonts/a_font.h", "unsigned char a[] = {0};\n");
+        w("include/game.h", "#include <SDL3/SDL.h>\n");
+        w("libs/x/x.h", "#include <not_mine.h>\n");
+        w("tests/t.cpp", "#include <doctest/doctest.h>\n");
+        let found = detect(t.path(), Toolchain::Linux).unwrap();
+        assert_eq!(
+            external_includes(t.path(), &found),
+            ["vector", "raylib.h", "SDL3/SDL.h", "iostream", "fmt/core.h"]
+        );
+        assert_eq!(include_of("#include <a/b.h>"), Some("a/b.h".into()));
+        assert_eq!(include_of("# include \"x.h\" // c"), Some("x.h".into()));
+        assert_eq!(include_of("// #include <no.h>"), None);
+        assert_eq!(include_of("#define include"), None);
     }
 
     #[test]

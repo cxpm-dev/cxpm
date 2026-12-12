@@ -86,3 +86,15 @@ continues. Sources of `path` dependencies aren't watched.
   apply to every program and test. On Windows, after a build, `.dll` files from
   each linked file's folder and a `bin/` folder next to it are copied next to
   the programs (only when changed).
+
+## Folders without cxpm.toml
+
+`cxpm run`, `build`, `test` and `install` in a folder with code but no
+`cxpm.toml` (and no `CMakeLists.txt`) use what `cxpm init` would write, without
+writing it: the detected sources, include folders and `link`, plus registry
+libraries for the `#include`s that aren't the project's own files.
+[`registry/index/headers.txt`](https://github.com/cxpm-dev/cxpm/blob/main/registry/index/headers.txt)
+maps includes to libraries (an exact header, or a folder like `fmt/`; the
+longest match wins); it downloads with the recipes. The lockfile goes to
+`build/cxpm.lock`, so the newest versions are used until `cxpm init` pins them.
+ninja's own logs are kept in `build/<profile>/` too.

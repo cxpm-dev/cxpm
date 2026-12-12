@@ -367,7 +367,7 @@ pub fn probe_usage(
          set(cxpm_libs)\n\
          foreach(t IN LISTS cxpm_imported)\n\
            get_target_property(cxpm_type ${t} TYPE)\n\
-           if(cxpm_type MATCHES \"LIBRARY\")\n\
+           if(cxpm_type MATCHES \"LIBRARY\" AND NOT t IN_LIST cxpm_before)\n\
              list(APPEND cxpm_libs ${t})\n\
            endif()\n\
          endforeach()\n\
@@ -385,6 +385,9 @@ pub fn probe_usage(
     let lists = format!(
         "cmake_minimum_required(VERSION 3.16)\n\
          project(cxpm_probe CXX)\n\
+         # Some packages use Threads::Threads without loading it (angelscript).\n\
+         find_package(Threads)\n\
+         get_directory_property(cxpm_before IMPORTED_TARGETS)\n\
          find_package({find})\n\
          add_executable(base main.cpp)\n\
          add_executable(probe main.cpp)\n\

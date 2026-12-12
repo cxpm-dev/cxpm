@@ -165,6 +165,22 @@ pub struct Registry {
     packages: BTreeMap<String, Package>,
     /// Files a lenient load skipped (written for a newer cxpm): name, reason.
     skipped: BTreeMap<String, String>,
+    /// `headers.txt`: an include (`raylib.h`) or folder (`fmt/`) -> package.
+    headers: BTreeMap<String, String>,
+}
+
+/// The file next to the recipes that maps includes to packages.
+pub const HEADERS_FILE: &str = "headers.txt";
+
+/// `<include or folder/> <package>` lines; `#` starts a comment.
+fn parse_headers(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .filter_map(|l| {
+            let mut parts = l.split_whitespace();
+            Some((parts.next()?.to_string(), parts.next()?.to_string()))
+        })
+        .collect()
 }
 
 /// When the built-in index was last changed (Unix seconds; 0 if unknown).
@@ -173,12 +189,39 @@ pub const BUILTIN_TIME: u64 = builtin::TIME;
 impl Registry {
     /// The index compiled into this binary.
     pub fn builtin() -> Registry {
-        Self::from_files(
+        let mut r = Self::from_files(
             builtin::BUILTIN
                 .iter()
                 .map(|(n, t)| (n.to_string(), t.to_string())),
         )
-        .expect("the built-in index is validated by tests")
+        .expect("the built-in index is validated by tests");
+        r.headers = parse_headers(builtin::HEADERS);
+        r
+    }
+
+    /// The registry package an `#include` belongs to (`raylib.h` -> raylib,
+    /// `fmt/core.h` -> fmt), if `headers.txt` knows it and the package exists.
+    pub fn package_for_include(&self, include: &str) -> Option<&str> {
+        let include = include.replace('\\', "/");
+        let exact = self.headers.get(&include);
+        let folder = self
+            .headers
+            .iter()
+            .filter(|(k, _)| k.ends_with('/') && include.starts_with(k.as_str()))
+            .max_by_key(|(k, _)| k.len())
+            .map(|(_, v)| v);
+        exact
+            .or(folder)
+            .map(String::as_str)
+            .filter(|p| self.packages.contains_key(*p))
+    }
+
+    /// Read `headers.txt` in `dir`, if there is one.
+    fn with_headers_from(mut self, dir: &Path) -> Registry {
+        if let Ok(text) = fs::read_to_string(dir.join(HEADERS_FILE)) {
+            self.headers = parse_headers(&text);
+        }
+        self
     }
 
     /// Every `*.toml` file in `dir`.
@@ -195,7 +238,7 @@ impl Registry {
                 files.push((name, fs::read_to_string(&path).map_err(io)?));
             }
         }
-        Self::from_files(files.into_iter())
+        Ok(Self::from_files(files.into_iter())?.with_headers_from(dir))
     }
 
     /// Like [`Registry::from_dir`], but files that don't parse or validate are
@@ -223,7 +266,7 @@ impl Registry {
                 }
             }
         }
-        Ok(registry)
+        Ok(registry.with_headers_from(dir))
     }
 
     /// Merge `newer` on top: its packages replace these, keeping versions only
@@ -243,6 +286,7 @@ impl Registry {
         for (name, why) in newer.skipped {
             self.skipped.entry(name).or_insert(why);
         }
+        self.headers.extend(newer.headers);
         self
     }
 
@@ -278,6 +322,7 @@ impl Registry {
         Ok(Registry {
             packages,
             skipped: BTreeMap::new(),
+            headers: BTreeMap::new(),
         })
     }
 
@@ -725,5 +770,28 @@ mod tests {
         let only_old = load(&[("a", &pkg("a", &release("0.9.0", 'e')))]).unwrap();
         let r = only_old.overlay(newer);
         assert_eq!(r.get("a").unwrap().versions.len(), 3);
+    }
+
+    #[test]
+    fn includes_map_to_packages() {
+        let r = Registry::builtin();
+        assert_eq!(r.package_for_include("raylib.h"), Some("raylib"));
+        assert_eq!(r.package_for_include("fmt/core.h"), Some("fmt"));
+        assert_eq!(
+            r.package_for_include("nlohmann/json.hpp"),
+            Some("nlohmann-json")
+        );
+        // The longest match wins: gsl-lite's header is inside ms-gsl's folder.
+        assert_eq!(r.package_for_include("gsl/gsl-lite.hpp"), Some("gsl-lite"));
+        assert_eq!(r.package_for_include("gsl/span"), Some("ms-gsl"));
+        assert_eq!(r.package_for_include("player.h"), None);
+        assert_eq!(r.package_for_include("fmt"), None);
+        // Every entry names a package in the registry.
+        for (include, package) in &r.headers {
+            assert!(
+                r.get(package).is_some(),
+                "headers.txt: {include} -> unknown {package}"
+            );
+        }
     }
 }

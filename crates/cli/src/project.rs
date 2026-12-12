@@ -40,6 +40,9 @@ pub struct Project {
     pub cc: String,
     /// `cxpm run file.cpp`: the one file this hidden project builds.
     pub script: Option<PathBuf>,
+    /// Where the lockfile goes: `cxpm.lock`, or inside `build/` for a folder
+    /// without cxpm.toml.
+    pub lock: PathBuf,
 }
 
 impl Project {
@@ -52,12 +55,46 @@ impl Project {
         Ok(Project::new(root, manifest, opts, extra_args))
     }
 
+    /// Like `load`, but a folder with code and no cxpm.toml (a fresh clone)
+    /// builds as `cxpm init` would set it up, without writing cxpm.toml.
+    pub fn load_or_detect(opts: &BuildOpts, extra_args: Vec<String>) -> Result<Project> {
+        let cwd = env::current_dir()?;
+        if find_root(&cwd).is_ok() || cwd.join("CMakeLists.txt").is_file() {
+            return Project::load(opts, extra_args);
+        }
+        let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
+        let toolchain = crate::existing::Toolchain::current(&cxx);
+        let found = crate::existing::implicit_manifest(&cwd, toolchain, || {
+            crate::deps::registry(crate::deps::Refresh::IfOld)
+        })?;
+        let Some((manifest, existing, libs)) = found else {
+            return Project::load(opts, extra_args);
+        };
+        let libs: Vec<String> = libs.iter().map(|(n, v)| format!("{n} {v}")).collect();
+        eprintln!(
+            "No cxpm.toml here: building {}{}. `cxpm init` saves these settings.",
+            existing.sources.join(", "),
+            if libs.is_empty() {
+                String::new()
+            } else {
+                format!(" with {}", libs.join(", "))
+            }
+        );
+        let mut project = Project::new(cwd, manifest, opts, extra_args);
+        project.lock = project
+            .root
+            .join("build")
+            .join(cxpm_resolve::LOCK_FILE_NAME);
+        Ok(project)
+    }
+
     pub fn new(
         root: PathBuf,
         manifest: Manifest,
         opts: &BuildOpts,
         extra_args: Vec<String>,
     ) -> Project {
+        let root_lock = root.join(cxpm_resolve::LOCK_FILE_NAME);
         let backend = match opts.backend {
             Some(BackendArg::Cmake) => Backend::Cmake,
             Some(BackendArg::Native) => Backend::Native,
@@ -91,6 +128,7 @@ impl Project {
             cc: env::var("CC").unwrap_or_else(|_| cxpm_build::c_compiler(&cxx)),
             cxx,
             script: None,
+            lock: root_lock,
         }
     }
 
