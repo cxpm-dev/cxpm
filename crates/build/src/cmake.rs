@@ -696,6 +696,20 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
         }
     }
 
+    /// The same on every OS (snapshots): drops the one macOS difference,
+    /// checked in `zlib_is_static_except_on_macos`.
+    fn portable(mut args: Vec<String>) -> Vec<String> {
+        args.retain(|a| a != "-DZLIB_USE_STATIC_LIBS=ON");
+        args
+    }
+
+    #[test]
+    fn zlib_is_static_except_on_macos() {
+        let args = configure_args(&cfg(), Role::Dependency, &[], None, false);
+        let zlib = args.contains(&"-DZLIB_USE_STATIC_LIBS=ON".to_string());
+        assert_eq!(zlib, !cfg!(target_os = "macos"));
+    }
+
     #[test]
     fn dependency_args() {
         let c = BuildConfig {
@@ -710,7 +724,7 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
             Some(Path::new("/store/prefix")),
             false,
         );
-        insta::assert_debug_snapshot!(args);
+        insta::assert_debug_snapshot!(portable(args));
     }
 
     #[test]
@@ -719,7 +733,13 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
             link: Link::Static,
             ..cfg()
         };
-        insta::assert_debug_snapshot!(configure_args(&c, Role::Project, &[], None, false));
+        insta::assert_debug_snapshot!(portable(configure_args(
+            &c,
+            Role::Project,
+            &[],
+            None,
+            false
+        )));
     }
 
     #[test]

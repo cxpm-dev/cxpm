@@ -1,7 +1,7 @@
 ---
 source: crates/build/src/cmake.rs
-assertion_line: 649
-expression: args
+assertion_line: 727
+expression: portable(args)
 ---
 [
     "-G",
@@ -13,7 +13,6 @@ expression: args
     "-DCMAKE_INSTALL_LIBDIR=lib",
     "-DCMAKE_PREFIX_PATH=/store/a;/store/b",
     "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON",
-    "-DZLIB_USE_STATIC_LIBS=ON",
     "-DBUILD_SHARED_LIBS=OFF",
     "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
     "-DBUILD_TESTING=OFF",
