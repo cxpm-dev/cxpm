@@ -25,8 +25,9 @@ Your files stay where they are. cxpm finds:
 | `.cpp` files at the top, or in `src/` | the code to build |
 | `include/` (or `inc/`) | header folder (`-Iinclude`) |
 | `libs/`, `lib/`, `external/`, ... with `include/` folders or headers | header folders |
-| library files there (`.a` with MinGW, `.lib` with clang) | libraries to link |
+| library files there (`.a` with MinGW, `.lib` with clang; `.a` or `.so` on Linux, `.a` or `.dylib` on macOS) | libraries to link |
 | `.dll` files next to them (or in a `bin/` folder beside them) | copied next to your program |
+| `.so` and `.dylib` files | found when your program starts, from any folder |
 
 ## Check what it found
 
