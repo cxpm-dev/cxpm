@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          fetch-depth: 0   # the PR's base, to see which recipes it changes
       - name: Recipes this pull request changes
         id: changed
         run: |
