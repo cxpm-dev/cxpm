@@ -198,8 +198,8 @@ pub fn cmake_lists(
     let _ = writeln!(
         s,
         "# The libraries cxpm built are static; FindZLIB only finds static zlib\n\
-         # (zs.lib on Windows) when asked for it.\n\
-         set(ZLIB_USE_STATIC_LIBS ON)"
+         # (zs.lib on Windows) when asked for it. macOS's own zlib is shared only.\n\
+         if(NOT APPLE)\n  set(ZLIB_USE_STATIC_LIBS ON)\nendif()"
     );
 
     let mut packages: BTreeMap<&str, ()> = BTreeMap::new();

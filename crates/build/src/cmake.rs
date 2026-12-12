@@ -77,7 +77,11 @@ pub fn configure_args(
     }
     // cxpm's dependencies are static libraries. CMake's FindZLIB only knows
     // zlib's static file name on Windows (`zs.lib`) when asked for those.
-    args.push("-DZLIB_USE_STATIC_LIBS=ON".into());
+    // Not on macOS: its own zlib (used when no zlib dependency is) is only a
+    // shared library, which this would hide.
+    if !cfg!(target_os = "macos") {
+        args.push("-DZLIB_USE_STATIC_LIBS=ON".into());
+    }
     if windows {
         args.push("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL".into());
         // Makes the variable work for projects that declare a minimum below 3.15.
