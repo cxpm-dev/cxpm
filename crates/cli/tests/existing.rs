@@ -115,6 +115,62 @@ fn prebuilt_library_in_libs() {
     );
 }
 
+/// Linux/macOS: a shared library with its own name inside (SONAME), as
+/// downloads ship them. The program starts without LD_LIBRARY_PATH.
+#[test]
+fn shared_library_in_libs_is_found_at_run_time() {
+    if cfg!(windows) || !have(TOOLS) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("app");
+    let cxx = std::env::var("CXX").unwrap_or_else(|_| "c++".into());
+    let lib = dir.join("libs/greet");
+    write(
+        &lib.join("include/greet.h"),
+        "#pragma once\nint answer();\n",
+    );
+    write(
+        &tmp.path().join("greet.cpp"),
+        "int answer() { return 7; }\n",
+    );
+    fs::create_dir_all(lib.join("lib")).unwrap();
+    let (file, name_flag) = if cfg!(target_os = "macos") {
+        ("libgreet.dylib", "-Wl,-install_name,@rpath/libgreet.dylib")
+    } else {
+        ("libgreet.so", "-Wl,-soname,libgreet.so.1")
+    };
+    let status = std::process::Command::new(&cxx)
+        .args(["-shared", "-fPIC", name_flag])
+        .arg(tmp.path().join("greet.cpp"))
+        .arg("-o")
+        .arg(lib.join("lib").join(file))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    if !cfg!(target_os = "macos") {
+        // What the program asks for when it starts.
+        fs::copy(lib.join("lib/libgreet.so"), lib.join("lib/libgreet.so.1")).unwrap();
+    }
+    write(
+        &dir.join("main.cpp"),
+        "#include <iostream>\n#include \"greet.h\"\nint main() { std::cout << answer() << '\\n'; }\n",
+    );
+
+    assert_ok(&cxpm(&dir, &["init"]));
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "7\n");
+
+    // Also when started directly, from another folder.
+    let o = std::process::Command::new(dir.join("build/debug/app"))
+        .current_dir(tmp.path())
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout), "7\n");
+}
+
 /// MinGW: a DLL with its import library, as SDL/SFML downloads ship them
 /// (`lib/` + `bin/`). The program starts without the DLL on PATH.
 #[test]
