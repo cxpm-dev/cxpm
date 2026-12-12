@@ -1,9 +1,18 @@
 # cxpm.dev
 
-A single static page (`index.html`) plus `llms.txt` (a short guide for AI
-assistants). No build step: `scripts/build-site.sh` copies them, `install.sh`
-and `install.ps1` (served as `https://cxpm.dev/install.sh` and `/install.ps1`)
-and a `_headers` file into one folder. `scripts/check-site.sh` checks it (CI).
+- `index.html`: the landing page (cxpm.dev).
+- `docs/`: the docs wiki (cxpm.dev/docs/), built with [mdBook](https://rust-lang.github.io/mdBook/).
+  Pages are in `docs/src/`, the sidebar in `docs/src/SUMMARY.md`. Task pages
+  show how to use cxpm, with examples; internals go in `docs/src/how-it-works/`.
+  The library list page is generated from `registry/index/` at build time.
+- `llms.txt`: a short guide for AI assistants.
+
+`scripts/build-site.sh` builds everything into `target/site` (it adds
+`install.sh`/`install.ps1` and a `_headers` file, and fetches mdBook if it
+isn't installed). `scripts/check-site.sh` also checks every link (CI).
+
+Preview: `scripts/build-site.sh && python3 -m http.server -d target/site`, then
+open http://localhost:8000/docs/.
 
 ## Hosting: Cloudflare
 
@@ -20,5 +29,3 @@ One-time setup:
 2. GitHub repo → Settings → Secrets and variables → Actions: add
    `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID` (the long
    hex id in the dashboard's address, `dash.cloudflare.com/<id>/...`).
-
-Preview locally: `scripts/build-site.sh && python3 -m http.server -d target/site`.

@@ -98,7 +98,7 @@ How dependencies are built (`crates/cli/src/deps.rs`):
   Releases use `url` + `sha256` or `git` + 40-char `rev`. Registry packages may only depend on
   registry packages, and their dependencies come from the recipe, never from files in the tarball.
 - Index source: `$CXPM_REGISTRY` directory, else the downloaded copy of `registry/index/`
-  merged with the built-in one (see HOW-IT-WORKS "The registry updates itself").
+  merged with the built-in one (see the wiki's how-it-works/registry.md).
 - Solver: `resolve::registry::solve` (backtracking, highest-first, locked-first, explains conflicts).
   CLI fixpoint in `crates/cli/src/deps.rs::install`: solve → walk graph → add newly discovered
   registry requirements from git/path packages → repeat.
@@ -404,12 +404,12 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
 - **0.9.0 = public beta** (owner, 2026-12-12): friends test it, 1.0 follows their feedback
   (the cxpm.toml/cxpm.lock stability promise starts at 1.0). Added for it: issue templates
   (bug with `cxpm doctor` output, package request), `SECURITY.md` (private advisories),
-  `docs/TRY-IT.md` (15-minute test guide), release notes from CHANGELOG.md
+  a 15-minute test guide (now the wiki's try-it page), release notes from CHANGELOG.md
   (`scripts/release-notes.sh`, checked in CI).
 - Launch checklist: v0.9.0 released 2026-12-12 (private until the repo is public); repo public (owner confirms); enable private
   vulnerability reporting; run the `site` workflow (Cloudflare secrets set: narrow token
   "cxpm-site-deploy (GitHub Actions)", Workers Scripts + cxpm.dev routes/DNS, expires
-  2027-12-31); switch README install commands to `cxpm.dev/install.sh` / `install.ps1`.
+  2027-12-31); (README/wiki already use the cxpm.dev install commands, so the site must be live at launch).
   For 1.0: submit packaging manifests (winget, Scoop, Homebrew, AUR).
 
 ## What's next (no phase assigned yet)
@@ -461,7 +461,7 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   `workflow` scope (`gh auth refresh -h github.com -s workflow`).
 - The registry workflow sets `CC=clang`/`CXX=clang++` on Windows so the plain-CMake export step
   doesn't pick up the image's MinGW `g++` (cxpm sets these itself, plain CMake doesn't).
-- README is written for beginners (walkthrough first, reference after). Every example in it was run
+- User docs (wiki in site/docs) are written for beginners (task pages, reference, then how it works). Every example in them was run
   by hand; keep it that way when changing commands or output.
 
 ## How the owner will judge it

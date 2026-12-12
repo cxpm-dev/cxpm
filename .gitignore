@@ -1,2 +1,3 @@
 /target/
 *.snap.new
+/site/docs/src/library-list.md

@@ -1,0 +1,19 @@
+[book]
+title = "cxpm docs"
+description = "How to create, build, run and test C++ projects with cxpm."
+language = "en"
+src = "src"
+
+[build]
+create-missing = false
+
+[output.html]
+site-url = "/docs/"
+git-repository-url = "https://github.com/cxpm-dev/cxpm"
+edit-url-template = "https://github.com/cxpm-dev/cxpm/edit/main/site/docs/{path}"
+default-theme = "light"
+preferred-dark-theme = "navy"
+no-section-label = true
+
+[output.html.search]
+limit-results = 20

@@ -16,7 +16,7 @@ $install = if ($env:CXPM_INSTALL) { $env:CXPM_INSTALL } else { Join-Path $env:US
 $bin = Join-Path $install 'bin'
 
 $arch = $env:PROCESSOR_ARCHITECTURE
-if ($arch -ne 'AMD64') { throw "no prebuilt cxpm for $arch Windows yet; build it from source (see README)" }
+if ($arch -ne 'AMD64') { throw "no prebuilt cxpm for $arch Windows yet; build it from source: https://cxpm.dev/docs/install.html#other-systems" }
 $file = 'cxpm-x86_64-pc-windows-msvc.zip'
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())

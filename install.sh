@@ -32,7 +32,7 @@ case "$(uname -m)" in
   *) fail "unsupported processor $(uname -m)" ;;
 esac
 if [ "$os" = unknown-linux-musl ] && [ "$arch" = aarch64 ]; then
-  fail "no prebuilt cxpm for ARM Linux yet; build it from source (see README)"
+  fail "no prebuilt cxpm for ARM Linux yet; build it from source: https://cxpm.dev/docs/install.html#other-systems"
 fi
 target="$arch-$os"
 file="cxpm-$target.tar.gz"

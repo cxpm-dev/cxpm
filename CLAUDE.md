@@ -15,10 +15,14 @@ the design for the next steps, and the gate each phase must pass.
   `crates/cli` connects them.
 - **Always test.** Every change comes with tests. Review snapshot diffs by eye.
 - After finishing a phase: update `docs/PLAN.md` (status + current phase), the
-  README (what works, limitations), then commit.
-- **README = how to get the job done**: the command, the file to write, what you
-  get. No internals (caches, hidden folders, flags, why it works). Those go in
-  `docs/HOW-IT-WORKS.md`; developer material in `CONTRIBUTING.md`.
+  wiki (what works, limitations), then commit.
+- **User docs = how to get the job done.** The wiki (`site/docs/src/`, mdBook,
+  published at cxpm.dev/docs) has one page per task: a short intro, the command
+  or file as an example, what you get. Easy to read, concise, always examples.
+  No internals (caches, hidden folders, flags, why it works): those go in the
+  wiki's separate `how-it-works/` section; developer material in
+  `CONTRIBUTING.md`. The README is a short front page linking to the wiki.
+  `scripts/check-site.sh` builds it and checks every link.
 
 ## Commands
 
