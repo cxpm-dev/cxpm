@@ -439,6 +439,30 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   fails, the old guessing runs (`existing.rs`, which leaves `nob.c` out). Per-repo fixes stop:
   fix only what a fresh sample of repos shows in two or more of them.
 
+## Next, after 0.9.5 (owner, 2026-12-12)
+
+Releases: no release per feature any more. Changes collect on `main`; release when there's
+a batch worth it (version numbers may skip).
+
+In this order (from "what would make it worth recommending"):
+1. **F5 debugging in VS Code**: `cxpm init` (and existing projects) get `.vscode/launch.json` +
+   `tasks.json` that build with cxpm and debug the program (gdb with MinGW/Linux, lldb on macOS,
+   clang + Visual Studio libraries on Windows). Started first.
+2. **Fast first builds of popular libraries**: prebuilt copies of the top ~20 (raylib, SDL,
+   GLFW, fmt, ImGui, Box2D...) for the common compilers, instead of building from source on
+   first use. Not the hosted binary cache; just these.
+3. **A visible way out**: `cxpm export cmake` shown prominently, plus a CI check that the
+   exported project builds with plain CMake on every OS for the registry's libraries.
+4. **Proof on beginner projects**: a fresh list (~30 raylib/SDL/OpenGL tutorials and student
+   repos) never fixed against; scored once, "builds and starts" vs "buildable on this OS".
+   Fix only failures seen in 2+ of them. Known candidates from the 24 repos: MinGW link
+   failures (ws2_32 for httplib/SDL2_net, glad's `sscanf`, tinykaboom's libgomp).
+5. **Trust basics**: submit winget/Scoop/Homebrew/AUR manifests (owner's go), verify
+   install.ps1 on a real Windows PC, 1.0 with the stability promise, regular releases.
+6. **"When to use something else" page**: cxpm vs CMake + vcpkg/Conan, honestly.
+- Not now (owner): cxpm downloading its own compiler (target users already have MinGW from
+  class); revisit if users without a setup show up.
+
 ## Later: larger teams (only if people besides the owner ask for it)
 
 Owner's decision (2026-12-12): build these only when real users need them. cxpm is for
