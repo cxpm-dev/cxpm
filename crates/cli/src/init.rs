@@ -97,8 +97,16 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         return Ok(());
     }
     if let Some(found) = &existing {
-        eprintln!("  Found your code (see [targets.{name}] in cxpm.toml):");
-        eprintln!("    sources  {}", found.sources.join(", "));
+        eprintln!("  Found your code (see [targets] in cxpm.toml):");
+        if found.programs.is_empty() {
+            eprintln!("    sources  {}", found.sources.join(", "));
+        } else {
+            let names: Vec<&str> = found.programs.iter().map(|p| p.name.as_str()).collect();
+            eprintln!(
+                "    programs {} (one per file with a main)",
+                names.join(", ")
+            );
+        }
         if !found.include.is_empty() {
             eprintln!("    include  {}", found.include.join(", "));
         }
@@ -130,24 +138,27 @@ fn targets_text(name: &str, found: &crate::existing::Existing) -> String {
         let quoted: Vec<String> = items.iter().map(|i| format!("{i:?}")).collect();
         format!("[{}]", quoted.join(", "))
     };
-    let mut s = format!(
-        "\n# Your code, as `cxpm init` found it. Edit the lists if something is missing.\n\
-         [targets.{name}]\n\
-         type = \"bin\"\n\
-         sources = {}\n",
-        list(&found.sources)
+    let mut s = String::from(
+        "\n# Your code, as `cxpm init` found it. Edit the lists if something is missing.\n",
     );
-    if !found.include.is_empty() {
+    for (target, sources) in found.targets(name) {
         s.push_str(&format!(
-            "include = {}      # header folders (-I)\n",
-            list(&found.include)
+            "[targets.{target}]\ntype = \"bin\"\nsources = {}\n",
+            list(&sources)
         ));
-    }
-    if !found.link.is_empty() || cfg!(windows) {
-        s.push_str(&format!(
-            "link = {}      # prebuilt library files and system libraries (opengl32, gdi32, ...)\n",
-            list(&found.link)
-        ));
+        if !found.include.is_empty() {
+            s.push_str(&format!(
+                "include = {}      # header folders (-I)\n",
+                list(&found.include)
+            ));
+        }
+        if !found.link.is_empty() || cfg!(windows) {
+            s.push_str(&format!(
+                "link = {}      # prebuilt library files and system libraries (opengl32, gdi32, ...)\n",
+                list(&found.link)
+            ));
+        }
+        s.push('\n');
     }
     s
 }

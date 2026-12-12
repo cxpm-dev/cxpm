@@ -10,6 +10,8 @@
 - **CMake repos too:** with a `CMakeLists.txt` and no `cxpm.toml`, `cxpm run`
   builds with it and fetches the registry libraries its `find_package` lines
   name; others (Boost, Qt) are listed to install yourself.
+- A folder where several files have a `main` (exercises) builds one program
+  per file: `cxpm run ex1`.
 - Folders that build with Meson, autotools, Bazel, a Makefile or a Visual
   Studio solution get a clear message with the command to use instead.
 

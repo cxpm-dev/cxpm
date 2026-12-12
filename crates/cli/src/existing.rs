@@ -86,6 +86,145 @@ pub struct Existing {
     pub sources: Vec<String>,
     pub include: Vec<String>,
     pub link: Vec<String>,
+    /// More than one file has a `main` (exercise folders, a program and its
+    /// variants): one program per such file, each with the other sources.
+    pub programs: Vec<Program>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Program {
+    pub name: String,
+    pub sources: Vec<String>,
+}
+
+impl Existing {
+    /// The programs to build: (name, sources). One named `package`, or one
+    /// per file with a `main`.
+    pub fn targets(&self, package: &str) -> Vec<(String, Vec<String>)> {
+        if self.programs.is_empty() {
+            vec![(package.to_string(), self.sources.clone())]
+        } else {
+            self.programs
+                .iter()
+                .map(|p| (p.name.clone(), p.sources.clone()))
+                .collect()
+        }
+    }
+}
+
+/// Whether `path` matches one of the source globs `detect` writes
+/// (`*.cpp`, `src/**/*.cpp`, `libs/glad/src/*.c`). `path` is relative, `/`.
+fn matches(path: &str, globs: &[String]) -> bool {
+    globs.iter().any(|g| {
+        let (dir, file) = g.rsplit_once('/').unwrap_or(("", g));
+        let ext = file.trim_start_matches('*');
+        let lower = path.to_ascii_lowercase();
+        if !lower.ends_with(&ext.to_ascii_lowercase()) {
+            return false;
+        }
+        let parent = path.rsplit_once('/').map_or("", |(d, _)| d);
+        match dir.strip_suffix("/**") {
+            Some(prefix) => path.starts_with(&format!("{prefix}/")),
+            None => parent == dir,
+        }
+    })
+}
+
+/// Whether a source file defines `main` (`int main(`, `void main(`,
+/// `int\nmain(`), ignoring comments.
+fn has_main(path: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(path) else {
+        return false;
+    };
+    let mut prev_line = String::new();
+    for raw in text.lines() {
+        let line = raw.split("//").next().unwrap_or("");
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('*') || trimmed.starts_with("/*") {
+            continue;
+        }
+        let mut at = 0;
+        while let Some(i) = line[at..].find("main") {
+            let pos = at + i;
+            at = pos + 4;
+            let before = line[..pos].chars().next_back();
+            if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            if !line[pos + 4..].trim_start().starts_with('(') {
+                continue;
+            }
+            let prefix = line[..pos].trim_end();
+            let typed = ["int", "void", "auto"].iter().any(|t| prefix.ends_with(t));
+            if typed || (prefix.is_empty() && prev_line.trim_end().ends_with("int")) {
+                return true;
+            }
+        }
+        if !trimmed.is_empty() {
+            prev_line = line.to_string();
+        }
+    }
+    false
+}
+
+/// Every file under `dir` (relative, `/`), skipping hidden and build folders.
+fn all_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
+    for p in entries(dir) {
+        let name = name_of(&p);
+        let lower = name.to_ascii_lowercase();
+        let path = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        if p.is_dir() {
+            if !hidden(&name) && !["build", "out", "target", "bin", "obj"].contains(&lower.as_str())
+            {
+                all_files(&p, &path, out);
+            }
+        } else {
+            out.push(path);
+        }
+    }
+}
+
+/// One program per file with a `main`, when there are several.
+fn programs(dir: &Path, sources: &[String]) -> Vec<Program> {
+    let mut files = Vec::new();
+    all_files(dir, "", &mut files);
+    files.retain(|f| matches(f, sources));
+    let vendored = |f: &str| {
+        let first = f.split('/').next().unwrap_or("").to_ascii_lowercase();
+        VENDOR_DIRS.contains(&first.as_str())
+    };
+    let mains: Vec<&String> = files
+        .iter()
+        .filter(|f| !vendored(f) && has_main(&dir.join(f)))
+        .collect();
+    if mains.len() < 2 {
+        return Vec::new();
+    }
+    let others: Vec<String> = files
+        .iter()
+        .filter(|f| !mains.contains(f))
+        .cloned()
+        .collect();
+    let mut out: Vec<Program> = Vec::new();
+    for main in mains {
+        let stem = Path::new(main.as_str())
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .replace('.', "-");
+        let mut name = package_name(Path::new(&stem));
+        if out.iter().any(|p| p.name == name) {
+            name = package_name(Path::new(&main.replace(['/', '.'], "-")));
+        }
+        let mut sources = vec![main.clone()];
+        sources.extend(others.iter().cloned());
+        out.push(Program { name, sources });
+    }
+    out
 }
 
 fn ext_in(path: &Path, list: &[&str]) -> bool {
@@ -217,6 +356,7 @@ pub fn detect(dir: &Path, toolchain: Toolchain) -> Option<Existing> {
     }
     found.sources.extend(vendored);
     found.link = pick_libraries(libs);
+    found.programs = programs(dir, &found.sources);
     Some(found)
 }
 
@@ -479,15 +619,17 @@ pub fn implicit_manifest(
     let libs = libraries(&registry()?, &external_includes(dir, &found));
     let name = package_name(dir);
     let mut manifest = Manifest::new_bin(&name)?;
-    manifest.targets.insert(
-        name,
-        Target {
-            kind: TargetKind::Bin,
-            sources: found.sources.clone(),
-            include: found.include.clone(),
-            link: found.link.clone(),
-        },
-    );
+    for (target, sources) in found.targets(&name) {
+        manifest.targets.insert(
+            target,
+            Target {
+                kind: TargetKind::Bin,
+                sources,
+                include: found.include.clone(),
+                link: found.link.clone(),
+            },
+        );
+    }
     for (lib, version) in &libs {
         manifest.dependencies.insert(
             lib.clone(),
@@ -782,6 +924,56 @@ mod tests {
             "Visual Studio (.sln)"
         );
         assert!(other_build_system(tree(&["main.cpp"]).path()).is_none());
+    }
+
+    #[test]
+    fn one_program_per_main() {
+        let t = tree(&[]);
+        let w = |f: &str, text: &str| {
+            let p = t.path().join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        w(
+            "ex1.cpp",
+            "#include \"util.h\"\nint main() { return twice(1); }\n",
+        );
+        w(
+            "ex2.orig.cpp",
+            "int\nmain(int argc, char** argv) { return 0; }\n",
+        );
+        w(
+            "util.cpp",
+            "// int main() is in the exercises\nint twice(int x) { return 2 * x; }\n",
+        );
+        w("util.h", "int twice(int);\n");
+        let e = detect(t.path(), Toolchain::Linux).unwrap();
+        assert_eq!(
+            e.targets("pkg"),
+            [
+                (
+                    "ex1".to_string(),
+                    vec!["ex1.cpp".to_string(), "util.cpp".to_string()]
+                ),
+                (
+                    "ex2-orig".to_string(),
+                    vec!["ex2.orig.cpp".to_string(), "util.cpp".to_string()]
+                ),
+            ]
+        );
+        // One main: a single program named after the package, with the globs.
+        let single = detect(tree(&["main.cpp", "a.cpp"]).path(), Toolchain::Linux).unwrap();
+        assert_eq!(
+            single.targets("pkg"),
+            [("pkg".to_string(), vec!["*.cpp".to_string()])]
+        );
+        assert!(matches("src/a/b.cpp", &["src/**/*.cpp".to_string()]));
+        assert!(matches("x.cpp", &["*.cpp".to_string()]));
+        assert!(!matches("src/x.cpp", &["*.cpp".to_string()]));
+        assert!(matches(
+            "libs/glad/src/glad.c",
+            &["libs/glad/src/*.c".to_string()]
+        ));
     }
 
     #[test]

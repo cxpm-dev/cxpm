@@ -30,7 +30,7 @@ cxpm run
 
 ```
 Created `myprogram` in C:\Users\you\myprogram
-  Found your code (see [targets.myprogram] in cxpm.toml):
+  Found your code (see [targets] in cxpm.toml):
     sources  *.cpp
     include  include, libs/glfw/include
     link     libs/glfw/lib-mingw-w64/libglfw3.a
@@ -69,6 +69,16 @@ Examples, tests, Dear ImGui's `backends/` and libraries with their own
 sources = ["*.cpp", "libs/imgui/*.cpp",
            "libs/imgui/backends/imgui_impl_glfw.cpp",
            "libs/imgui/backends/imgui_impl_opengl3.cpp"]
+```
+
+## Several programs in one folder
+
+If more than one file has a `main` (exercises, or a program and its variants),
+each becomes its own program, built with the other source files:
+
+```sh
+cxpm run ex1
+cxpm run ex2
 ```
 
 ## System libraries
