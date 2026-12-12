@@ -47,6 +47,49 @@ fn loose_files_and_an_include_folder() {
     assert_eq!(stdout(&o), "42\n");
 }
 
+/// Libraries shipped as source to compile along (Dear ImGui, glad), with
+/// extras that must not be built (an example with its own `main`).
+#[test]
+fn library_sources_in_libs() {
+    if !have(TOOLS) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("app");
+    write(&dir.join("libs/ui/ui.h"), "#pragma once\nint ui_draw();\n");
+    write(
+        &dir.join("libs/ui/ui.cpp"),
+        "#include \"ui.h\"\nint ui_draw() { return 40; }\n",
+    );
+    write(
+        &dir.join("libs/ui/examples/demo/main.cpp"),
+        "int main() { return 1; }\n",
+    );
+    write(
+        &dir.join("libs/glad/include/glad/glad.h"),
+        "#pragma once\n#ifdef __cplusplus\nextern \"C\"\n#endif\nint glad_load(void);\n",
+    );
+    write(
+        &dir.join("libs/glad/src/glad.c"),
+        "#include <glad/glad.h>\nint glad_load(void) { return 2; }\n",
+    );
+    write(
+        &dir.join("src/main.cpp"),
+        "#include <iostream>\n#include \"ui.h\"\n#include <glad/glad.h>\n\
+         int main() { std::cout << ui_draw() + glad_load() << '\\n'; }\n",
+    );
+
+    assert_ok(&cxpm(&dir, &["init"]));
+    let toml = fs::read_to_string(dir.join("cxpm.toml")).unwrap();
+    assert!(
+        toml.contains("sources = [\"src/**/*.cpp\", \"libs/glad/src/*.c\", \"libs/ui/*.cpp\"]"),
+        "{toml}"
+    );
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "42\n");
+}
+
 #[test]
 fn prebuilt_library_in_libs() {
     if !have(TOOLS) {
