@@ -1,6 +1,6 @@
 ---
 source: crates/build/src/cmake.rs
-assertion_line: 736
+assertion_line: 739
 expression: "portable(configure_args(&c, Role::Project, &[], None, false))"
 ---
 [
@@ -9,6 +9,7 @@ expression: "portable(configure_args(&c, Role::Project, &[], None, false))"
     "--no-warn-unused-cli",
     "-DCMAKE_BUILD_TYPE=Debug",
     "-DCMAKE_CXX_STANDARD=20",
+    "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
     "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
     "-DCMAKE_EXE_LINKER_FLAGS=-static",
     "-DFOO=1",

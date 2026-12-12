@@ -41,7 +41,7 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
     };
 
     // Code already here, without a build file: build it as it is.
-    let existing = match (&template, use_cmake) {
+    let mut existing = match (&template, use_cmake) {
         (None, false) => {
             let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
             crate::existing::detect(&dir, crate::existing::Toolchain::current(&cxx))
@@ -53,11 +53,19 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
     let rendered = templates::render(template, &name);
     let mut text = manifest_text(&name, backend);
     let mut libraries = Vec::new();
-    if let Some(found) = &existing {
-        // Libraries its #includes name (`raylib.h` -> raylib).
+    if let Some(found) = existing.as_mut() {
+        // Libraries its #includes name (`raylib.h` -> raylib), and on
+        // Windows the system libraries (`winsock2.h` -> ws2_32).
         let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
-        libraries =
-            crate::existing::libraries(&registry, &crate::existing::external_includes(&dir, found));
+        let includes = crate::existing::external_includes(&dir, found);
+        libraries = crate::existing::libraries(&registry, &includes);
+        if cfg!(windows) {
+            for lib in crate::links::windows_libs_for(&includes) {
+                if !found.link.contains(&lib) {
+                    found.link.push(lib);
+                }
+            }
+        }
         for (lib, version) in &libraries {
             text.push_str(&format!("{lib} = \"{version}\"\n"));
         }
