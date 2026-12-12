@@ -9,3 +9,7 @@ url = "https://github.com/libsdl-org/SDL_net/releases/download/release-2.4.0/SDL
 sha256 = "9cbca2527feb3f1a622d48ba65cc7dee9b1e3f2c55ceafb7d7720bb058aafb30"
 dependencies = { sdl2 = "^2.32" }
 cmake-args = ["-DBUILD_SHARED_LIBS=OFF", "-DSDL2NET_SAMPLES=OFF"]
+
+[version.msvc]
+# SDL_net checks WIN32, which only Microsoft's compiler gets from CMake.
+cmake-args = ["-DCMAKE_C_FLAGS=-DWIN32"]

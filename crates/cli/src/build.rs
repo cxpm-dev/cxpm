@@ -311,9 +311,21 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
-    // Every library cxpm provided, at the end of every link line.
+    // Every library cxpm provided, at the end of every link line, and on
+    // Windows the system libraries the code's #includes need (ws2_32).
     let group = !cfg!(target_os = "macos") && (!cfg!(windows) || project.cfg.mingw);
-    if let Some(arg) = cmake::link_all_arg(&build_dir, &deps.prebuilt.link, group)? {
+    let mut link_all = deps.prebuilt.link.clone();
+    if cfg!(windows) {
+        let includes =
+            crate::existing::external_includes(root, &crate::existing::Existing::default());
+        for lib in crate::links::windows_libs_for(&includes) {
+            let flag = format!("-l{lib}");
+            if !link_all.contains(&flag) {
+                link_all.push(flag);
+            }
+        }
+    }
+    if let Some(arg) = cmake::link_all_arg(&build_dir, &link_all, group)? {
         args.push(arg);
     }
     let program = crate::ninja::cmake_for(root)?;

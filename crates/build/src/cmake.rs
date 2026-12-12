@@ -438,7 +438,13 @@ pub fn needs_cmake3(src: &Path) -> bool {
 
 /// `cmake_policy(SET CMP0000..CMP0065 OLD)` in a CMake file's text.
 fn removed_policy(text: &str) -> bool {
-    let upper = text.to_ascii_uppercase();
+    // Without comments (SDL2 has `#cmake_policy(SET CMP0042 OLD)`).
+    let code: String = text
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let upper = code.to_ascii_uppercase();
     let mut at = 0;
     while let Some(i) = upper[at..].find("CMAKE_POLICY") {
         let rest = &upper[at + i + "CMAKE_POLICY".len()..];
@@ -870,6 +876,13 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
             "newer: still allowed"
         );
         assert!(!removed_policy("cmake_policy(PUSH)\ncmake_policy(POP)"));
+        assert!(
+            !removed_policy("#cmake_policy(SET CMP0042 OLD)"),
+            "a comment"
+        );
+        assert!(!removed_policy(
+            "message(x) # cmake_policy(SET CMP0042 OLD)"
+        ));
     }
 
     #[test]

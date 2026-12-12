@@ -11,3 +11,9 @@ sha256 = "5f7ed412b76575621df0525a762b31da5874afff352b3a890c6308db4ac7204c"
 # macOS SDKs, and its package doesn't pass it on to programs).
 dependencies = { zlib = "^1.3" }
 cmake-args = ["-DASSIMP_BUILD_TESTS=OFF", "-DASSIMP_BUILD_ASSIMP_TOOLS=OFF", "-DASSIMP_BUILD_SAMPLES=OFF", "-DASSIMP_INSTALL_PDB=OFF", "-DASSIMP_WARNINGS_AS_ERRORS=OFF", "-DASSIMP_BUILD_ZLIB=OFF", "-DASSIMP_NO_EXPORT=ON", "-DASSIMP_BUILD_DRACO=OFF"]
+
+[version.msvc]
+# Assimp's own FindZLIB doesn't know zlib 1.4's Windows file name (zs.lib):
+# its bundled zlib here.
+cmake-args = ["-DASSIMP_BUILD_ZLIB=ON"]
+without = ["zlib"]
