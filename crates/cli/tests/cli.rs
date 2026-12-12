@@ -494,7 +494,7 @@ fn doctor_passes_where_ci_has_every_tool() {
     let o = cxpm(tmp.path(), &["doctor"]);
     assert_ok(&o);
     assert!(
-        stderr(&o).contains("ok      C++ compiler"),
+        stderr(&o).contains("ok        C++ compiler"),
         "{}",
         stderr(&o)
     );
@@ -507,7 +507,7 @@ fn doctor_passes_where_ci_has_every_tool() {
             stderr(&o)
         );
     } else {
-        assert!(stderr(&o).contains("ok      sanitizers"), "{}", stderr(&o));
+        assert!(stderr(&o).contains("ok        sanitizers"), "{}", stderr(&o));
     }
 }
 
