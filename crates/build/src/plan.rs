@@ -279,6 +279,12 @@ pub fn plan(
         build_dir,
         flags: {
             let mut f = native::translate(cfg);
+            if cfg!(target_os = "macos") {
+                // Apple's C++ library (libc++) deletes what C++20 removed
+                // (std::result_of, ...); Linux's keeps it. Keep it here too.
+                f.cflags
+                    .push("-D_LIBCPP_ENABLE_CXX20_REMOVED_TYPE_TRAITS".into());
+            }
             if windows && cfg.mingw {
                 // Put gcc's runtime (libstdc++, libgcc, winpthread) inside the
                 // program, so it runs on machines without MinGW installed.
@@ -288,6 +294,10 @@ pub fn plan(
             } else if windows {
                 // Use the DLL C runtime (/MD), like CMake-built dependencies.
                 f.cflags.push("-fms-runtime-lib=dll".into());
+                // Microsoft's C++ library deletes what C++20 removed
+                // (std::result_of, ...); MinGW's and Linux's keep it. Keep
+                // it here too, so older code builds the same everywhere.
+                f.cflags.push("-D_HAS_FEATURES_REMOVED_IN_CXX20=1".into());
                 if f.cflags.iter().any(|c| c.starts_with("-fsanitize=")) {
                     // Microsoft's C++ library refuses to link AddressSanitizer
                     // code with code built without it (the dependencies)
@@ -547,8 +557,11 @@ mod tests {
         let obj = PathBuf::from("build/debug/obj/app/src/main.cpp.o");
         assert_eq!(inv[0].output, obj);
         let mut expected = vec!["g++", "-std=c++20", "-O0", "-g"];
+        if cfg!(target_os = "macos") {
+            expected.push("-D_LIBCPP_ENABLE_CXX20_REMOVED_TYPE_TRAITS");
+        }
         if cfg!(windows) {
-            expected.push("-fms-runtime-lib=dll");
+            expected.extend(["-fms-runtime-lib=dll", "-D_HAS_FEATURES_REMOVED_IN_CXX20=1"]);
         }
         expected.extend(WARNINGS);
         expected.extend([

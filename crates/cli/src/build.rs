@@ -209,6 +209,9 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
         .status()
         .map_err(|e| anyhow::Error::new(e).context("running ninja"))?;
     if !status.success() {
+        for hint in crate::existing::failure_hints(root, cfg!(windows)) {
+            eprintln!("hint: {hint}");
+        }
         bail!("build failed");
     }
     if cfg!(windows)
@@ -308,7 +311,12 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
-    cmake::build(root, &build_dir, &args, false, false).map_err(|e| anyhow!("{e}"))?;
+    cmake::build(root, &build_dir, &args, false, false).map_err(|e| {
+        for hint in crate::existing::failure_hints(root, cfg!(windows)) {
+            eprintln!("hint: {hint}");
+        }
+        anyhow!("{e}")
+    })?;
 
     let db = build_dir.join("compile_commands.json");
     if let Ok(text) = fs::read_to_string(&db) {

@@ -90,14 +90,14 @@ pub fn configure_args(
         // Makes the variable work for projects that declare a minimum below 3.15.
         args.push("-DCMAKE_POLICY_DEFAULT_CMP0091=NEW".into());
     }
+    // CMake 4 rejects `cmake_minimum_required` below 3.5, which many older
+    // libraries and projects still declare; CMake's documented escape hatch.
+    args.push("-DCMAKE_POLICY_VERSION_MINIMUM=3.5".into());
     match role {
         Role::Dependency => args.extend([
             "-DBUILD_SHARED_LIBS=OFF".into(),
             "-DCMAKE_POSITION_INDEPENDENT_CODE=ON".into(),
             "-DBUILD_TESTING=OFF".into(),
-            // CMake 4 rejects `cmake_minimum_required` below 3.5, which many
-            // older libraries still declare; this is CMake's documented escape hatch.
-            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5".into(),
             // CMake 3.28+ scans every C++20 source for modules, which breaks
             // with some CMake and GCC versions (GCC 14 + CMake 3.28 on Windows:
             // "failed reading mapper ... .modmap") even in CMake's own compiler

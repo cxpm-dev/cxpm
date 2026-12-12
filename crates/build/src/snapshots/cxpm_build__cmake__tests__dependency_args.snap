@@ -1,6 +1,6 @@
 ---
 source: crates/build/src/cmake.rs
-assertion_line: 727
+assertion_line: 730
 expression: portable(args)
 ---
 [
@@ -13,9 +13,9 @@ expression: portable(args)
     "-DCMAKE_INSTALL_LIBDIR=lib",
     "-DCMAKE_PREFIX_PATH=/store/a;/store/b",
     "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON",
+    "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
     "-DBUILD_SHARED_LIBS=OFF",
     "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
     "-DBUILD_TESTING=OFF",
-    "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
     "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF",
 ]
