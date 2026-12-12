@@ -20,5 +20,19 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.173.1"
           workingDirectory: site
           command: deploy
+      - name: Check the live site
+        run: |
+          sleep 15
+          for path in / /docs/ /docs/library-list.html /install.sh /install.ps1; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://cxpm.dev$path")
+            [ "$code" = 200 ] || { echo "$path: HTTP $code"; exit 1; }
+          done
+          for path in /install.sh /install.ps1; do
+            type=$(curl -sI "https://cxpm.dev$path" | tr -d '\r' | sed -n 's/^content-type: //Ip')
+            case "$type" in text/plain*) ;; *) echo "$path: Content-Type $type"; exit 1 ;; esac
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://cxpm.dev/_headers)
+          [ "$code" = 404 ] || { echo "_headers is served as a file (HTTP $code)"; exit 1; }
