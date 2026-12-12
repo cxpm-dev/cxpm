@@ -73,7 +73,7 @@ pub fn add(args: AddArgs) -> Result<()> {
             added.push((name.clone(), source, String::new()));
         }
         None => {
-            let registry = deps::registry()?;
+            let registry = deps::registry(deps::Refresh::IfOld)?;
             for spec in &args.packages {
                 let (name, version) = pick_version(&registry, spec)?;
                 added.push((
@@ -116,6 +116,11 @@ fn pick_version(registry: &Registry, spec: &str) -> Result<(String, String)> {
         None => (spec, None),
     };
     let Some(pkg) = registry.get(name) else {
+        if registry.skipped(name).is_some() {
+            bail!(
+                "`{name}` needs a newer cxpm. Update cxpm (run its installer again), then try again."
+            );
+        }
         let similar: Vec<String> = registry
             .search(&name[..name.len().min(3)])
             .iter()
@@ -189,7 +194,7 @@ fn restore(path: &Path, original: &str) {
 }
 
 pub fn search(term: Option<String>, json: bool) -> Result<()> {
-    let registry = deps::registry()?;
+    let registry = deps::registry(deps::Refresh::IfOld)?;
     let found = registry.search(term.as_deref().unwrap_or(""));
     if json {
         let list: Vec<_> = found

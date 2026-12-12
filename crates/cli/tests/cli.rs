@@ -359,6 +359,7 @@ fn run_watch_rebuilds_on_change_and_survives_errors() {
         .args(["run", "--watch"])
         .current_dir(&dir)
         .env("CXPM_HOME", tmp.path().join("home"))
+        .env("CXPM_INDEX_URL", "")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -472,7 +473,8 @@ fn doctor_reports_a_missing_compiler() {
     let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_cxpm"));
     cmd.arg("doctor")
         .current_dir(tmp.path())
-        .env("CXX", "no-such-compiler-xyz");
+        .env("CXX", "no-such-compiler-xyz")
+        .env("CXPM_INDEX_URL", "");
     let o = cmd.output().unwrap();
     assert!(!o.status.success());
     let err = stderr(&o);

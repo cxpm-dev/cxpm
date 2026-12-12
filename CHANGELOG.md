@@ -17,6 +17,9 @@
   `compile_commands.json` next to the file.
 - **Sanitizers on Windows** (clang): debug builds catch memory bugs there too.
 - **C files** (`.c`) in targets are compiled as C.
+- **The registry updates itself**: new and fixed recipes arrive without a new
+  cxpm (downloaded from the cxpm repository at most once an hour; offline, the
+  last copy or the built-in one is used).
 - **`--json`** for `cxpm search` and `cxpm doctor`.
 - **Progress while dependencies build** (in a terminal).
 - **`cxpm doctor`** knows MinGW, explains old-compiler and PATH problems, and

@@ -20,9 +20,28 @@ fn main() {
         out.push_str(&format!("    ({name:?}, include_str!({:?})),\n", path));
     }
     out.push_str("];\n");
+    out.push_str(&format!("pub const TIME: u64 = {};\n", index_time(&dir)));
     fs::write(
         Path::new(&env::var("OUT_DIR").unwrap()).join("builtin.rs"),
         out,
     )
     .unwrap();
+}
+
+/// When `registry/index` last changed in git (Unix seconds), so a downloaded
+/// copy can be compared with this one; 0 outside a git checkout. A shallow
+/// checkout may not have that commit: then HEAD's time (an upper bound).
+fn index_time(dir: &Path) -> u64 {
+    let git = |args: &[&str]| -> Option<u64> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .ok()?;
+        String::from_utf8(out.stdout).ok()?.trim().parse().ok()
+    };
+    git(&["log", "-1", "--format=%ct", "--", "."])
+        .or_else(|| git(&["log", "-1", "--format=%ct"]))
+        .unwrap_or(0)
 }

@@ -82,7 +82,7 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
 /// Add a template's libraries (newest registry versions, like `cxpm add`; they
 /// download on the first build) and extra sections to the manifest text.
 fn with_template(mut text: String, rendered: &templates::Rendered) -> Result<String> {
-    let registry = crate::deps::registry()?;
+    let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
     let version = |name: &str| -> Result<String> {
         registry
             .get(name)

@@ -44,7 +44,7 @@ pub fn export_cmake(force: bool) -> Result<()> {
     }
 
     let installed = deps::install(&project, false)?;
-    let registry = deps::registry()?;
+    let registry = deps::registry(deps::Refresh::Never)?;
     let manifest = &project.manifest;
     let all: Vec<(&String, &Dependency, bool)> = manifest
         .dependencies

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// Run cxpm in `dir`. The store points somewhere unusable, so tests without
-/// dependencies can never touch the real `~/.cxpm`.
+/// dependencies can never touch the real `~/.cxpm`. Downloading the package
+/// list is off (`CXPM_INDEX_URL=`) unless `env` sets it.
 pub fn cxpm(dir: &Path, args: &[&str]) -> Output {
     cxpm_with_home(dir, Path::new("/nonexistent/cxpm-home"), args)
 }
@@ -17,7 +18,7 @@ pub fn cxpm_with_home(dir: &Path, home: &Path, args: &[&str]) -> Output {
 
 pub fn cxpm_with_env(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_cxpm"));
-    cmd.args(args).current_dir(dir);
+    cmd.args(args).current_dir(dir).env("CXPM_INDEX_URL", "");
     for (k, v) in env {
         cmd.env(k, v);
     }
@@ -32,6 +33,7 @@ pub fn cxpm_with_input(dir: &Path, args: &[&str], input: &str) -> Output {
         .args(args)
         .current_dir(dir)
         .env("CXPM_HOME", "/nonexistent/cxpm-home")
+        .env("CXPM_INDEX_URL", "")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

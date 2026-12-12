@@ -13,6 +13,7 @@
 //!   files when it has them, otherwise from its static libraries;
 //! - header-only (neither): its `include/` dir (or root) is added to the include path.
 
+pub use crate::index::Refresh;
 use crate::project::{Project, write_if_changed};
 use anyhow::{Context, Result, anyhow, bail};
 use cxpm_build::{Prebuilt, TargetKind, TargetSpec, cmake};
@@ -53,11 +54,12 @@ pub struct Deps {
     pub system_links: HashMap<String, Vec<String>>,
 }
 
-/// `$CXPM_REGISTRY` (a directory of package files) or the built-in index.
-pub fn registry() -> Result<Registry> {
+/// `$CXPM_REGISTRY` (a directory of package files), or the package list
+/// (downloaded, merged with the built-in copy; see `index`).
+pub fn registry(refresh: Refresh) -> Result<Registry> {
     match std::env::var_os("CXPM_REGISTRY") {
         Some(dir) => Ok(Registry::from_dir(Path::new(&dir))?),
-        None => Ok(Registry::builtin()),
+        None => Ok(crate::index::load(&Store::default_root()?, refresh)),
     }
 }
 
@@ -90,7 +92,31 @@ struct Ctx<'a> {
 
 const ROOT: &str = "your project";
 
+/// Install the dependencies. `update` re-resolves (and downloads the package
+/// list first). If installing fails and a fresh package list differs (a
+/// lockfile from a newer list, a fixed recipe), it tries once more.
 pub fn install(project: &Project, update: bool) -> Result<Deps> {
+    let refresh = if update { Refresh::Now } else { Refresh::Never };
+    match install_with(project, update, refresh) {
+        Err(e)
+            if !update
+                && std::env::var_os("CXPM_REGISTRY").is_none()
+                && crate::index::refresh(&Store::default_root()?).unwrap_or(false) =>
+        {
+            install_with(project, update, Refresh::Never).map_err(|again| {
+                // Report the first failure if the fresh list didn't help.
+                if again.to_string() == e.to_string() {
+                    e
+                } else {
+                    again
+                }
+            })
+        }
+        result => result,
+    }
+}
+
+fn install_with(project: &Project, update: bool, refresh: Refresh) -> Result<Deps> {
     let lock_path = project.root.join(LOCK_FILE_NAME);
     let lock_exists = lock_path.exists();
     let root_deps = root_dependencies(&project.manifest);
@@ -102,7 +128,7 @@ pub fn install(project: &Project, update: bool) -> Result<Deps> {
         _ => None,
     };
     let locked = locked_versions(previous.as_ref());
-    let registry = registry()?;
+    let registry = registry(refresh)?;
     let store = Store::new(Store::default_root()?);
 
     let mut reqs: Vec<Requirement> = registry_reqs(&root_deps, ROOT)?;
