@@ -115,6 +115,39 @@ fn init_then_run() {
     assert_eq!(stdout(&o), "Hello from cxpm!\n");
 }
 
+/// A project from `cxpm init` that later gets an `include/` folder: the
+/// headers there are found by the program and the editor.
+#[test]
+fn include_folder_is_used_without_targets() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    assert_ok(&cxpm(tmp.path(), &["init", "app"]));
+    let dir = tmp.path().join("app");
+    fs::create_dir_all(dir.join("include")).unwrap();
+    fs::write(
+        dir.join("include/util.h"),
+        "#pragma once\nint twice(int x);\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/util.cpp"),
+        "#include \"util.h\"\nint twice(int x) { return 2 * x; }\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/main.cpp"),
+        "#include <iostream>\n#include \"util.h\"\nint main() { std::cout << twice(21) << '\\n'; }\n",
+    )
+    .unwrap();
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "42\n");
+    let db = fs::read_to_string(dir.join("compile_commands.json")).unwrap();
+    assert!(db.contains("\"-Iinclude\""), "{db}");
+}
+
 #[test]
 fn hello_runs_with_program_args() {
     if !have(&["ninja"]) {

@@ -49,7 +49,14 @@ pub(crate) fn project_specs(project: &Project) -> Result<Vec<TargetSpec>> {
     if let Some(file) = &project.script {
         return Ok(vec![crate::script::target(project, file)]);
     }
-    let targets = project.manifest.effective_targets();
+    let mut targets = project.manifest.effective_targets();
+    if project.manifest.targets.is_empty() && project.root.join("include").is_dir() {
+        // The default program (`src/**/*.cpp`) uses an `include/` folder,
+        // like `cxpm init` does when it finds one in existing code.
+        for t in targets.values_mut() {
+            t.include.push("include".into());
+        }
+    }
     let has_tests = targets
         .values()
         .any(|t| t.kind == cxpm_manifest::TargetKind::Test);
