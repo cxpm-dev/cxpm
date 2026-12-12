@@ -140,6 +140,40 @@ pub fn mingw_link_extras(cxx: &str) -> Vec<String> {
     }
 }
 
+/// The compiler to name in `compile_commands.json` for editors. clangd takes
+/// the target from the compiler's name: for plain `g++` on Windows it assumes
+/// Visual Studio's headers and can't find MinGW's (`<bits/stdc++.h>`), even
+/// though the program builds. MinGW ships the same compiler under its target
+/// name too (`x86_64-w64-mingw32-g++.exe`): `None` unless that's the case.
+pub fn editor_compiler(compiler: &str) -> Option<String> {
+    let path = if Path::new(compiler).is_absolute() {
+        PathBuf::from(compiler)
+    } else {
+        cxpm_fetch::tools::find_on_path(compiler, &env::var_os("PATH")?)?
+    };
+    let out = std::process::Command::new(&path)
+        .arg("-dumpmachine")
+        .output()
+        .ok()?;
+    let triple = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !is_mingw_triple(&triple) {
+        return None;
+    }
+    target_named(&path, &triple)
+}
+
+/// `dir/g++.exe` -> `dir/<triple>-g++.exe`, if that file exists.
+fn target_named(compiler: &Path, triple: &str) -> Option<String> {
+    let name = compiler.file_name()?.to_str()?;
+    if triple.is_empty() || name.starts_with(triple) {
+        return None;
+    }
+    let named = compiler.with_file_name(format!("{triple}-{name}"));
+    named
+        .is_file()
+        .then(|| named.display().to_string().replace('\\', "/"))
+}
+
 pub fn is_mingw_triple(triple: &str) -> bool {
     let t = triple.trim();
     t.contains("mingw") || t.ends_with("windows-gnu")
@@ -171,7 +205,7 @@ pub fn write_if_changed(path: &Path, contents: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_mingw_triple;
+    use super::{is_mingw_triple, target_named};
 
     #[test]
     fn recognizes_mingw_targets() {
@@ -179,5 +213,24 @@ mod tests {
         assert!(is_mingw_triple("x86_64-w64-windows-gnu"));
         assert!(!is_mingw_triple("x86_64-pc-windows-msvc"));
         assert!(!is_mingw_triple("x86_64-pc-linux-gnu"));
+    }
+
+    #[test]
+    fn editors_get_the_target_named_compiler() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bin = tmp.path();
+        for f in ["g++.exe", "x86_64-w64-mingw32-g++.exe", "gcc.exe"] {
+            std::fs::write(bin.join(f), "").unwrap();
+        }
+        let named = target_named(&bin.join("g++.exe"), "x86_64-w64-mingw32").unwrap();
+        assert!(named.ends_with("/x86_64-w64-mingw32-g++.exe"), "{named}");
+        assert!(!named.contains('\\'), "{named}");
+        // No such file next to it, or already the target name: leave it.
+        assert_eq!(
+            target_named(&bin.join("gcc.exe"), "x86_64-w64-mingw32"),
+            None
+        );
+        let already = bin.join("x86_64-w64-mingw32-g++.exe");
+        assert_eq!(target_named(&already, "x86_64-w64-mingw32"), None);
     }
 }

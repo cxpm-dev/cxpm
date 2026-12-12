@@ -255,6 +255,15 @@ fn compile_commands_json_is_written() {
     assert_eq!(files, ["src/main.cpp", "lib/math.cpp"]); // targets sorted by name: calc, mathlib
     let args = db[0]["arguments"].as_array().unwrap();
     assert!(args.iter().any(|a| a == "-Ilib/include"), "{args:?}");
+    // MinGW: the compiler under its target name, so clangd finds MinGW's
+    // headers (MSYS2 ships `x86_64-w64-mingw32-g++.exe` next to `g++.exe`).
+    let compiler = args[0].as_str().unwrap();
+    if mingw() && !compiler.contains("clang") {
+        assert!(
+            compiler.ends_with("/x86_64-w64-mingw32-g++.exe"),
+            "{compiler}"
+        );
+    }
 }
 
 #[test]
