@@ -45,4 +45,11 @@ see [Libraries and programs in one project](targets.md).
 type = "lib"                   # lib, bin or test
 sources = ["lib/**/*.cpp"]     # default: src/**/*.cpp
 include = ["lib/include"]
+
+[targets.game]
+type = "bin"
+link = ["libs/libglfw3.a", "opengl32"]   # prebuilt library files, system libraries
 ```
+
+`link` applies to all programs and tests; see
+[Use your existing code](existing-code.md).

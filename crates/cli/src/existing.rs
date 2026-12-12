@@ -1,0 +1,346 @@
+//! `cxpm init` in a folder that already has code but no build file: find the
+//! sources (`src/` or loose `.cpp` files), header folders and prebuilt
+//! libraries (`libs/`), so `cxpm run` builds it the way `g++ *.cpp -Iinclude
+//! -Llibs -l...` did.
+
+use std::fs;
+use std::path::Path;
+
+const SOURCE_EXTENSIONS: &[&str] = &["cpp", "cc", "cxx", "c"];
+const HEADER_EXTENSIONS: &[&str] = &["h", "hpp", "hh", "hxx", "inl", "ipp"];
+/// Folders that hold other people's code (headers, prebuilt libraries).
+const VENDOR_DIRS: &[&str] = &[
+    "libs",
+    "lib",
+    "external",
+    "extern",
+    "third_party",
+    "thirdparty",
+    "3rdparty",
+    "vendor",
+    "deps",
+    "dependencies",
+];
+/// Folders never searched for the project's own sources.
+const SKIP_DIRS: &[&str] = &[
+    "build", "target", "out", "bin", "obj", "tests", "test", "examples", "docs", "include", "inc",
+];
+
+/// Which prebuilt library files the compiler can link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Toolchain {
+    /// MinGW gcc: `.a`, `.dll.a`.
+    Mingw,
+    /// clang with Visual Studio's libraries: `.lib`.
+    Msvc,
+    Linux,
+    Macos,
+}
+
+impl Toolchain {
+    pub fn current(cxx: &str) -> Toolchain {
+        if cfg!(windows) {
+            if crate::project::targets_mingw(cxx) {
+                Toolchain::Mingw
+            } else {
+                Toolchain::Msvc
+            }
+        } else if cfg!(target_os = "macos") {
+            Toolchain::Macos
+        } else {
+            Toolchain::Linux
+        }
+    }
+
+    fn links(self, file: &str) -> bool {
+        let lower = file.to_ascii_lowercase();
+        match self {
+            Toolchain::Mingw => lower.ends_with(".a"),
+            Toolchain::Msvc => lower.ends_with(".lib"),
+            Toolchain::Linux => lower.ends_with(".a") || lower.ends_with(".so"),
+            Toolchain::Macos => lower.ends_with(".a") || lower.ends_with(".dylib"),
+        }
+    }
+}
+
+/// What `cxpm init` found, as `[targets.<name>]` settings.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Existing {
+    pub sources: Vec<String>,
+    pub include: Vec<String>,
+    pub link: Vec<String>,
+}
+
+fn ext_in(path: &Path, list: &[&str]) -> bool {
+    path.extension()
+        .is_some_and(|e| list.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
+}
+
+fn hidden(name: &str) -> bool {
+    name.starts_with('.')
+}
+
+fn entries(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut list: Vec<_> = fs::read_dir(dir)
+        .map(|r| r.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    list.sort();
+    list
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Source extensions used anywhere under `dir` (recursively, skipping hidden
+/// folders).
+fn source_exts_under(dir: &Path, found: &mut Vec<String>) {
+    for p in entries(dir) {
+        if p.is_dir() {
+            if !hidden(&name_of(&p)) {
+                source_exts_under(&p, found);
+            }
+        } else if ext_in(&p, SOURCE_EXTENSIONS) {
+            let ext = p
+                .extension()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase();
+            if !found.contains(&ext) {
+                found.push(ext);
+            }
+        }
+    }
+}
+
+fn globs(prefix: &str, exts: &[String]) -> Vec<String> {
+    exts.iter().map(|e| format!("{prefix}*.{e}")).collect()
+}
+
+/// Look at `dir`. `None` when there's no code to build (a new project).
+pub fn detect(dir: &Path, toolchain: Toolchain) -> Option<Existing> {
+    let mut found = Existing::default();
+    let top = entries(dir);
+    let is_source = |p: &&std::path::PathBuf| p.is_file() && ext_in(p, SOURCE_EXTENSIONS);
+
+    // Sources: src/ if it has any, else the loose files at the top, plus
+    // other folders of the project's own code.
+    let mut src_exts = Vec::new();
+    if dir.join("src").is_dir() {
+        source_exts_under(&dir.join("src"), &mut src_exts);
+    }
+    if !src_exts.is_empty() {
+        found.sources = globs("src/**/", &src_exts);
+    } else {
+        let mut root_exts: Vec<String> = Vec::new();
+        for p in top.iter().filter(is_source) {
+            let e = p
+                .extension()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase();
+            if !root_exts.contains(&e) {
+                root_exts.push(e);
+            }
+        }
+        found.sources = globs("", &root_exts);
+        for sub in top.iter().filter(|p| p.is_dir()) {
+            let name = name_of(sub);
+            let lower = name.to_ascii_lowercase();
+            if hidden(&name)
+                || SKIP_DIRS.contains(&lower.as_str())
+                || VENDOR_DIRS.contains(&lower.as_str())
+                || lower.starts_with("cmake-build")
+            {
+                continue;
+            }
+            let mut exts = Vec::new();
+            source_exts_under(sub, &mut exts);
+            found.sources.extend(globs(&format!("{name}/**/"), &exts));
+        }
+    }
+    if found.sources.is_empty() {
+        return None;
+    }
+
+    // Header folders: include/ (or inc/), headers loose at the top.
+    for name in ["include", "inc", "headers"] {
+        if dir.join(name).is_dir() {
+            found.include.push(name.to_string());
+        }
+    }
+    if top
+        .iter()
+        .any(|p| p.is_file() && ext_in(p, HEADER_EXTENSIONS))
+        && !found.sources[0].starts_with('*')
+    {
+        found.include.push(".".to_string());
+    }
+
+    // Other people's code: their include/ folders (or headers loose in the
+    // vendor folder), and the library files this compiler can link.
+    let mut libs = Vec::new();
+    for vendor in top
+        .iter()
+        .filter(|p| p.is_dir() && VENDOR_DIRS.contains(&name_of(p).to_ascii_lowercase().as_str()))
+    {
+        scan_vendor(dir, vendor, 0, toolchain, &mut found.include, &mut libs);
+    }
+    found.link = pick_libraries(libs);
+    Some(found)
+}
+
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn scan_vendor(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    toolchain: Toolchain,
+    include: &mut Vec<String>,
+    libs: &mut Vec<String>,
+) {
+    let items = entries(dir);
+    let name = name_of(dir).to_ascii_lowercase();
+    if name == "include" {
+        include.push(relative(root, dir));
+        return;
+    }
+    if items
+        .iter()
+        .any(|p| p.is_file() && ext_in(p, HEADER_EXTENSIONS))
+    {
+        include.push(relative(root, dir));
+    }
+    for p in &items {
+        if p.is_file() && toolchain.links(&name_of(p)) {
+            libs.push(relative(root, p));
+        } else if p.is_dir() && depth < 4 && !hidden(&name_of(p)) {
+            scan_vendor(root, p, depth + 1, toolchain, include, libs);
+        }
+    }
+}
+
+/// Drop library files that duplicate another: debug builds (`foo-d.lib`,
+/// `food.lib` is too ambiguous to guess) and, of `libfoo.a` + `libfoo.dll.a`,
+/// the import library (static wins).
+fn pick_libraries(files: Vec<String>) -> Vec<String> {
+    let stem = |f: &str| -> String {
+        let lower = f.to_ascii_lowercase();
+        for ext in [".dll.a", ".a", ".lib", ".so", ".dylib"] {
+            if let Some(s) = lower.strip_suffix(ext) {
+                return s.to_string();
+            }
+        }
+        lower
+    };
+    files
+        .iter()
+        .filter(|f| {
+            let s = stem(f);
+            let is_debug = s
+                .strip_suffix("-d")
+                .is_some_and(|base| files.iter().any(|o| stem(o) == base));
+            let shadowed_import = f.to_ascii_lowercase().ends_with(".dll.a")
+                && files
+                    .iter()
+                    .any(|o| !o.to_ascii_lowercase().ends_with(".dll.a") && stem(o) == s);
+            !is_debug && !shadowed_import
+        })
+        .cloned()
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tree(files: &[&str]) -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().unwrap();
+        for f in files {
+            let p = tmp.path().join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, "").unwrap();
+        }
+        tmp
+    }
+
+    #[test]
+    fn loose_files_like_g_plus_plus_star() {
+        let t = tree(&["main.cpp", "player.cpp", "player.h", "notes.txt"]);
+        let e = detect(t.path(), Toolchain::Mingw).unwrap();
+        assert_eq!(e.sources, ["*.cpp"]);
+        assert!(
+            e.include.is_empty(),
+            "headers next to the sources need nothing"
+        );
+        assert!(e.link.is_empty());
+    }
+
+    #[test]
+    fn src_include_and_libs() {
+        let t = tree(&[
+            "src/main.cpp",
+            "src/game/world.cpp",
+            "src/util.c",
+            "include/game/world.h",
+            "libs/glfw/include/GLFW/glfw3.h",
+            "libs/glfw/lib-mingw-w64/libglfw3.a",
+            "libs/glfw/lib-mingw-w64/libglfw3dll.a",
+            "libs/glfw/lib-vc2022/glfw3.lib",
+            "libs/stb/stb_image.h",
+            "tests/test_world.cpp",
+            "build/debug/obj/x.cpp",
+        ]);
+        let e = detect(t.path(), Toolchain::Mingw).unwrap();
+        assert_eq!(e.sources, ["src/**/*.cpp", "src/**/*.c"]);
+        assert_eq!(e.include, ["include", "libs/glfw/include", "libs/stb"]);
+        assert_eq!(
+            e.link,
+            [
+                "libs/glfw/lib-mingw-w64/libglfw3.a",
+                "libs/glfw/lib-mingw-w64/libglfw3dll.a"
+            ]
+        );
+        let msvc = detect(t.path(), Toolchain::Msvc).unwrap();
+        assert_eq!(msvc.link, ["libs/glfw/lib-vc2022/glfw3.lib"]);
+    }
+
+    #[test]
+    fn static_beats_import_and_release_beats_debug() {
+        let t = tree(&[
+            "main.cpp",
+            "lib/libSDL2.a",
+            "lib/libSDL2.dll.a",
+            "lib/libfoo.dll.a",
+            "lib/sfml-graphics.lib",
+            "lib/sfml-graphics-d.lib",
+        ]);
+        let e = detect(t.path(), Toolchain::Mingw).unwrap();
+        assert_eq!(e.link, ["lib/libSDL2.a", "lib/libfoo.dll.a"]);
+        let e = detect(t.path(), Toolchain::Msvc).unwrap();
+        assert_eq!(e.link, ["lib/sfml-graphics.lib"]);
+    }
+
+    #[test]
+    fn other_code_folders_and_empty_folders() {
+        let t = tree(&[
+            "main.cpp",
+            "engine/render.cpp",
+            "engine/render.hpp",
+            "docs/a.cpp",
+        ]);
+        let e = detect(t.path(), Toolchain::Linux).unwrap();
+        assert_eq!(e.sources, ["*.cpp", "engine/**/*.cpp"]);
+        assert!(detect(tree(&["README.md"]).path(), Toolchain::Linux).is_none());
+        assert!(detect(tree(&[]).path(), Toolchain::Linux).is_none());
+    }
+}

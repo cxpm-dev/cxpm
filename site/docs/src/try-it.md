@@ -15,10 +15,9 @@ you is exactly what we want to hear.
    ```
 
 3. **Try your own code**, ideally a program that uses external libraries.
-   Either copy its `.cpp`/`.hpp` files into `src/` of a new project and
-   `cxpm add` its libraries (`cxpm search` lists them), or, if it has a
-   `CMakeLists.txt`, run `cxpm init` in its folder
-   ([Existing CMake projects](cmake.md)). Then `cxpm run`.
+   Run `cxpm init` in its folder, then `cxpm run`
+   ([Use your existing code](existing-code.md)). It finds your sources,
+   `include/` and `libs/` folders, or uses your `CMakeLists.txt`.
 
 4. **Tell us:** [open an issue](https://github.com/cxpm-dev/cxpm/issues/new/choose)
    with what you ran, what happened, and what `cxpm doctor` prints. "I expected

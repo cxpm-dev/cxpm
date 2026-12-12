@@ -120,7 +120,19 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
         );
     }
 
-    let mut plan = cxpm_build::plan(root, &specs, &deps.prebuilt, &project.cfg, &project.cxx)?;
+    // `link = [...]`: prebuilt libraries in the project and system libraries.
+    let mut prebuilt = deps.prebuilt;
+    let entries: Vec<String> = project
+        .manifest
+        .targets
+        .values()
+        .flat_map(|t| t.link.iter().cloned())
+        .collect();
+    let links = crate::links::resolve(root, &entries)?;
+    prebuilt.libs.extend(links.files.iter().cloned());
+    prebuilt.link.extend(links.args);
+
+    let mut plan = cxpm_build::plan(root, &specs, &prebuilt, &project.cfg, &project.cxx)?;
     plan.cc = project.cc.clone();
     if project.cfg.mingw {
         plan.flags
@@ -179,6 +191,15 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
         for t in plan.targets.iter().filter(|t| t.kind == wanted) {
             if let Some(dir) = root.join(&t.output).parent() {
                 copy_sanitizer_runtime(&project.cxx, dir)?;
+            }
+        }
+    }
+    if cfg!(windows) && !links.files.is_empty() {
+        // DLLs of prebuilt libraries, so the programs start from anywhere.
+        let dirs = crate::links::dll_dirs(&links.files);
+        for t in plan.targets.iter().filter(|t| t.kind == wanted) {
+            if let Some(dir) = root.join(&t.output).parent() {
+                crate::links::copy_dlls(&dirs, dir)?;
             }
         }
     }

@@ -1,0 +1,173 @@
+//! `link = [...]` in `cxpm.toml`: prebuilt library files in the project
+//! (`libs/libglfw3.a`, `lib/SDL2.lib`) and system libraries (`opengl32`).
+
+use anyhow::{Result, bail};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Library file extensions (a name with one of these is a file, not a system
+/// library name).
+const LIB_EXTENSIONS: &[&str] = &["a", "lib", "so", "dylib", "dll", "tbd"];
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Links {
+    /// Library files (absolute), linked by path.
+    pub files: Vec<PathBuf>,
+    /// Link arguments, in the order written: file paths and `-l<name>`.
+    pub args: Vec<String>,
+}
+
+/// An entry names a file when it has a folder or a library extension
+/// (`libs/libfoo.a`, `foo.lib`); otherwise it's a system library (`gdi32`).
+pub fn is_file(entry: &str) -> bool {
+    entry.contains('/')
+        || entry.contains('\\')
+        || Path::new(entry)
+            .extension()
+            .is_some_and(|e| LIB_EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+
+/// Turn `link` entries into files and link arguments. Files are relative to
+/// the project and must exist.
+pub fn resolve(root: &Path, entries: &[String]) -> Result<Links> {
+    let mut links = Links::default();
+    for entry in entries {
+        let entry = entry.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        if is_file(entry) {
+            let path = root.join(entry);
+            if !path.is_file() {
+                bail!(
+                    "cxpm.toml: `link` names {entry}, which doesn't exist (paths are relative to {})",
+                    root.display()
+                );
+            }
+            if !links.files.contains(&path) {
+                links.args.push(path.display().to_string());
+                links.files.push(path);
+            }
+        } else {
+            let name = entry.strip_prefix("-l").unwrap_or(entry);
+            let arg = format!("-l{name}");
+            if !links.args.contains(&arg) {
+                links.args.push(arg);
+            }
+        }
+    }
+    Ok(links)
+}
+
+/// Folders that may hold the DLLs a program linked against `files` needs at
+/// run time: each file's folder, and a `bin` folder next to it (SDL, SFML
+/// and GLFW downloads put `.dll`s in `bin/` and import libraries in `lib/`).
+pub fn dll_dirs(files: &[PathBuf]) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for file in files {
+        let Some(dir) = file.parent() else { continue };
+        for d in [dir.to_path_buf(), dir.with_file_name("bin")] {
+            if !dirs.contains(&d) {
+                dirs.push(d);
+            }
+        }
+    }
+    dirs
+}
+
+/// Copy every `.dll` in `dirs` into `dest` (when missing or changed), so the
+/// programs there start without PATH changes. Returns how many were copied.
+pub fn copy_dlls(dirs: &[PathBuf], dest: &Path) -> Result<usize> {
+    let mut copied = 0;
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for path in entries.flatten().map(|e| e.path()) {
+            let is_dll = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("dll"));
+            if !is_dll || !path.is_file() {
+                continue;
+            }
+            let target = dest.join(path.file_name().unwrap());
+            let same = |a: &Path, b: &Path| {
+                let (Ok(a), Ok(b)) = (fs::metadata(a), fs::metadata(b)) else {
+                    return false;
+                };
+                a.len() == b.len() && a.modified().ok() <= b.modified().ok()
+            };
+            if !same(&path, &target) {
+                fs::create_dir_all(dest)?;
+                fs::copy(&path, &target)?;
+                copied += 1;
+            }
+        }
+    }
+    Ok(copied)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_and_system_libraries() {
+        assert!(is_file("libs/libglfw3.a"));
+        assert!(is_file(r"lib\SDL2.lib"));
+        assert!(is_file("libfoo.a"));
+        assert!(is_file("SDL2.DLL"));
+        assert!(!is_file("opengl32"));
+        assert!(!is_file("-lgdi32"));
+        assert!(!is_file("stdc++fs"));
+
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("libs")).unwrap();
+        fs::write(tmp.path().join("libs/libglfw3.a"), "").unwrap();
+        let entries: Vec<String> = ["libs/libglfw3.a", "opengl32", "-lgdi32", "opengl32", ""]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let links = resolve(tmp.path(), &entries).unwrap();
+        let file = tmp.path().join("libs/libglfw3.a");
+        assert_eq!(links.files, std::slice::from_ref(&file));
+        assert_eq!(
+            links.args,
+            [
+                file.display().to_string(),
+                "-lopengl32".into(),
+                "-lgdi32".into()
+            ]
+        );
+
+        let err = resolve(tmp.path(), &["libs/missing.a".to_string()]).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("libs/missing.a, which doesn't exist"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn dlls_are_copied_from_the_library_and_bin_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sdl = tmp.path().join("libs/SDL2");
+        fs::create_dir_all(sdl.join("lib")).unwrap();
+        fs::create_dir_all(sdl.join("bin")).unwrap();
+        fs::write(sdl.join("lib/libSDL2.dll.a"), "").unwrap();
+        fs::write(sdl.join("bin/SDL2.dll"), "dll").unwrap();
+        fs::write(sdl.join("bin/readme.txt"), "").unwrap();
+
+        let dirs = dll_dirs(&[sdl.join("lib/libSDL2.dll.a")]);
+        assert_eq!(dirs, [sdl.join("lib"), sdl.join("bin")]);
+        let out = tmp.path().join("build/debug");
+        assert_eq!(copy_dlls(&dirs, &out).unwrap(), 1);
+        assert_eq!(fs::read_to_string(out.join("SDL2.dll")).unwrap(), "dll");
+        assert!(!out.join("readme.txt").exists());
+        assert_eq!(
+            copy_dlls(&dirs, &out).unwrap(),
+            0,
+            "unchanged: not copied again"
+        );
+    }
+}

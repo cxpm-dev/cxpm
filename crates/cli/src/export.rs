@@ -123,6 +123,11 @@ pub fn export_cmake(force: bool) -> Result<()> {
         &manifest.package.std,
         &targets,
         &deps,
+        &manifest
+            .targets
+            .values()
+            .flat_map(|t| t.link.iter().cloned())
+            .collect::<Vec<_>>(),
     );
     fs::write(&path, text)?;
     eprintln!("  Wrote {}", path.display());
@@ -166,6 +171,7 @@ pub fn cmake_lists(
     std: &str,
     targets: &[CmakeTarget],
     deps: &[CmakeDep],
+    links: &[String],
 ) -> String {
     let mut s = String::new();
     let numeric_version: String = version
@@ -284,6 +290,20 @@ pub fn cmake_lists(
             link.extend(libs.iter().map(|l| l.to_string()));
         }
         link.extend(dep_targets(t.kind == TargetKind::Test));
+        if t.kind != TargetKind::Lib {
+            // `link = [...]`: prebuilt files in the project, system libraries.
+            for entry in links {
+                let entry = entry.trim();
+                if crate::links::is_file(entry) {
+                    link.push(format!(
+                        "\"${{CMAKE_CURRENT_SOURCE_DIR}}/{}\"",
+                        entry.replace('\\', "/")
+                    ));
+                } else if !entry.is_empty() {
+                    link.push(entry.strip_prefix("-l").unwrap_or(entry).to_string());
+                }
+            }
+        }
         if !link.is_empty() {
             let _ = writeln!(
                 s,
@@ -341,7 +361,14 @@ mod tests {
                 dev: false,
             },
         ];
-        insta::assert_snapshot!(cmake_lists("calc", "0.2.0-beta", "c++23", &targets, &deps));
+        insta::assert_snapshot!(cmake_lists(
+            "calc",
+            "0.2.0-beta",
+            "c++23",
+            &targets,
+            &deps,
+            &[]
+        ));
     }
 
     #[test]
@@ -352,6 +379,7 @@ mod tests {
             "c++20",
             &[target("hello", TargetKind::Bin, &["src/main.cpp"], &[])],
             &[],
+            &[],
         );
         assert!(
             !out.contains("find_package(") && !out.contains("enable_testing"),
@@ -359,6 +387,28 @@ mod tests {
         );
         assert!(
             out.contains("add_executable(hello\n  src/main.cpp\n)"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn prebuilt_and_system_libraries() {
+        let out = cmake_lists(
+            "game",
+            "1.0",
+            "c++17",
+            &[target("game", TargetKind::Bin, &["main.cpp"], &["include"])],
+            &[],
+            &[
+                "libs/glfw/lib/libglfw3.a".into(),
+                "opengl32".into(),
+                "-lgdi32".into(),
+            ],
+        );
+        assert!(
+            out.contains(
+                "target_link_libraries(game PRIVATE \"${CMAKE_CURRENT_SOURCE_DIR}/libs/glfw/lib/libglfw3.a\" opengl32 gdi32)"
+            ),
             "{out}"
         );
     }

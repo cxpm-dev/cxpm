@@ -1,0 +1,70 @@
+# Use your existing code
+
+Got a program that you build with something like `g++ *.cpp -o program`? Run
+`cxpm init` in its folder:
+
+```sh
+cd myprogram
+cxpm init
+cxpm run
+```
+
+```
+Created `myprogram` in C:\Users\you\myprogram
+  Found your code (see [targets.myprogram] in cxpm.toml):
+    sources  *.cpp
+    include  include, libs/glfw/include
+    link     libs/glfw/lib-mingw-w64/libglfw3.a
+  cxpm run    build and run it
+```
+
+Your files stay where they are. cxpm finds:
+
+| In your folder | cxpm uses it as |
+|---|---|
+| `.cpp` files at the top, or in `src/` | the code to build |
+| `include/` (or `inc/`) | header folder (`-Iinclude`) |
+| `libs/`, `lib/`, `external/`, ... with `include/` folders or headers | header folders |
+| library files there (`.a` with MinGW, `.lib` with clang) | libraries to link |
+| `.dll` files next to them (or in a `bin/` folder beside them) | copied next to your program |
+
+## Check what it found
+
+It's all in `cxpm.toml`; edit the lists if something is missing:
+
+```toml
+[targets.myprogram]
+type = "bin"
+sources = ["*.cpp"]
+include = ["include", "libs/glfw/include"]
+link = ["libs/glfw/lib-mingw-w64/libglfw3.a", "opengl32", "gdi32"]
+```
+
+## System libraries
+
+If linking fails with `undefined reference to` a Windows or OpenGL function,
+add the system library to `link`, the way you'd write `-l...`:
+
+| You used to write | Put in `link` |
+|---|---|
+| `-lopengl32` | `"opengl32"` |
+| `-lgdi32 -lwinmm` | `"gdi32", "winmm"` |
+| `-lws2_32` (sockets) | `"ws2_32"` |
+| `-lpthread` | `"pthread"` |
+
+## Libraries from the registry instead
+
+Many libraries you'd download by hand are one command away, and work on every
+system without a `libs/` folder:
+
+```sh
+cxpm add glfw
+cxpm add raylib
+```
+
+See the [library list](library-list.md).
+
+## A CMake project
+
+If your folder has a `CMakeLists.txt`, see
+[Existing CMake projects](cmake.md).
