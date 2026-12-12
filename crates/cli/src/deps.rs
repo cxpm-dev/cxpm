@@ -782,7 +782,8 @@ fn build_cmake_dep(
     );
     args.push(crate::ninja::cmake_arg()?);
     args.extend(extra_args.iter().cloned());
-    cmake::build(src, &base.join("build"), &args, true, true).map_err(|e| {
+    let program = crate::ninja::cmake_for(src)?;
+    cmake::build_with(&program, src, &base.join("build"), &args, true, true).map_err(|e| {
         anyhow!(
             "dependency `{name}`: {e}\n  \
              If it tries to build tests or examples it doesn't ship, turn them off in \

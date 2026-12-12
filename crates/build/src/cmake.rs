@@ -125,16 +125,29 @@ pub fn build(
     install: bool,
     quiet: bool,
 ) -> Result<(), CmakeError> {
+    build_with(Path::new("cmake"), src, build_dir, args, install, quiet)
+}
+
+/// [`build`] with a given `cmake` program (a downloaded CMake 3, see
+/// [`needs_cmake3`]).
+pub fn build_with(
+    cmake: &Path,
+    src: &Path,
+    build_dir: &Path,
+    args: &[String],
+    install: bool,
+    quiet: bool,
+) -> Result<(), CmakeError> {
     let io_err = |context: String| move |source| CmakeError::Io { context, source };
     fs::create_dir_all(build_dir).map_err(io_err(format!("creating {}", build_dir.display())))?;
 
     let stamp = build_dir.join(".cxpm-configure-args");
-    let wanted = args.join("\n");
+    let wanted = format!("{}\n{}", cmake.display(), args.join("\n"));
     let configured = build_dir.join("CMakeCache.txt").exists()
         && fs::read_to_string(&stamp).is_ok_and(|old| old == wanted);
     if !configured {
         run(
-            Command::new("cmake")
+            Command::new(cmake)
                 .arg("-S")
                 .arg(src)
                 .arg("-B")
@@ -146,13 +159,13 @@ pub fn build(
         fs::write(&stamp, &wanted).map_err(io_err(format!("writing {}", stamp.display())))?;
     }
     run(
-        Command::new("cmake").arg("--build").arg(build_dir),
+        Command::new(cmake).arg("--build").arg(build_dir),
         src,
         quiet,
     )?;
     if install {
         run(
-            Command::new("cmake").arg("--install").arg(build_dir),
+            Command::new(cmake).arg("--install").arg(build_dir),
             src,
             quiet,
         )?;
@@ -346,6 +359,71 @@ pub fn installed(prefix: &Path) -> Prebuilt {
 /// Configures a two-target project in `dir`: `base` links nothing, `probe`
 /// links the targets; the difference between their settings in the generated
 /// `build.ninja` is the package's usage. `package` is what goes in
+/// Whether a project's CMake files ask for behavior CMake 4 removed:
+/// `cmake_policy(SET CMP00xx OLD)` for a policy older than CMake 3.5 (up to
+/// CMP0065), as GLFW 3.0 does. CMake 4 refuses those; CMake 3 builds them.
+pub fn needs_cmake3(src: &Path) -> bool {
+    fn scan(dir: &Path, depth: usize) -> bool {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().map(|e| e.path()).any(|p| {
+            let name = p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            if p.is_dir() {
+                depth < 6
+                    && !name.starts_with('.')
+                    && !["build", "out", "target"].contains(&name.as_str())
+                    && scan(&p, depth + 1)
+            } else if name == "CMakeLists.txt" || name.ends_with(".cmake") {
+                fs::read_to_string(&p).is_ok_and(|t| removed_policy(&t))
+            } else {
+                false
+            }
+        })
+    }
+    scan(src, 0)
+}
+
+/// `cmake_policy(SET CMP0000..CMP0065 OLD)` in a CMake file's text.
+fn removed_policy(text: &str) -> bool {
+    let upper = text.to_ascii_uppercase();
+    let mut at = 0;
+    while let Some(i) = upper[at..].find("CMAKE_POLICY") {
+        let rest = &upper[at + i + "CMAKE_POLICY".len()..];
+        at += i + 1;
+        let Some(args) = rest.trim_start().strip_prefix('(') else {
+            continue;
+        };
+        let words: Vec<&str> = args
+            .split(')')
+            .next()
+            .unwrap_or("")
+            .split_whitespace()
+            .collect();
+        if let ["SET", policy, "OLD"] = words.as_slice()
+            && let Some(n) = policy
+                .strip_prefix("CMP")
+                .and_then(|n| n.parse::<u32>().ok())
+            && n <= 65
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// The installed CMake's major version.
+pub fn major_version(cmake: &Path) -> Option<u32> {
+    let out = Command::new(cmake).arg("--version").output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let version = text.split_whitespace().nth(2)?;
+    version.split('.').next()?.parse().ok()
+}
+
 /// `find_package` (`REQUIRED` is added after the name). `args` are the
 /// configure arguments (generator, prefix path, compiler settings).
 ///
@@ -711,6 +789,20 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
         let args = configure_args(&cfg(), Role::Dependency, &[], None, false);
         let zlib = args.contains(&"-DZLIB_USE_STATIC_LIBS=ON".to_string());
         assert_eq!(zlib, !cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn policies_cmake_4_removed() {
+        assert!(removed_policy("cmake_policy(SET CMP0042 OLD)"));
+        assert!(removed_policy(
+            "if(X)\n    CMAKE_POLICY( SET CMP0026 OLD )\nendif()"
+        ));
+        assert!(!removed_policy("cmake_policy(SET CMP0042 NEW)"));
+        assert!(
+            !removed_policy("cmake_policy(SET CMP0091 OLD)"),
+            "newer: still allowed"
+        );
+        assert!(!removed_policy("cmake_policy(PUSH)\ncmake_policy(POP)"));
     }
 
     #[test]

@@ -311,7 +311,8 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
-    cmake::build(root, &build_dir, &args, false, false).map_err(|e| {
+    let program = crate::ninja::cmake_for(root)?;
+    cmake::build_with(&program, root, &build_dir, &args, false, false).map_err(|e| {
         let text = e.to_string();
         if text.contains("may not be set to OLD behavior") {
             eprintln!(

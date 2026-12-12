@@ -7,6 +7,12 @@
   libraries cxpm makes the package for, the recipe's name. CMake's own
   packages (Threads, OpenGL, PkgConfig...) are left to CMake; others are
   listed as "not in cxpm's registry". The lockfile goes to `build/cxpm.lock`.
+- **Old projects and CMake 4.** cxpm passes `CMAKE_POLICY_VERSION_MINIMUM=3.5`,
+  so `cmake_minimum_required` below 3.5 works. Projects that set a policy CMake
+  4 removed to OLD (`cmake_policy(SET CMP0042 OLD)`, as GLFW 3.0 does) can't
+  build with CMake 4 at all: when cxpm finds that in a project's CMake files
+  and the installed CMake is 4.x, it builds that project with CMake 3.31.12,
+  downloaded once into `$CXPM_HOME/tools` (checked by sha256).
 - cxpm builds the libraries first, then configures your project with CMake
   (`-G Ninja`, the build type, the C++ standard) and puts every library's
   install folder on `CMAKE_PREFIX_PATH`, so `find_package` finds them.
