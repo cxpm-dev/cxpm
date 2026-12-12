@@ -143,7 +143,8 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
     write_if_changed(&root.join(&ninja_file), &cxpm_build::generate_ninja(&plan))?;
 
     let directory = root.display().to_string();
-    let commands: Vec<CompileCommand> = plan
+    let mut editor_names = std::collections::HashMap::new();
+    let mut commands: Vec<CompileCommand> = plan
         .compile_invocations()
         .into_iter()
         .map(|i| CompileCommand {
@@ -153,6 +154,19 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
             output: i.output.display().to_string(),
         })
         .collect();
+    if project.cfg.mingw {
+        for c in &mut commands {
+            let Some(compiler) = c.arguments.first_mut() else {
+                continue;
+            };
+            let named = editor_names
+                .entry(compiler.clone())
+                .or_insert_with(|| crate::project::editor_compiler(compiler));
+            if let Some(named) = named {
+                *compiler = named.clone();
+            }
+        }
+    }
     write_if_changed(
         &root.join("compile_commands.json"),
         &cxpm_emit::compile_commands_json(&commands),
