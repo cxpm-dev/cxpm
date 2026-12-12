@@ -27,6 +27,17 @@ pub fn is_file(entry: &str) -> bool {
             .is_some_and(|e| LIB_EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
 }
 
+/// A shared library (`libfoo.so`, `libfoo.so.1`, `libfoo.dylib`), which the
+/// program loads when it starts.
+fn is_shared(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    name.ends_with(".so") || name.contains(".so.") || name.ends_with(".dylib")
+}
+
 /// Turn `link` entries into files and link arguments. Files are relative to
 /// the project and must exist.
 pub fn resolve(root: &Path, entries: &[String]) -> Result<Links> {
@@ -46,6 +57,17 @@ pub fn resolve(root: &Path, entries: &[String]) -> Result<Links> {
             }
             if !links.files.contains(&path) {
                 links.args.push(path.display().to_string());
+                if !cfg!(windows) && is_shared(&path) {
+                    // Shared libraries are found at run time by their
+                    // folder, so programs start from anywhere (Windows
+                    // copies the DLLs instead).
+                    if let Some(dir) = path.parent() {
+                        let rpath = format!("-Wl,-rpath,{}", dir.display());
+                        if !links.args.contains(&rpath) {
+                            links.args.push(rpath);
+                        }
+                    }
+                }
                 links.files.push(path);
             }
         } else {
@@ -146,6 +168,36 @@ mod tests {
                 .contains("libs/missing.a, which doesn't exist"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn shared_libraries_are_found_at_run_time() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = tmp.path().join("libs/greet/lib");
+        fs::create_dir_all(&lib).unwrap();
+        for f in ["libgreet.so", "libgreet.so.1", "libother.a"] {
+            fs::write(lib.join(f), "").unwrap();
+        }
+        let entries: Vec<String> = [
+            "libs/greet/lib/libgreet.so",
+            "libs/greet/lib/libgreet.so.1",
+            "libs/greet/lib/libother.a",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let links = resolve(tmp.path(), &entries).unwrap();
+        let rpath = format!("-Wl,-rpath,{}", lib.display());
+        let count = links.args.iter().filter(|a| **a == rpath).count();
+        if cfg!(windows) {
+            assert_eq!(count, 0, "{:?}", links.args);
+        } else {
+            assert_eq!(count, 1, "once per folder: {:?}", links.args);
+        }
+        assert_eq!(links.files.len(), 3);
+        assert!(is_shared(Path::new("libfoo.dylib")));
+        assert!(!is_shared(Path::new("libfoo.a")));
+        assert!(!is_shared(Path::new("libsomething.a")));
     }
 
     #[test]
