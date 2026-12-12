@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.5 (2026-12-12)
 
 Found by building 24 real GitHub repos with no setup (`scripts/check-repos.sh`).
 
