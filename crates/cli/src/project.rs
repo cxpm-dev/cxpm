@@ -70,8 +70,13 @@ impl Project {
         let found = crate::existing::implicit_manifest(&cwd, toolchain, || {
             crate::deps::registry(crate::deps::Refresh::IfOld)
         })?;
-        let other = crate::existing::other_build_system(&cwd);
+        // Builds cxpm runs itself (crate::own_build) were tried already.
+        let other = crate::existing::other_build_system(&cwd)
+            .filter(|_| crate::own_build::detect(&cwd).is_none());
         let Some((manifest, existing, libs)) = found else {
+            if crate::own_build::detect(&cwd).is_some() {
+                anyhow::bail!("no C or C++ sources here to build directly");
+            }
             if let Some((what, how)) = other {
                 anyhow::bail!(
                     "this folder builds with {what}, which cxpm can't use yet. \

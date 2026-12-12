@@ -301,3 +301,89 @@ fn one_program_per_file_with_main() {
     assert_ok(&o);
     assert_eq!(stdout(&o), "4\n");
 }
+
+/// A repo with its own build program (tsoding's `nob.c` style): cxpm compiles
+/// and runs it, then runs the program it made.
+#[test]
+fn own_build_program_is_used() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("demo");
+    write(
+        &dir.join("main.c"),
+        "#include <stdio.h>\nint main(void) { puts(\"made by nob\"); return 0; }\n",
+    );
+    write(&dir.join("out/.keep"), "");
+    write(
+        &dir.join("nob.c"),
+        r#"#include <stdio.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#define EXE ".exe"
+#else
+#define EXE ""
+#endif
+int main(void) {
+    char cmd[1024];
+    snprintf(cmd, sizeof cmd, "%s -o out/demo" EXE " main.c", getenv("CC"));
+    return system(cmd) != 0;
+}
+"#,
+    );
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "made by nob\n");
+    assert!(
+        stderr(&o).contains("own build program (nob.c)"),
+        "{}",
+        stderr(&o)
+    );
+}
+
+/// When the repo's own build fails, cxpm builds the sources itself.
+#[test]
+fn failing_own_build_falls_back_to_the_sources() {
+    if !have(TOOLS) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("demo");
+    write(
+        &dir.join("main.c"),
+        "#include <stdio.h>\nint main(void) { puts(\"built directly\"); return 0; }\n",
+    );
+    write(&dir.join("nob.c"), "int main(void) { return 1; }\n");
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "built directly\n");
+    assert!(
+        stderr(&o).contains("failed: building the sources directly instead"),
+        "{}",
+        stderr(&o)
+    );
+}
+
+/// A Makefile project (make isn't on every Windows machine, so not there).
+#[test]
+fn makefile_is_used() {
+    if cfg!(windows) || !have(&["make"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("demo");
+    write(
+        &dir.join("main.c"),
+        "#include <stdio.h>\nint main(void) { puts(\"made by make\"); return 0; }\n",
+    );
+    write(
+        &dir.join("Makefile"),
+        "demo: main.c\n\t$(CC) -o demo main.c\n",
+    );
+    // A committed program is part of the repo, not something the build made.
+    fs::create_dir_all(dir.join("tools")).unwrap();
+    fs::copy("/bin/true", dir.join("tools/helper")).unwrap();
+    git_init_commit(&dir);
+    let o = cxpm(&dir, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "made by make\n");
+    assert!(stderr(&o).contains("its Makefile"), "{}", stderr(&o));
+}

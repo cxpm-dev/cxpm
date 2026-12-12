@@ -26,7 +26,9 @@ Found by building 24 real GitHub repos with no setup (`scripts/check-repos.sh`).
   `include/` folder is always visible (also in `cxpm export cmake`).
 - `cxpm export cmake` also links the libraries a dependency needs, for packages
   that lose them when installed static (SDL2_ttf).
-- Repos built with their own `nob.c` get the command to build them.
+- **Repos with their own build:** with no cxpm.toml or CMakeLists.txt, `cxpm run`
+  uses the repo's `Makefile`, `nob.c` or `build.sh` and starts the program it
+  made. If that build fails, cxpm builds the sources it finds, as before.
 - CMake projects whose own Find modules link only a library's main file (most
   SDL2 and OpenGL tutorials) link its dependencies too; on Windows also the
   system libraries their `#include`s need.

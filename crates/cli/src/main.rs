@@ -12,6 +12,7 @@ mod index;
 mod init;
 mod links;
 mod ninja;
+mod own_build;
 mod packages;
 mod project;
 mod script;
