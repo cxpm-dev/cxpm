@@ -1,0 +1,22 @@
+# Deploys cxpm.dev to Cloudflare Pages. Manual only: run it from the Actions tab
+# when the site should change (it is public as soon as it runs).
+# Needs repository secrets CLOUDFLARE_API_TOKEN (Pages: Edit) and
+# CLOUDFLARE_ACCOUNT_ID, and a Pages project named "cxpm".
+name: site
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-site.sh
+      - run: scripts/build-site.sh dist
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=cxpm --branch=main

@@ -72,6 +72,9 @@ jobs:
       - name: Package manifests
         if: runner.os == 'Linux'
         run: scripts/check-packaging.sh
+      - name: Site
+        if: runner.os == 'Linux'
+        run: scripts/check-site.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # --no-fail-fast so one failing crate never hides another crate's tests.
