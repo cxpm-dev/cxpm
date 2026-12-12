@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `cxpm doctor` marks tools only one feature needs as `optional` (like
+  clang-format, for `cxpm fmt`) and says cxpm works without them.
+
 ## 0.9.1 (2026-12-12)
 
 ### Fixed

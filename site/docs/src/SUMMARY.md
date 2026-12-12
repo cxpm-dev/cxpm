@@ -14,6 +14,7 @@
 - [Library list](library-list.md)
 - [Run a single file](single-file.md)
 - [Write tests](tests.md)
+- [Format your code (optional)](format.md)
 - [Your editor](editors.md)
 - [Libraries and programs in one project](targets.md)
 - [Existing CMake projects](cmake.md)

@@ -479,7 +479,7 @@ fn doctor_reports_a_missing_compiler() {
     assert!(!o.status.success());
     let err = stderr(&o);
     assert!(
-        err.contains("MISSING C++ compiler  `no-such-compiler-xyz` not found"),
+        err.contains("MISSING   C++ compiler  `no-such-compiler-xyz` not found"),
         "{err}"
     );
     assert!(err.contains("ninja"), "{err}");

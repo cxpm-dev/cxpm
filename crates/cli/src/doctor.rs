@@ -370,7 +370,7 @@ pub fn doctor(json: bool) -> Result<()> {
             Tool::ClangFormat,
             "clang-format",
             Need::Optional,
-            "only for `cxpm fmt`",
+            "only for `cxpm fmt`, the code formatter",
         ),
     ] {
         let found = match tool {
@@ -446,7 +446,7 @@ pub fn doctor(json: bool) -> Result<()> {
     };
     let status = |c: &Check| match (&c.result, c.need) {
         (Ok(_), _) => "ok",
-        (Err(_), Need::Optional) => "--",
+        (Err(_), Need::Optional) => "optional",
         (Err(_), Need::Recommended) => "WARN",
         (Err(_), Need::Required) => "MISSING",
     };
@@ -459,7 +459,7 @@ pub fn doctor(json: bool) -> Result<()> {
             "cache": cache,
             "checks": checks.iter().map(|c| serde_json::json!({
                 "name": c.name,
-                "status": match status(c) { "ok" => "ok", "--" => "optional", "WARN" => "warn", _ => "missing" },
+                "status": match status(c) { "ok" => "ok", "optional" => "optional", "WARN" => "warn", _ => "missing" },
                 "detail": match &c.result { Ok(v) | Err(v) => v },
             })).collect::<Vec<_>>(),
             "path_conflict": path_conflict.as_ref().map(|(other, dir, fix)| serde_json::json!({
@@ -484,11 +484,11 @@ pub fn doctor(json: bool) -> Result<()> {
         let text = match &c.result {
             Ok(v) | Err(v) => v.as_str(),
         };
-        eprintln!("  {:<8}{:<14}{text}", status(c), c.name);
+        eprintln!("  {:<10}{:<14}{text}", status(c), c.name);
     }
     if let Some((other, dir, fix)) = &path_conflict {
         eprintln!(
-            "\n  WARN    `cxpm` on your PATH is {other}, not this cxpm.\n          \
+            "\n  WARN      `cxpm` on your PATH is {other}, not this cxpm.\n            \
              Put {dir} first on PATH, for example: {fix}"
         );
     }
@@ -497,18 +497,45 @@ pub fn doctor(json: bool) -> Result<()> {
         eprintln!("Everything cxpm uses is installed.");
         return Ok(());
     }
-    if manager.is_none() {
-        eprintln!("Install the missing tools with your system's package manager.");
-    } else if !install.is_empty() {
-        eprintln!("To install what's missing:");
-        for c in &install {
-            eprintln!("  {c}");
-        }
+    let only_optional = checks
+        .iter()
+        .all(|c| c.result.is_ok() || c.need == Need::Optional);
+    for line in advice(only_optional, manager.is_some(), &install) {
+        eprintln!("{line}");
     }
     if required_missing {
         bail!("cxpm can't build projects until the MISSING tools are installed");
     }
     Ok(())
+}
+
+/// What doctor says after the checks, when something is missing.
+fn advice(only_optional: bool, have_manager: bool, install: &[String]) -> Vec<String> {
+    let mut lines = Vec::new();
+    if only_optional {
+        lines.push("Everything cxpm needs is installed.".to_string());
+    }
+    if !have_manager {
+        lines.push(
+            if only_optional {
+                "Optional tools can be installed with your system's package manager."
+            } else {
+                "Install the missing tools with your system's package manager."
+            }
+            .to_string(),
+        );
+    } else if !install.is_empty() {
+        lines.push(
+            if only_optional {
+                "Optional (cxpm works without it):"
+            } else {
+                "To install what's missing:"
+            }
+            .to_string(),
+        );
+        lines.extend(install.iter().map(|c| format!("  {c}")));
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -595,6 +622,23 @@ mod tests {
         assert_eq!(
             install_command(Manager::Winget, &[NewerLlvm], Setup::default()),
             ["winget upgrade LLVM.LLVM"]
+        );
+    }
+
+    #[test]
+    fn optional_tools_are_called_optional() {
+        let cmd = vec!["winget install LLVM.LLVM".to_string()];
+        assert_eq!(
+            advice(true, true, &cmd),
+            [
+                "Everything cxpm needs is installed.",
+                "Optional (cxpm works without it):",
+                "  winget install LLVM.LLVM"
+            ]
+        );
+        assert_eq!(
+            advice(false, true, &cmd),
+            ["To install what's missing:", "  winget install LLVM.LLVM"]
         );
     }
 

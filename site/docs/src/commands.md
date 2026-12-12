@@ -11,7 +11,7 @@
 | pass arguments to your program | `cxpm run -- --my-flag value` |
 | make an optimized build | `cxpm build --release` |
 | run the tests | `cxpm test` |
-| format all your code | `cxpm fmt` |
+| format all your code (optional, needs clang-format) | `cxpm fmt` |
 | add / remove a library | `cxpm add fmt`, `cxpm remove fmt` |
 | find a library | `cxpm search json` |
 | get the libraries after cloning a project | `cxpm install` |
@@ -28,7 +28,7 @@
 | `cxpm run [program] [build options] [-w] [-- args]` | Build and run a program. `-w`/`--watch`: again on every save |
 | `cxpm run file.cpp [build options] [-w] [-- args]` | Build and run one file, no project |
 | `cxpm test [filter] [-v] [-w] [-- args]` | Build and run the tests |
-| `cxpm fmt [--check]` | Format C++ files with clang-format (`--check` for CI) |
+| `cxpm fmt [--check]` | Optional: format C++ files with clang-format (`--check` for CI); see [Format your code](format.md) |
 | `cxpm export cmake [--force]` | Write a `CMakeLists.txt` for plain CMake |
 | `cxpm add <library>... [--dev] [--git/--path/--url ...]` | Add libraries |
 | `cxpm remove <library>...` | Remove libraries (also `cxpm rm`) |
