@@ -27,5 +27,8 @@
 
 ## Docs
 
-- [README](https://github.com/cxpm-dev/cxpm#readme)
-- [How it works](https://github.com/cxpm-dev/cxpm/blob/main/docs/HOW-IT-WORKS.md)
+- [All docs on one page](https://cxpm.dev/docs/print.html)
+- [Library list](https://cxpm.dev/docs/library-list.html)
+- [Commands](https://cxpm.dev/docs/commands.html)
+- [cxpm.toml](https://cxpm.dev/docs/cxpm-toml.html)
+- [How it works](https://cxpm.dev/docs/how-it-works/)

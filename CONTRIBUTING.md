@@ -147,7 +147,7 @@ pacman = "libx11 wayland"
 
 ## Architecture rules
 
-cxpm is a pipeline of small crates; [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)
+cxpm is a pipeline of small crates; [How it works](site/docs/src/how-it-works/README.md)
 explains what each command does behind the scenes.
 
 ```

@@ -1,0 +1,30 @@
+# cxpm
+
+**One tool to create, build, run, test and add libraries to C++ projects.**
+
+```sh
+cxpm init hello      # make a project
+cd hello
+cxpm add fmt         # add a library
+cxpm run             # build and run it
+```
+
+No CMake files to write, no manual downloads, no "how do I link this?". If
+you ever want to leave, `cxpm export cmake` writes a normal `CMakeLists.txt`.
+
+Works on Linux, macOS and Windows (MinGW or LLVM clang).
+
+**Start here:** [Install](install.md), then [Your first project](first-project.md).
+
+| I want to... | Page |
+|---|---|
+| use a library like fmt, SDL or sqlite | [Add a library](add-a-library.md) |
+| run one `.cpp` file quickly | [Run a single file](single-file.md) |
+| write tests | [Write tests](tests.md) |
+| get autocomplete in VS Code | [Your editor](editors.md) |
+| use cxpm with my CMake project | [Existing CMake projects](cmake.md) |
+| fix an error | [Troubleshooting](troubleshooting.md) |
+| see every command | [Commands](commands.md) |
+
+> **Public beta (0.9).** It's young: [try it](try-it.md) and tell us what
+> breaks.

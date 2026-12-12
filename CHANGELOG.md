@@ -6,6 +6,9 @@ Everything since 0.2.0.
 
 ### New
 
+- **Docs at [cxpm.dev/docs](https://cxpm.dev/docs/)**: a page with examples
+  for every task, the full library list, and a separate "How it works" section.
+
 - **Windows with MinGW (gcc)**, next to LLVM clang + Visual Studio. cxpm picks
   clang when it's installed, otherwise gcc (`CXX=g++` to choose). Programs built
   with MinGW run on other PCs without MinGW's DLLs.
