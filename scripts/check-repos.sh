@@ -14,7 +14,8 @@ cxpm="$root/target/release/cxpm"
 export CXPM_HOME="${CXPM_HOME:-$work/home}"
 
 if [ $# -gt 0 ]; then repos=("$@"); else
-  mapfile -t repos < <(grep -vE '^\s*(#|$)' "$root/scripts/repos.txt")
+  repos=()  # (bash 3 on macOS has no mapfile)
+  while read -r line; do repos+=("$line"); done < <(grep -vE '^[[:space:]]*(#|$)' "$root/scripts/repos.txt")
 fi
 
 ok=0; total=0; rows=""

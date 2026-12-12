@@ -18,6 +18,20 @@ file (`~/.bashrc`):
 export PATH="$HOME/.cxpm/bin:$PATH"
 ```
 
+## "hint: ... includes "X.h", but the file is x.h"
+
+Linux tells upper and lower case apart in file names; Windows and macOS don't.
+Make the `#include` match the file's name exactly:
+
+```cpp
+#include "Backend_impl.hpp"   // the file is Backend_impl.hpp
+```
+
+## "hint: this code uses termios.h, which Windows doesn't have"
+
+The program was written for Linux or macOS. On Windows, build and run it in
+[WSL](https://learn.microsoft.com/windows/wsl/install).
+
 ## "needs system libraries that seem to be missing"
 
 Some libraries (SDL, GLFW, raylib on Linux) need your system's window and

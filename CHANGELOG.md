@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+Found by building 24 real GitHub repos with no setup (`scripts/check-repos.sh`).
+
+### Fixed
+
+- CMake projects declaring an old `cmake_minimum_required` (below 3.5) build
+  with CMake 4, like libraries already did.
+- Windows: system libraries are added from `#include`s (`winsock2.h` gets
+  `ws2_32`); Windows-only names in `link` are skipped elsewhere.
+- Windows with clang: code using what C++20 removed (`std::result_of`) builds,
+  as it does with MinGW and on Linux.
+
+### New
+
+- A failed build points out an `#include` whose upper/lower case doesn't match
+  the file (Linux), and POSIX-only headers on Windows (use WSL).
+
 ## 0.9.4 (2026-12-12)
 
 ### New

@@ -83,7 +83,11 @@ cxpm run ex2
 
 ## System libraries
 
-If linking fails with `undefined reference to` a Windows or OpenGL function,
+On Windows, cxpm adds the system libraries your `#include`s need (for example
+`winsock2.h` needs `ws2_32`, `GL/gl.h` needs `opengl32`). They're skipped on
+other systems, so the same `cxpm.toml` works everywhere.
+
+If linking still fails with `undefined reference to` a Windows or OpenGL function,
 add the system library to `link`, the way you'd write `-l...`:
 
 | You used to write | Put in `link` |

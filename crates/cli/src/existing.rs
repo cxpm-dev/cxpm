@@ -563,6 +563,100 @@ pub fn other_build_system(dir: &Path) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// Headers of Linux and macOS that Windows (MinGW included) doesn't have.
+const POSIX_ONLY: &[&str] = &[
+    "termios.h",
+    "poll.h",
+    "dlfcn.h",
+    "sys/socket.h",
+    "sys/ioctl.h",
+    "sys/mman.h",
+    "sys/wait.h",
+    "sys/select.h",
+    "sys/epoll.h",
+    "sys/un.h",
+    "arpa/inet.h",
+    "netinet/in.h",
+    "netdb.h",
+    "pwd.h",
+    "grp.h",
+];
+
+/// After a failed build: likely causes found in the project's `#include`s,
+/// as sentences. `windows`: the build ran on Windows.
+pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    let mut hints: Vec<String> = Vec::new();
+    let mut posix: Vec<String> = Vec::new();
+    for file in &files {
+        let Ok(text) = fs::read_to_string(file) else {
+            continue;
+        };
+        let rel_file = relative(dir, file);
+        let bases: Vec<std::path::PathBuf> = file
+            .parent()
+            .into_iter()
+            .map(Path::to_path_buf)
+            .chain(["", "include", "inc", "src"].iter().map(|d| dir.join(d)))
+            .collect();
+        for include in text.lines().filter_map(include_of) {
+            if windows && POSIX_ONLY.contains(&include.as_str()) && !posix.contains(&include) {
+                posix.push(include.clone());
+            }
+            if bases.iter().any(|b| b.join(&include).exists()) {
+                continue;
+            }
+            if let Some(actual) = bases
+                .iter()
+                .find_map(|b| resolve_ignoring_case(b, &include))
+            {
+                let hint = format!(
+                    "{rel_file} includes \"{include}\", but the file is {} \
+                     (Linux tells upper and lower case apart): fix the #include",
+                    relative(dir, &actual)
+                );
+                if !hints.contains(&hint) {
+                    hints.push(hint);
+                }
+            }
+        }
+    }
+    if !posix.is_empty() {
+        hints.push(format!(
+            "this code uses {}, which Windows doesn't have: it's written for Linux or \
+             macOS. On Windows, build it in WSL",
+            posix.join(", ")
+        ));
+    }
+    hints
+}
+
+/// `rel` under `base`, matching each part without regard to case.
+fn resolve_ignoring_case(base: &Path, rel: &str) -> Option<std::path::PathBuf> {
+    let mut at = base.to_path_buf();
+    for part in rel.split('/') {
+        if part == "." || part.is_empty() {
+            continue;
+        }
+        if part == ".." {
+            at = at.parent()?.to_path_buf();
+            continue;
+        }
+        let exact = at.join(part);
+        at = if exact.exists() {
+            exact
+        } else {
+            fs::read_dir(&at)
+                .ok()?
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| name_of(p).eq_ignore_ascii_case(part))?
+        };
+    }
+    Some(at)
+}
+
 /// Registry libraries (name, newest version) behind `includes`.
 pub fn libraries(registry: &cxpm_registry::Registry, includes: &[String]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -613,10 +707,18 @@ pub fn implicit_manifest(
     registry: impl FnOnce() -> anyhow::Result<cxpm_registry::Registry>,
 ) -> anyhow::Result<Option<Implicit>> {
     use cxpm_manifest::{Dependency, DependencySource, Manifest, Target, TargetKind};
-    let Some(found) = detect(dir, toolchain) else {
+    let Some(mut found) = detect(dir, toolchain) else {
         return Ok(None);
     };
-    let libs = libraries(&registry()?, &external_includes(dir, &found));
+    let includes = external_includes(dir, &found);
+    let libs = libraries(&registry()?, &includes);
+    if matches!(toolchain, Toolchain::Mingw | Toolchain::Msvc) {
+        for lib in crate::links::windows_libs_for(&includes) {
+            if !found.link.contains(&lib) {
+                found.link.push(lib);
+            }
+        }
+    }
     let name = package_name(dir);
     let mut manifest = Manifest::new_bin(&name)?;
     for (target, sources) in found.targets(&name) {
@@ -974,6 +1076,39 @@ mod tests {
             "libs/glad/src/glad.c",
             &["libs/glad/src/*.c".to_string()]
         ));
+    }
+
+    #[test]
+    fn hints_for_failed_builds() {
+        let t = tree(&["Backend_impl.hpp", "include/Util/Math.h"]);
+        fs::write(
+            t.path().join("main.cpp"),
+            "#include \"Backend_Impl.hpp\"\n#include \"util/math.h\"\n#include <termios.h>\n#include <vector>\n",
+        )
+        .unwrap();
+        let hints = failure_hints(t.path(), true);
+        if cfg!(target_os = "linux") {
+            assert!(
+                hints[0]
+                    .contains("includes \"Backend_Impl.hpp\", but the file is Backend_impl.hpp"),
+                "{hints:?}"
+            );
+            assert!(
+                hints[1].contains("but the file is include/Util/Math.h"),
+                "{hints:?}"
+            );
+        }
+        assert!(
+            hints
+                .last()
+                .unwrap()
+                .contains("uses termios.h, which Windows doesn't have")
+        );
+        assert!(
+            failure_hints(t.path(), false)
+                .iter()
+                .all(|h| !h.contains("termios"))
+        );
     }
 
     #[test]

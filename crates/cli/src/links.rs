@@ -5,6 +5,54 @@ use anyhow::{Result, bail};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Windows system libraries by the header that needs them. On other systems
+/// these names are skipped, so a cxpm.toml written on Windows still builds.
+pub const WINDOWS_LIBS: &[(&str, &str)] = &[
+    ("winsock2.h", "ws2_32"),
+    ("ws2tcpip.h", "ws2_32"),
+    ("mswsock.h", "mswsock"),
+    ("iphlpapi.h", "iphlpapi"),
+    ("wininet.h", "wininet"),
+    ("winhttp.h", "winhttp"),
+    ("wincrypt.h", "crypt32"),
+    ("bcrypt.h", "bcrypt"),
+    ("shlobj.h", "shell32"),
+    ("shellapi.h", "shell32"),
+    ("shlwapi.h", "shlwapi"),
+    ("commdlg.h", "comdlg32"),
+    ("commctrl.h", "comctl32"),
+    ("objbase.h", "ole32"),
+    ("ole2.h", "ole32"),
+    ("mmsystem.h", "winmm"),
+    ("timeapi.h", "winmm"),
+    ("dwmapi.h", "dwmapi"),
+    ("psapi.h", "psapi"),
+    ("dbghelp.h", "dbghelp"),
+    ("setupapi.h", "setupapi"),
+    ("gdiplus.h", "gdiplus"),
+    ("d3d11.h", "d3d11"),
+    ("d3d12.h", "d3d12"),
+    ("dxgi.h", "dxgi"),
+    ("xinput.h", "xinput"),
+    ("dsound.h", "dsound"),
+    ("GL/gl.h", "opengl32"),
+    ("gl/gl.h", "opengl32"),
+];
+
+/// The Windows system libraries the `includes` need (each once).
+pub fn windows_libs_for(includes: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for include in includes {
+        let lower = include.to_ascii_lowercase();
+        for (header, lib) in WINDOWS_LIBS {
+            if lower == header.to_ascii_lowercase() && !out.iter().any(|l| l == lib) {
+                out.push(lib.to_string());
+            }
+        }
+    }
+    out
+}
+
 /// Library file extensions (a name with one of these is a file, not a system
 /// library name).
 const LIB_EXTENSIONS: &[&str] = &["a", "lib", "so", "dylib", "dll", "tbd"];
@@ -72,6 +120,16 @@ pub fn resolve(root: &Path, entries: &[String]) -> Result<Links> {
             }
         } else {
             let name = entry.strip_prefix("-l").unwrap_or(entry);
+            let windows_only = WINDOWS_LIBS
+                .iter()
+                .any(|(_, l)| l.eq_ignore_ascii_case(name))
+                || [
+                    "gdi32", "user32", "kernel32", "advapi32", "uuid", "comdlg32", "winspool",
+                ]
+                .contains(&name.to_ascii_lowercase().as_str());
+            if windows_only && !cfg!(windows) {
+                continue;
+            }
             let arg = format!("-l{name}");
             if !links.args.contains(&arg) {
                 links.args.push(arg);
@@ -221,5 +279,22 @@ mod tests {
             0,
             "unchanged: not copied again"
         );
+    }
+
+    #[test]
+    fn windows_libraries_from_includes() {
+        let includes: Vec<String> = ["winsock2.h", "ws2tcpip.h", "GL/gl.h", "vector"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(windows_libs_for(&includes), ["ws2_32", "opengl32"]);
+        // Written on Windows, built elsewhere: the Windows names are skipped.
+        let tmp = tempfile::tempdir().unwrap();
+        let links = resolve(tmp.path(), &["ws2_32".to_string(), "m".to_string()]).unwrap();
+        if cfg!(windows) {
+            assert_eq!(links.args, ["-lws2_32", "-lm"]);
+        } else {
+            assert_eq!(links.args, ["-lm"]);
+        }
     }
 }
