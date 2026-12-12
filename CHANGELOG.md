@@ -10,7 +10,7 @@ Found by building 24 real GitHub repos with no setup (`scripts/check-repos.sh`).
   with CMake 4, like libraries already did.
 - Windows: system libraries are added from `#include`s (`winsock2.h` gets
   `ws2_32`); Windows-only names in `link` are skipped elsewhere.
-- Windows with clang: code using what C++20 removed (`std::result_of`) builds,
+- Windows with clang and macOS: code using what C++20 removed (`std::result_of`) builds,
   as it does with MinGW and on Linux.
 
 ### New

@@ -279,6 +279,12 @@ pub fn plan(
         build_dir,
         flags: {
             let mut f = native::translate(cfg);
+            if cfg!(target_os = "macos") {
+                // Apple's C++ library (libc++) deletes what C++20 removed
+                // (std::result_of, ...); Linux's keeps it. Keep it here too.
+                f.cflags
+                    .push("-D_LIBCPP_ENABLE_CXX20_REMOVED_TYPE_TRAITS".into());
+            }
             if windows && cfg.mingw {
                 // Put gcc's runtime (libstdc++, libgcc, winpthread) inside the
                 // program, so it runs on machines without MinGW installed.
@@ -551,6 +557,9 @@ mod tests {
         let obj = PathBuf::from("build/debug/obj/app/src/main.cpp.o");
         assert_eq!(inv[0].output, obj);
         let mut expected = vec!["g++", "-std=c++20", "-O0", "-g"];
+        if cfg!(target_os = "macos") {
+            expected.push("-D_LIBCPP_ENABLE_CXX20_REMOVED_TYPE_TRAITS");
+        }
         if cfg!(windows) {
             expected.extend(["-fms-runtime-lib=dll", "-D_HAS_FEATURES_REMOVED_IN_CXX20=1"]);
         }
