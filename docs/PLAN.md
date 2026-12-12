@@ -420,6 +420,10 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   the new `link = [...]` target setting; macOS fixes. Full registry run with macOS: 119/121 ok
   on every system (curl/cpr not on macOS; per-toolchain skips as listed in the recipes).
 
+- `main` protected 2026-12-12: PRs only, required checks = the four CI jobs (macOS included),
+  branch must be up to date, applies to admins. Tester agents' first batch (PRs #1-#7) merged
+  and released as 0.9.3.
+
 ## Later: larger teams (only if people besides the owner ask for it)
 
 Owner's decision (2026-12-12): build these only when real users need them. cxpm is for
