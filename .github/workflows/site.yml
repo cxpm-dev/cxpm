@@ -1,7 +1,8 @@
-# Deploys cxpm.dev to Cloudflare Pages. Manual only: run it from the Actions tab
-# when the site should change (it is public as soon as it runs).
-# Needs repository secrets CLOUDFLARE_API_TOKEN (Pages: Edit) and
-# CLOUDFLARE_ACCOUNT_ID, and a Pages project named "cxpm".
+# Deploys cxpm.dev as a Cloudflare Worker with static files (site/wrangler.toml).
+# Manual only: run it from the Actions tab when the site should change (it is
+# public as soon as it runs). The first run creates the Worker and the cxpm.dev
+# domain. Needs repository secrets CLOUDFLARE_API_TOKEN ("Edit Cloudflare
+# Workers" template) and CLOUDFLARE_ACCOUNT_ID.
 name: site
 on:
   workflow_dispatch:
@@ -14,9 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/check-site.sh
-      - run: scripts/build-site.sh dist
+      - run: scripts/build-site.sh
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=cxpm --branch=main
+          workingDirectory: site
+          command: deploy

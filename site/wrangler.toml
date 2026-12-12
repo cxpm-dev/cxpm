@@ -1,0 +1,8 @@
+# cxpm.dev as a Cloudflare Worker serving static files (no code).
+# `scripts/build-site.sh` fills ../target/site; the `site` workflow deploys it.
+name = "cxpm"
+compatibility_date = "2026-11-01"
+routes = [{ pattern = "cxpm.dev", custom_domain = true }]
+
+[assets]
+directory = "../target/site"
