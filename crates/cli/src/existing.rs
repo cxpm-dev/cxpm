@@ -26,6 +26,23 @@ const SKIP_DIRS: &[&str] = &[
     "build", "target", "out", "bin", "obj", "tests", "test", "examples", "docs", "include", "inc",
 ];
 
+/// Folders of a vendored library whose sources aren't part of the library
+/// itself (Dear ImGui's `backends/` and `misc/` hold optional extras and
+/// programs with their own `main`).
+const VENDOR_SKIP_SOURCES: &[&str] = &[
+    "samples",
+    "example",
+    "backends",
+    "misc",
+    "tools",
+    "benchmark",
+    "benchmarks",
+    "cmake",
+];
+/// A library with one of these is a whole project with its own build:
+/// its sources aren't compiled into the program.
+const BUILD_FILES: &[&str] = &["CMakeLists.txt", "Makefile", "meson.build", "configure"];
+
 /// Which prebuilt library files the compiler can link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Toolchain {
@@ -181,14 +198,24 @@ pub fn detect(dir: &Path, toolchain: Toolchain) -> Option<Existing> {
     }
 
     // Other people's code: their include/ folders (or headers loose in the
-    // vendor folder), and the library files this compiler can link.
+    // vendor folder), sources shipped to be compiled along (Dear ImGui,
+    // glad), and the library files this compiler can link.
     let mut libs = Vec::new();
+    let mut vendored = Vec::new();
     for vendor in top
         .iter()
         .filter(|p| p.is_dir() && VENDOR_DIRS.contains(&name_of(p).to_ascii_lowercase().as_str()))
     {
-        scan_vendor(dir, vendor, 0, toolchain, &mut found.include, &mut libs);
+        let mut scan = VendorScan {
+            root: dir,
+            toolchain,
+            include: &mut found.include,
+            libs: &mut libs,
+            sources: &mut vendored,
+        };
+        scan.dir(vendor, 0, true);
     }
+    found.sources.extend(vendored);
     found.link = pick_libraries(libs);
     Some(found)
 }
@@ -200,31 +227,57 @@ fn relative(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
-fn scan_vendor(
-    root: &Path,
-    dir: &Path,
-    depth: usize,
+struct VendorScan<'a> {
+    root: &'a Path,
     toolchain: Toolchain,
-    include: &mut Vec<String>,
-    libs: &mut Vec<String>,
-) {
-    let items = entries(dir);
-    let name = name_of(dir).to_ascii_lowercase();
-    if name == "include" {
-        include.push(relative(root, dir));
-        return;
-    }
-    if items
-        .iter()
-        .any(|p| p.is_file() && ext_in(p, HEADER_EXTENSIONS))
-    {
-        include.push(relative(root, dir));
-    }
-    for p in &items {
-        if p.is_file() && toolchain.links(&name_of(p)) {
-            libs.push(relative(root, p));
-        } else if p.is_dir() && depth < 4 && !hidden(&name_of(p)) {
-            scan_vendor(root, p, depth + 1, toolchain, include, libs);
+    include: &'a mut Vec<String>,
+    libs: &'a mut Vec<String>,
+    sources: &'a mut Vec<String>,
+}
+
+impl VendorScan<'_> {
+    /// `compile`: sources found here are compiled with the program (false
+    /// inside a library that has its own build file, or its extras).
+    fn dir(&mut self, dir: &Path, depth: usize, compile: bool) {
+        let items = entries(dir);
+        let name = name_of(dir).to_ascii_lowercase();
+        if name == "include" {
+            self.include.push(relative(self.root, dir));
+            return;
+        }
+        let compile = compile
+            && !SKIP_DIRS.contains(&name.as_str())
+            && !VENDOR_SKIP_SOURCES.contains(&name.as_str())
+            && !BUILD_FILES.iter().any(|f| dir.join(f).is_file());
+        if items
+            .iter()
+            .any(|p| p.is_file() && ext_in(p, HEADER_EXTENSIONS))
+        {
+            self.include.push(relative(self.root, dir));
+        }
+        if compile {
+            let mut exts: Vec<String> = Vec::new();
+            for p in items.iter().filter(|p| p.is_file()) {
+                if ext_in(p, SOURCE_EXTENSIONS) {
+                    let e = p
+                        .extension()
+                        .unwrap()
+                        .to_string_lossy()
+                        .to_ascii_lowercase();
+                    if !exts.contains(&e) {
+                        exts.push(e);
+                    }
+                }
+            }
+            let prefix = format!("{}/", relative(self.root, dir));
+            self.sources.extend(globs(&prefix, &exts));
+        }
+        for p in &items {
+            if p.is_file() && self.toolchain.links(&name_of(p)) {
+                self.libs.push(relative(self.root, p));
+            } else if p.is_dir() && depth < 4 && !hidden(&name_of(p)) {
+                self.dir(p, depth + 1, compile);
+            }
         }
     }
 }
@@ -312,6 +365,35 @@ mod tests {
         );
         let msvc = detect(t.path(), Toolchain::Msvc).unwrap();
         assert_eq!(msvc.link, ["libs/glfw/lib-vc2022/glfw3.lib"]);
+    }
+
+    #[test]
+    fn vendored_sources_are_compiled_with_the_program() {
+        let t = tree(&[
+            "main.cpp",
+            "libs/imgui/imgui.cpp",
+            "libs/imgui/imgui_draw.cpp",
+            "libs/imgui/imgui.h",
+            "libs/imgui/backends/imgui_impl_dx12.cpp",
+            "libs/imgui/examples/example_glfw/main.cpp",
+            "libs/imgui/misc/fonts/binary_to_compressed_c.cpp",
+            "libs/glad/include/glad/glad.h",
+            "libs/glad/src/glad.c",
+            // A whole project with its own build: not compiled along.
+            "libs/glfw/CMakeLists.txt",
+            "libs/glfw/src/window.c",
+            "libs/glfw/include/GLFW/glfw3.h",
+            "libs/glfw/tests/events.c",
+        ]);
+        let e = detect(t.path(), Toolchain::Mingw).unwrap();
+        assert_eq!(
+            e.sources,
+            ["*.cpp", "libs/glad/src/*.c", "libs/imgui/*.cpp"]
+        );
+        assert_eq!(
+            e.include,
+            ["libs/glad/include", "libs/glfw/include", "libs/imgui"]
+        );
     }
 
     #[test]
