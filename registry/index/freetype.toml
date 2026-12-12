@@ -4,7 +4,7 @@ homepage = "https://freetype.org"
 cmake-package = "freetype"
 
 [[version]]
-version = "2.15.0"
-url = "https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz"
-sha256 = "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5"
+version = "2.14.3"
+url = "https://download.savannah.gnu.org/releases/freetype/freetype-2.14.3.tar.xz"
+sha256 = "36bc4f1cc413335368ee656c42afca65c5a3987e8768cc28cf11ba775e785a5f"
 cmake-args = ["-DFT_DISABLE_ZLIB=ON", "-DFT_DISABLE_BZIP2=ON", "-DFT_DISABLE_PNG=ON", "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_BROTLI=ON"]

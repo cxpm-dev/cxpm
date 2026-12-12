@@ -7,6 +7,12 @@
   libraries cxpm makes the package for, the recipe's name. CMake's own
   packages (Threads, OpenGL, PkgConfig...) are left to CMake; others are
   listed as "not in cxpm's registry". The lockfile goes to `build/cxpm.lock`.
+- **Every library on every link line.** For CMake projects, cxpm appends the
+  link line of every library it provided to `CMAKE_C_STANDARD_LIBRARIES` and
+  `CMAKE_CXX_STANDARD_LIBRARIES` (a script loaded after the first `project()`
+  through `CMAKE_PROJECT_TOP_LEVEL_INCLUDES`). Old Find modules
+  (`FindSDL2_ttf.cmake`, `FindASSIMP.cmake`) link only a library's own file,
+  but a static library also needs what it uses (FreeType, zlib, `ws2_32`).
 - **Old projects and CMake 4.** cxpm passes `CMAKE_POLICY_VERSION_MINIMUM=3.5`,
   so `cmake_minimum_required` below 3.5 works. Projects that set a policy CMake
   4 removed to OLD (`cmake_policy(SET CMP0042 OLD)`, as GLFW 3.0 does) can't

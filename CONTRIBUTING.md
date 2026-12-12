@@ -113,6 +113,7 @@ cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/doc
 # without = ["mbedtls"]                            # dependencies this OS doesn't need (still locked)
 # unsupported = "why"                              # doesn't build on this OS: cxpm says why
 # link = ["ws2_32"]                                # system libraries to link (header-only packages)
+# defines = ["X"]                                  # compile definitions for code using the package
 # [version.mingw] adds to [version.windows] when building with MinGW (gcc),
 # [version.msvc] when building with clang + the Visual Studio libraries.
 ```

@@ -359,6 +359,54 @@ pub fn installed(prefix: &Path) -> Prebuilt {
 /// Configures a two-target project in `dir`: `base` links nothing, `probe`
 /// links the targets; the difference between their settings in the generated
 /// `build.ninja` is the package's usage. `package` is what goes in
+/// The CMake script that links every library cxpm provided into every
+/// program of a project (appended to CMake's standard libraries, the end of
+/// each link line): old Find modules (FindSDL2_ttf, FindASSIMP) name only a
+/// library's own file, but a static library also needs what it uses
+/// (FreeType, zlib, ws2_32). `group`: wrap in a GNU ld link group.
+pub fn link_all_script(link: &[String], group: bool) -> String {
+    let quoted: Vec<String> = link
+        .iter()
+        .map(|a| {
+            let a = a.replace('\\', "/");
+            if a.contains(' ') {
+                format!("\\\"{a}\\\"")
+            } else {
+                a
+            }
+        })
+        .collect();
+    let mut line = quoted.join(" ");
+    if group && link.len() > 1 {
+        line = format!("-Wl,--start-group {line} -Wl,--end-group");
+    }
+    format!(
+        "# Written by cxpm: every library cxpm provided is linked into every program,\n\
+         # also where a Find module names only a library's own file.\n\
+         foreach(cxpm_lang C CXX)\n  \
+         string(APPEND CMAKE_${{cxpm_lang}}_STANDARD_LIBRARIES \" {line}\")\n\
+         endforeach()\n"
+    )
+}
+
+/// Write [`link_all_script`] into `dir`; the configure argument that loads it
+/// after the project's first `project()`. None without libraries.
+pub fn link_all_arg(dir: &Path, link: &[String], group: bool) -> io::Result<Option<String>> {
+    if link.is_empty() {
+        return Ok(None);
+    }
+    fs::create_dir_all(dir)?;
+    let file = dir.join("cxpm-link-all.cmake");
+    let text = link_all_script(link, group);
+    if fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
+        fs::write(&file, &text)?;
+    }
+    Ok(Some(format!(
+        "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES={}",
+        file.display().to_string().replace('\\', "/")
+    )))
+}
+
 /// Whether a project's CMake files ask for behavior CMake 4 removed:
 /// `cmake_policy(SET CMP00xx OLD)` for a policy older than CMake 3.5 (up to
 /// CMP0065), as GLFW 3.0 does. CMake 4 refuses those; CMake 3 builds them.
@@ -789,6 +837,25 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
         let args = configure_args(&cfg(), Role::Dependency, &[], None, false);
         let zlib = args.contains(&"-DZLIB_USE_STATIC_LIBS=ON".to_string());
         assert_eq!(zlib, !cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn every_library_on_every_link_line() {
+        let link = vec![
+            "/store/ttf/lib/libSDL2_ttf.a".to_string(),
+            "/store/my libs/libfreetype.a".to_string(),
+            "-lws2_32".to_string(),
+        ];
+        let script = link_all_script(&link, true);
+        assert!(
+            script.contains(
+                "string(APPEND CMAKE_${cxpm_lang}_STANDARD_LIBRARIES \" -Wl,--start-group \
+                 /store/ttf/lib/libSDL2_ttf.a \\\"/store/my libs/libfreetype.a\\\" -lws2_32 \
+                 -Wl,--end-group\")"
+            ),
+            "{script}"
+        );
+        assert!(!link_all_script(&link, false).contains("--start-group"));
     }
 
     #[test]

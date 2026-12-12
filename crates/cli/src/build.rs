@@ -311,6 +311,11 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
+    // Every library cxpm provided, at the end of every link line.
+    let group = !cfg!(target_os = "macos") && (!cfg!(windows) || project.cfg.mingw);
+    if let Some(arg) = cmake::link_all_arg(&build_dir, &deps.prebuilt.link, group)? {
+        args.push(arg);
+    }
     let program = crate::ninja::cmake_for(root)?;
     cmake::build_with(&program, root, &build_dir, &args, false, false).map_err(|e| {
         let text = e.to_string();

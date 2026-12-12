@@ -295,6 +295,16 @@ fn prepare(
             }
             deps.system_links.insert(name.clone(), libs);
         }
+        // Definitions code using the package needs here (SDL2 on clang).
+        for define in recipe
+            .map(|r| r.defines_for(&platforms))
+            .unwrap_or_default()
+        {
+            let flag = format!("-D{define}");
+            if !deps.prebuilt.cflags.contains(&flag) {
+                deps.prebuilt.cflags.push(flag);
+            }
+        }
         if let Some(why) = recipe.and_then(|r| r.unsupported_on(&platforms)) {
             let on = if project.cfg.mingw {
                 "Windows with MinGW"

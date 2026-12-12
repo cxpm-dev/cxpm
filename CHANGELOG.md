@@ -27,6 +27,8 @@ Found by building 24 real GitHub repos with no setup (`scripts/check-repos.sh`).
 - `cxpm export cmake` also links the libraries a dependency needs, for packages
   that lose them when installed static (SDL2_ttf).
 - Repos built with their own `nob.c` get the command to build them.
+- CMake projects whose own Find modules link only a library's main file (most
+  SDL2 and OpenGL tutorials) link its dependencies too.
 - Projects asking for CMake behavior CMake 4 removed (old GLFW copies in
   OpenGL tutorials) build with CMake 3.31, downloaded once.
 - A failed build points out an `#include` whose upper/lower case doesn't match
