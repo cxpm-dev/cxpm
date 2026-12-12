@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- macOS: libraries that use the system's zlib (ixwebsocket) build again, and
+  mimalloc no longer crashes debug builds. All 121 registry libraries are now
+  checked on macOS too (curl and cpr still need HTTPS support there).
+
 ### Changed
 
 - `cxpm doctor` marks tools only one feature needs as `optional` (like
