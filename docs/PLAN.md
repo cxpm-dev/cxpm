@@ -412,6 +412,23 @@ importer (breadth), feedback from testers, winget/Scoop/Homebrew/AUR packages, p
   2027-12-31); (README/wiki already use the cxpm.dev install commands, so the site must be live at launch).
   For 1.0: submit packaging manifests (winget, Scoop, Homebrew, AUR).
 
+## Later: larger teams (only if people besides the owner ask for it)
+
+Owner's decision (2026-12-12): build these only when real users need them. cxpm is for
+students, solo devs, small teams, new projects and prototypes; a multi-team, portable
+codebase would pick CMake + vcpkg/Conan today. What it would take, most important first:
+
+1. Per-target dependencies and public/private include folders (today every program links
+   every library and sees every include folder): module boundaries between teams.
+2. Shared binary cache (folder / HTTP / S3 bucket) keyed by recipe + compiler + flags, so a
+   team builds each library once.
+3. MSVC `cl.exe` support (most Windows companies).
+4. Private registries and source mirrors (internal packages, air-gapped / offline builds).
+5. Workspaces: several packages in one repo with one lockfile.
+6. Big libraries: Boost, Qt, OpenSSL (also fixes HTTPS on macOS), protobuf/gRPC, OpenCV, ICU.
+7. Compiler/toolchain pinning; cross-compiling (Android, ARM, embedded).
+8. Track record: 1.0 stability promise kept, regular releases, more than one maintainer.
+
 ## What's next (no phase assigned yet)
 
 - Native `cl.exe` (MSVC) support as a second flag translation.
