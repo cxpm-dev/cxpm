@@ -46,7 +46,7 @@ install command again.
   terminal run:
 
   ```sh
-  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
+  pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-clang-tools-extra
   ```
 
   Then add `C:\msys64\ucrt64\bin` to your `PATH`, and run
@@ -59,8 +59,8 @@ install command again.
      folder on `PATH` (Visual Studio 2026 needs LLVM 22 or newer)
   3. `winget install Kitware.CMake Git.Git`
 
-cxpm uses clang when it's installed, otherwise gcc. To pick MinGW when you have
-both: set `CXX=g++`.
+With both installed, cxpm uses clang. To pick one yourself: set `CXX=g++` or
+`CXX=clang++`.
 
 **Debian/Ubuntu:**
 

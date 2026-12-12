@@ -4,7 +4,7 @@
 //! style otherwise). Skips `build/`, `target/` and hidden directories.
 
 use crate::project::{BuildOpts, Project};
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,7 +21,13 @@ pub fn fmt(check: bool) -> Result<()> {
         bail!("no C++ files found in {}", root.display());
     }
 
-    let mut cmd = Command::new("clang-format");
+    let Some(clang_format) = crate::wintools::clang_format() else {
+        bail!(
+            "`clang-format` isn't installed. Run `cxpm doctor`: it prints the command that \
+             installs it on this system"
+        );
+    };
+    let mut cmd = Command::new(clang_format);
     if check {
         cmd.args(["--dry-run", "--Werror"]);
     } else {
@@ -35,13 +41,7 @@ pub fn fmt(check: bool) -> Result<()> {
         .args(&files)
         .current_dir(&root)
         .status()
-        .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => anyhow!(
-                "`clang-format` was not found on PATH. Install it (e.g. `sudo pacman -S clang`, \
-                 `sudo apt install clang-format`, `brew install clang-format`)"
-            ),
-            _ => anyhow::Error::new(e).context("running clang-format"),
-        })?;
+        .context("running clang-format")?;
 
     if check {
         if !status.success() {

@@ -16,6 +16,7 @@ mod script;
 mod system;
 mod templates;
 mod watch;
+mod wintools;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -148,11 +149,12 @@ fn default_compilers() {
     if cfg!(windows) && std::env::var_os("CXX").is_none() {
         let path = std::env::var_os("PATH").unwrap_or_default();
         let have = |name: &str| cxpm_fetch::tools::find_on_path(name, &path).is_some();
-        let (cxx, cc) = if !have("clang++") && have("g++") {
-            ("g++", "gcc")
-        } else {
-            ("clang++", "clang")
-        };
+        let (cxx, cc) = wintools::pick_compilers(
+            have("clang++"),
+            have("g++"),
+            wintools::visual_studio_installed(),
+            || project::targets_mingw("clang++"),
+        );
         // SAFETY: called first thing in main, before any other thread exists.
         unsafe {
             std::env::set_var("CXX", cxx);

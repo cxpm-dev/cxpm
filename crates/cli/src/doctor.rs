@@ -101,15 +101,36 @@ impl Manager {
     }
 }
 
+/// What the install commands depend on besides the package manager.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Setup {
+    /// The compiler is MinGW's gcc (Windows).
+    pub mingw: bool,
+    /// ...from this MSYS2 environment.
+    pub msys2: Option<crate::wintools::Msys2>,
+}
+
 /// One command that installs every tool in `missing`.
-pub fn install_command(manager: Manager, missing: &[Tool]) -> Vec<String> {
+pub fn install_command(manager: Manager, missing: &[Tool], setup: Setup) -> Vec<String> {
+    let mut commands = Vec::new();
+    let mut missing = missing.to_vec();
+    // MinGW from MSYS2: clang-format comes from the same place as gcc, not
+    // from LLVM (whose clang would compete with gcc).
+    if let (Manager::Winget, Some(msys2)) = (manager, setup.msys2)
+        && missing.contains(&Tool::ClangFormat)
+    {
+        missing.retain(|t| *t != Tool::ClangFormat);
+        commands.push(format!(
+            "In the \"{}\" terminal: pacman -S {}-clang-tools-extra",
+            msys2.terminal, msys2.prefix
+        ));
+    }
     let mut packages: Vec<&str> = Vec::new();
     for p in missing.iter().filter_map(|t| manager.package(*t)) {
         if !packages.contains(&p) {
             packages.push(p);
         }
     }
-    let mut commands = Vec::new();
     if manager == Manager::Brew && missing.contains(&Tool::Compiler) {
         commands.push("xcode-select --install".to_string());
     }
@@ -136,6 +157,13 @@ pub fn install_command(manager: Manager, missing: &[Tool]) -> Vec<String> {
             Manager::Winget => format!("winget install {list}"),
         });
     }
+    if manager == Manager::Winget && setup.mingw && missing.contains(&Tool::ClangFormat) {
+        commands.push(
+            "(LLVM only provides clang-format here: cxpm finds it without adding LLVM to PATH, \
+             and keeps using MinGW)"
+                .to_string(),
+        );
+    }
     // The other Windows route, after the whole first one (MinGW is what many
     // courses teach).
     if manager == Manager::Winget && missing.contains(&Tool::Compiler) {
@@ -158,7 +186,14 @@ struct Check {
 
 /// First line of `program --version`, or why it couldn't run.
 fn version(program: &str) -> Result<String, String> {
-    let Some(path) = tools::find_on_path(program, &env::var_os("PATH").unwrap_or_default()) else {
+    version_at(tools::find_on_path(
+        program,
+        &env::var_os("PATH").unwrap_or_default(),
+    ))
+}
+
+fn version_at(path: Option<std::path::PathBuf>) -> Result<String, String> {
+    let Some(path) = path else {
         return Err("not found".into());
     };
     match Command::new(&path).arg("--version").output() {
@@ -338,11 +373,16 @@ pub fn doctor(json: bool) -> Result<()> {
             "only for `cxpm fmt`",
         ),
     ] {
+        let found = match tool {
+            // Also where LLVM installs it on Windows, off PATH.
+            Tool::ClangFormat => version_at(crate::wintools::clang_format()),
+            _ => version(name),
+        };
         checks.push(Check {
             tool: Some(tool),
             name,
             need,
-            result: version(name).map_err(|e| format!("{e} ({note})")),
+            result: found.map_err(|e| format!("{e} ({note})")),
         });
     }
 
@@ -392,8 +432,16 @@ pub fn doctor(json: bool) -> Result<()> {
         .any(|c| c.result.is_err() && c.need == Need::Required);
     let os_release = fs::read_to_string("/etc/os-release").ok();
     let manager = Manager::detect(env::consts::OS, os_release.as_deref());
+    let setup = Setup {
+        mingw,
+        msys2: if mingw {
+            crate::wintools::msys2_of(&cxx)
+        } else {
+            None
+        },
+    };
     let install = match manager {
-        Some(m) if !missing.is_empty() => install_command(m, &missing),
+        Some(m) if !missing.is_empty() => install_command(m, &missing, setup),
         _ => vec![],
     };
     let status = |c: &Check| match (&c.result, c.need) {
@@ -516,25 +564,65 @@ mod tests {
     fn one_install_command_per_system() {
         use Tool::*;
         assert_eq!(
-            install_command(Manager::Apt, &[Compiler, Cmake, ClangFormat]),
+            install_command(
+                Manager::Apt,
+                &[Compiler, Cmake, ClangFormat],
+                Setup::default()
+            ),
             ["sudo apt install build-essential cmake clang-format"]
         );
         assert_eq!(
-            install_command(Manager::Pacman, &[Cmake, ClangFormat, Sanitizers]),
+            install_command(
+                Manager::Pacman,
+                &[Cmake, ClangFormat, Sanitizers],
+                Setup::default()
+            ),
             ["sudo pacman -S --needed cmake clang"]
         );
         assert_eq!(
-            install_command(Manager::Brew, &[Compiler, Cmake]),
+            install_command(Manager::Brew, &[Compiler, Cmake], Setup::default()),
             ["xcode-select --install", "brew install cmake"]
         );
-        let win = install_command(Manager::Winget, &[Compiler, ClangFormat, Curl]);
+        let win = install_command(
+            Manager::Winget,
+            &[Compiler, ClangFormat, Curl],
+            Setup::default(),
+        );
         assert!(win[0].contains("Visual Studio Build Tools"));
         assert_eq!(win[1], "winget install LLVM.LLVM"); // compiler and clang-format: one package
         assert!(win[2].starts_with("Or use MinGW instead"), "{win:?}");
-        assert!(install_command(Manager::Apt, &[Sanitizers]).is_empty());
+        assert!(install_command(Manager::Apt, &[Sanitizers], Setup::default()).is_empty());
         assert_eq!(
-            install_command(Manager::Winget, &[NewerLlvm]),
+            install_command(Manager::Winget, &[NewerLlvm], Setup::default()),
             ["winget upgrade LLVM.LLVM"]
         );
+    }
+
+    #[test]
+    fn mingw_gets_clang_format_without_llvm_taking_over() {
+        use Tool::*;
+        let msys2 = Setup {
+            mingw: true,
+            msys2: Some(crate::wintools::Msys2 {
+                prefix: "mingw-w64-ucrt-x86_64",
+                terminal: "MSYS2 UCRT64",
+            }),
+        };
+        assert_eq!(
+            install_command(Manager::Winget, &[ClangFormat], msys2),
+            ["In the \"MSYS2 UCRT64\" terminal: pacman -S mingw-w64-ucrt-x86_64-clang-tools-extra"]
+        );
+        let both = install_command(Manager::Winget, &[ClangFormat, Cmake], msys2);
+        assert_eq!(both[1], "winget install Kitware.CMake", "{both:?}");
+        assert_eq!(both.len(), 2, "no LLVM: {both:?}");
+
+        // MinGW from somewhere else: LLVM, but cxpm keeps using gcc.
+        let other = Setup {
+            mingw: true,
+            msys2: None,
+        };
+        let cmds = install_command(Manager::Winget, &[ClangFormat], other);
+        assert_eq!(cmds[0], "winget install LLVM.LLVM");
+        assert!(cmds[1].contains("keeps using MinGW"), "{cmds:?}");
     }
 }
