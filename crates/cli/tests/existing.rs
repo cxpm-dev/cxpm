@@ -380,7 +380,11 @@ fn makefile_is_used() {
     );
     // A committed program is part of the repo, not something the build made.
     fs::create_dir_all(dir.join("tools")).unwrap();
-    fs::copy("/bin/true", dir.join("tools/helper")).unwrap();
+    let tool = ["/bin/true", "/usr/bin/true"] // Linux, macOS
+        .into_iter()
+        .find(|p| Path::new(p).is_file())
+        .unwrap();
+    fs::copy(tool, dir.join("tools/helper")).unwrap();
     git_init_commit(&dir);
     let o = cxpm(&dir, &["run"]);
     assert_ok(&o);
