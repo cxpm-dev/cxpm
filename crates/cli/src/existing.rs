@@ -86,6 +86,145 @@ pub struct Existing {
     pub sources: Vec<String>,
     pub include: Vec<String>,
     pub link: Vec<String>,
+    /// More than one file has a `main` (exercise folders, a program and its
+    /// variants): one program per such file, each with the other sources.
+    pub programs: Vec<Program>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Program {
+    pub name: String,
+    pub sources: Vec<String>,
+}
+
+impl Existing {
+    /// The programs to build: (name, sources). One named `package`, or one
+    /// per file with a `main`.
+    pub fn targets(&self, package: &str) -> Vec<(String, Vec<String>)> {
+        if self.programs.is_empty() {
+            vec![(package.to_string(), self.sources.clone())]
+        } else {
+            self.programs
+                .iter()
+                .map(|p| (p.name.clone(), p.sources.clone()))
+                .collect()
+        }
+    }
+}
+
+/// Whether `path` matches one of the source globs `detect` writes
+/// (`*.cpp`, `src/**/*.cpp`, `libs/glad/src/*.c`). `path` is relative, `/`.
+fn matches(path: &str, globs: &[String]) -> bool {
+    globs.iter().any(|g| {
+        let (dir, file) = g.rsplit_once('/').unwrap_or(("", g));
+        let ext = file.trim_start_matches('*');
+        let lower = path.to_ascii_lowercase();
+        if !lower.ends_with(&ext.to_ascii_lowercase()) {
+            return false;
+        }
+        let parent = path.rsplit_once('/').map_or("", |(d, _)| d);
+        match dir.strip_suffix("/**") {
+            Some(prefix) => path.starts_with(&format!("{prefix}/")),
+            None => parent == dir,
+        }
+    })
+}
+
+/// Whether a source file defines `main` (`int main(`, `void main(`,
+/// `int\nmain(`), ignoring comments.
+fn has_main(path: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(path) else {
+        return false;
+    };
+    let mut prev_line = String::new();
+    for raw in text.lines() {
+        let line = raw.split("//").next().unwrap_or("");
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('*') || trimmed.starts_with("/*") {
+            continue;
+        }
+        let mut at = 0;
+        while let Some(i) = line[at..].find("main") {
+            let pos = at + i;
+            at = pos + 4;
+            let before = line[..pos].chars().next_back();
+            if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            if !line[pos + 4..].trim_start().starts_with('(') {
+                continue;
+            }
+            let prefix = line[..pos].trim_end();
+            let typed = ["int", "void", "auto"].iter().any(|t| prefix.ends_with(t));
+            if typed || (prefix.is_empty() && prev_line.trim_end().ends_with("int")) {
+                return true;
+            }
+        }
+        if !trimmed.is_empty() {
+            prev_line = line.to_string();
+        }
+    }
+    false
+}
+
+/// Every file under `dir` (relative, `/`), skipping hidden and build folders.
+fn all_files(dir: &Path, rel: &str, out: &mut Vec<String>) {
+    for p in entries(dir) {
+        let name = name_of(&p);
+        let lower = name.to_ascii_lowercase();
+        let path = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        if p.is_dir() {
+            if !hidden(&name) && !["build", "out", "target", "bin", "obj"].contains(&lower.as_str())
+            {
+                all_files(&p, &path, out);
+            }
+        } else {
+            out.push(path);
+        }
+    }
+}
+
+/// One program per file with a `main`, when there are several.
+fn programs(dir: &Path, sources: &[String]) -> Vec<Program> {
+    let mut files = Vec::new();
+    all_files(dir, "", &mut files);
+    files.retain(|f| matches(f, sources));
+    let vendored = |f: &str| {
+        let first = f.split('/').next().unwrap_or("").to_ascii_lowercase();
+        VENDOR_DIRS.contains(&first.as_str())
+    };
+    let mains: Vec<&String> = files
+        .iter()
+        .filter(|f| !vendored(f) && has_main(&dir.join(f)))
+        .collect();
+    if mains.len() < 2 {
+        return Vec::new();
+    }
+    let others: Vec<String> = files
+        .iter()
+        .filter(|f| !mains.contains(f))
+        .cloned()
+        .collect();
+    let mut out: Vec<Program> = Vec::new();
+    for main in mains {
+        let stem = Path::new(main.as_str())
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .replace('.', "-");
+        let mut name = package_name(Path::new(&stem));
+        if out.iter().any(|p| p.name == name) {
+            name = package_name(Path::new(&main.replace(['/', '.'], "-")));
+        }
+        let mut sources = vec![main.clone()];
+        sources.extend(others.iter().cloned());
+        out.push(Program { name, sources });
+    }
+    out
 }
 
 fn ext_in(path: &Path, list: &[&str]) -> bool {
@@ -217,6 +356,7 @@ pub fn detect(dir: &Path, toolchain: Toolchain) -> Option<Existing> {
     }
     found.sources.extend(vendored);
     found.link = pick_libraries(libs);
+    found.programs = programs(dir, &found.sources);
     Some(found)
 }
 
@@ -283,6 +423,146 @@ fn collect_code(dir: &Path, top: bool, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+/// Packages a CMake project asks for: `find_package(<Name> ...)` in its
+/// CMakeLists.txt files (not build output or vendored code). `QUIET` ones
+/// without `REQUIRED` are optional and left out.
+pub fn cmake_find_packages(dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    cmake_files(dir, &mut files);
+    let mut names: Vec<String> = Vec::new();
+    for file in files {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        let code: String = text
+            .lines()
+            .map(|l| l.split('#').next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let lower = code.to_ascii_lowercase();
+        let mut at = 0;
+        while let Some(i) = lower[at..].find("find_package") {
+            let start = at + i + "find_package".len();
+            at = start;
+            let before = lower[..start - "find_package".len()].chars().next_back();
+            if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+                continue; // pkg_find_package, my_find_package
+            }
+            let rest = code[start..].trim_start();
+            let Some(args) = rest.strip_prefix('(') else {
+                continue;
+            };
+            let Some(end) = args.find(')') else { continue };
+            let words: Vec<&str> = args[..end].split_whitespace().collect();
+            let Some(name) = words.first() else { continue };
+            let optional = words.contains(&"QUIET") && !words.contains(&"REQUIRED");
+            if !optional && !name.contains('$') && !names.iter().any(|n| n == name) {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names
+}
+
+fn cmake_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    for p in entries(dir) {
+        let name = name_of(&p);
+        let lower = name.to_ascii_lowercase();
+        if p.is_dir() {
+            let skip = hidden(&name)
+                || VENDOR_DIRS.contains(&lower.as_str())
+                || ["build", "out", "target"].contains(&lower.as_str())
+                || lower.starts_with("cmake-build");
+            if !skip {
+                cmake_files(&p, out);
+            }
+        } else if name == "CMakeLists.txt" {
+            out.push(p);
+        }
+    }
+}
+
+/// CMake packages that come with CMake or the system, not from a registry.
+const SYSTEM_CMAKE_PACKAGES: &[&str] = &[
+    "Threads",
+    "OpenGL",
+    "PkgConfig",
+    "X11",
+    "Vulkan",
+    "OpenMP",
+    "Git",
+    "Doxygen",
+    "Python",
+    "Python3",
+    "PythonInterp",
+    "PythonLibs",
+    "Perl",
+    "BISON",
+    "FLEX",
+    "Iconv",
+    "Intl",
+    "Java",
+    "JNI",
+    "CUDA",
+    "CUDAToolkit",
+    "Wayland",
+    "Curses",
+];
+
+/// Registry libraries for `find_package` names, and the names that need
+/// installing some other way (Boost, Qt...).
+pub fn cmake_libraries(
+    registry: &cxpm_registry::Registry,
+    names: &[String],
+) -> (Vec<(String, String)>, Vec<String>) {
+    let mut libs: Vec<(String, String)> = Vec::new();
+    let mut missing = Vec::new();
+    for name in names {
+        let found = registry
+            .package_for_cmake(name)
+            .and_then(|p| Some((p, registry.get(p)?.latest()?)));
+        match found {
+            Some((p, v)) => {
+                if !libs.iter().any(|(n, _)| n == p) {
+                    libs.push((p.to_string(), v.to_string()));
+                }
+            }
+            None if !SYSTEM_CMAKE_PACKAGES.contains(&name.as_str()) => missing.push(name.clone()),
+            None => {}
+        }
+    }
+    (libs, missing)
+}
+
+/// A build system cxpm doesn't use, if the folder has one: (what, how to
+/// build with it).
+pub fn other_build_system(dir: &Path) -> Option<(&'static str, &'static str)> {
+    let has = |f: &str| dir.join(f).is_file();
+    let has_ext = |ext: &str| {
+        entries(dir)
+            .iter()
+            .any(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)))
+    };
+    if has("meson.build") {
+        Some((
+            "Meson (meson.build)",
+            "meson setup build && meson compile -C build",
+        ))
+    } else if has("configure") || has("configure.ac") {
+        Some(("autotools (configure)", "./configure && make"))
+    } else if has("BUILD.bazel") || has("WORKSPACE") || has("MODULE.bazel") {
+        Some(("Bazel", "bazel build //..."))
+    } else if has("Makefile") || has("makefile") || has("GNUmakefile") {
+        Some(("a Makefile", "make"))
+    } else if has_ext("sln") || has_ext("vcxproj") {
+        Some(("Visual Studio (.sln)", "open it in Visual Studio"))
+    } else if has("premake5.lua") {
+        Some(("premake (premake5.lua)", "premake5 gmake2 && make"))
+    } else {
+        None
+    }
+}
+
 /// Registry libraries (name, newest version) behind `includes`.
 pub fn libraries(registry: &cxpm_registry::Registry, includes: &[String]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -339,15 +619,17 @@ pub fn implicit_manifest(
     let libs = libraries(&registry()?, &external_includes(dir, &found));
     let name = package_name(dir);
     let mut manifest = Manifest::new_bin(&name)?;
-    manifest.targets.insert(
-        name,
-        Target {
-            kind: TargetKind::Bin,
-            sources: found.sources.clone(),
-            include: found.include.clone(),
-            link: found.link.clone(),
-        },
-    );
+    for (target, sources) in found.targets(&name) {
+        manifest.targets.insert(
+            target,
+            Target {
+                kind: TargetKind::Bin,
+                sources,
+                include: found.include.clone(),
+                link: found.link.clone(),
+            },
+        );
+    }
     for (lib, version) in &libs {
         manifest.dependencies.insert(
             lib.clone(),
@@ -584,6 +866,114 @@ mod tests {
         assert_eq!(include_of("# include \"x.h\" // c"), Some("x.h".into()));
         assert_eq!(include_of("// #include <no.h>"), None);
         assert_eq!(include_of("#define include"), None);
+    }
+
+    #[test]
+    fn find_package_calls() {
+        let t = tree(&[]);
+        let w = |f: &str, text: &str| {
+            let p = t.path().join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        w(
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.16)\n\
+             find_package(SDL3 REQUIRED CONFIG)\nFIND_PACKAGE ( fmt )\n\
+             # find_package(Commented)\nfind_package(Optional QUIET)\n\
+             find_package(Wanted QUIET REQUIRED)\nfind_package(${DEP})\n\
+             pkg_find_package(NotIt)\nfind_package(\n  glm\n  CONFIG\n)\n",
+        );
+        w(
+            "src/CMakeLists.txt",
+            "find_package(fmt REQUIRED)\nfind_package(Threads)\n",
+        );
+        w("build/CMakeLists.txt", "find_package(Generated)\n");
+        w("third_party/x/CMakeLists.txt", "find_package(Vendored)\n");
+        assert_eq!(
+            cmake_find_packages(t.path()),
+            ["SDL3", "fmt", "Wanted", "glm", "Threads"]
+        );
+        let r = cxpm_registry::Registry::builtin();
+        let names: Vec<String> = ["SDL3", "fmt", "Threads", "Boost", "OpenGL"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let (libs, missing) = cmake_libraries(&r, &names);
+        let libs: Vec<&str> = libs.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(libs, ["sdl3", "fmt"]);
+        assert_eq!(missing, ["Boost"]);
+    }
+
+    #[test]
+    fn other_build_systems() {
+        assert_eq!(
+            other_build_system(tree(&["meson.build", "a.c"]).path())
+                .unwrap()
+                .1,
+            "meson setup build && meson compile -C build"
+        );
+        assert_eq!(
+            other_build_system(tree(&["Makefile", "a.cpp"]).path())
+                .unwrap()
+                .0,
+            "a Makefile"
+        );
+        assert_eq!(
+            other_build_system(tree(&["Game.sln"]).path()).unwrap().0,
+            "Visual Studio (.sln)"
+        );
+        assert!(other_build_system(tree(&["main.cpp"]).path()).is_none());
+    }
+
+    #[test]
+    fn one_program_per_main() {
+        let t = tree(&[]);
+        let w = |f: &str, text: &str| {
+            let p = t.path().join(f);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        w(
+            "ex1.cpp",
+            "#include \"util.h\"\nint main() { return twice(1); }\n",
+        );
+        w(
+            "ex2.orig.cpp",
+            "int\nmain(int argc, char** argv) { return 0; }\n",
+        );
+        w(
+            "util.cpp",
+            "// int main() is in the exercises\nint twice(int x) { return 2 * x; }\n",
+        );
+        w("util.h", "int twice(int);\n");
+        let e = detect(t.path(), Toolchain::Linux).unwrap();
+        assert_eq!(
+            e.targets("pkg"),
+            [
+                (
+                    "ex1".to_string(),
+                    vec!["ex1.cpp".to_string(), "util.cpp".to_string()]
+                ),
+                (
+                    "ex2-orig".to_string(),
+                    vec!["ex2.orig.cpp".to_string(), "util.cpp".to_string()]
+                ),
+            ]
+        );
+        // One main: a single program named after the package, with the globs.
+        let single = detect(tree(&["main.cpp", "a.cpp"]).path(), Toolchain::Linux).unwrap();
+        assert_eq!(
+            single.targets("pkg"),
+            [("pkg".to_string(), vec!["*.cpp".to_string()])]
+        );
+        assert!(matches("src/a/b.cpp", &["src/**/*.cpp".to_string()]));
+        assert!(matches("x.cpp", &["*.cpp".to_string()]));
+        assert!(!matches("src/x.cpp", &["*.cpp".to_string()]));
+        assert!(matches(
+            "libs/glad/src/glad.c",
+            &["libs/glad/src/*.c".to_string()]
+        ));
     }
 
     #[test]

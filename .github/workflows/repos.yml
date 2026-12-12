@@ -1,0 +1,81 @@
+name: Real repos
+
+# Clones real C/C++ repos (scripts/repos.txt) and runs `cxpm build` with no
+# setup: how often "clone and cxpm run" works. Started by hand:
+#   gh workflow run repos.yml
+#   gh workflow run repos.yml -f repos="antirez/kilo ssloy/tinyrenderer"
+on:
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: Space-separated owner/name (empty = scripts/repos.txt)
+        required: false
+        default: ""
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  repos:
+    name: repos (${{ matrix.os }}${{ matrix.mingw && ', mingw' || '' }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+          - os: windows-latest
+            mingw: true
+          - os: macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # Plus the system libraries recipes ask for in [system.linux] (apt).
+          extra=$(python3 -c "import glob, tomllib; print(' '.join(sorted({p for f in glob.glob('registry/index/*.toml') for p in tomllib.load(open(f, 'rb')).get('system', {}).get('linux', {}).get('apt', '').split()})))")
+          sudo apt-get update && sudo apt-get install -y ninja-build cmake pkg-config $extra
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja cmake pkgconf
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows' && !matrix.mingw
+        shell: pwsh
+        run: |
+          choco install ninja pkgconfiglite -y --no-progress
+          choco upgrade llvm -y --no-progress
+          echo "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
+          # Plain CMake (the export step) must use the same compiler as cxpm,
+          # not the MinGW g++ that is also on the image's PATH.
+          echo "CC=clang" >> $env:GITHUB_ENV
+          echo "CXX=clang++" >> $env:GITHUB_ENV
+      - name: Install MinGW (Windows)
+        if: matrix.mingw
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+      - name: Use MinGW (Windows)
+        if: matrix.mingw
+        shell: pwsh
+        run: |
+          echo "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin" >> $env:GITHUB_PATH
+          echo "CC=gcc" >> $env:GITHUB_ENV
+          echo "CXX=g++" >> $env:GITHUB_ENV
+      - name: Use clang (Linux)
+        if: matrix.cxx == 'clang++'
+        run: |
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "CXX=clang++" >> "$GITHUB_ENV"
+      - run: scripts/check-repos.sh ${{ inputs.repos }}

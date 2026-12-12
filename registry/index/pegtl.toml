@@ -2,7 +2,7 @@
 name = "pegtl"
 description = "The Parsing Expression Grammar Template Library (PEGTL) is a zero-dependency C++ header-only parser combinator library f"
 homepage = "https://github.com/taocpp/PEGTL"
-cmake-package = "cmake"
+cmake-package = "pegtl"
 cmake-find-args = ["CONFIG"]
 
 [[version]]

@@ -2,7 +2,7 @@
 name = "utfcpp"
 description = "UTF-8 with C++ in a Portable Way"
 homepage = "https://github.com/nemtrif/utfcpp"
-cmake-package = "cmake"
+cmake-package = "utf8cpp"
 cmake-find-args = ["CONFIG"]
 
 [[version]]

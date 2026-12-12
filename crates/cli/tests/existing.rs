@@ -268,3 +268,36 @@ fn mingw_dll_is_copied_next_to_the_program() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "7");
 }
+
+/// Exercise folders: every file with a `main` is its own program.
+#[test]
+fn one_program_per_file_with_main() {
+    if !have(TOOLS) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("exercises");
+    write(&dir.join("util.h"), "#pragma once\nint twice(int);\n");
+    write(
+        &dir.join("util.cpp"),
+        "int twice(int x) { return 2 * x; }\n",
+    );
+    write(
+        &dir.join("ex1.cpp"),
+        "#include <iostream>\n#include \"util.h\"\nint main() { std::cout << twice(1) << '\\n'; }\n",
+    );
+    write(
+        &dir.join("ex2.cpp"),
+        "#include <iostream>\n#include \"util.h\"\nint main() { std::cout << twice(2) << '\\n'; }\n",
+    );
+    let o = cxpm(&dir, &["run"]);
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains("pick one: cxpm run <ex1, ex2>"),
+        "{}",
+        stderr(&o)
+    );
+    let o = cxpm(&dir, &["run", "ex2"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "4\n");
+}

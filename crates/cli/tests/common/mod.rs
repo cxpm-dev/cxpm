@@ -27,13 +27,29 @@ pub fn cxpm_with_env(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output
 
 /// Run cxpm in `dir` with `input` on stdin.
 pub fn cxpm_with_input(dir: &Path, args: &[&str], input: &str) -> Output {
+    cxpm_with_input_env(
+        dir,
+        args,
+        input,
+        &[("CXPM_HOME", Path::new("/nonexistent/cxpm-home"))],
+    )
+}
+
+/// Run cxpm in `dir` with `input` on stdin and `env` set.
+pub fn cxpm_with_input_env(
+    dir: &Path,
+    args: &[&str],
+    input: &str,
+    env: &[(&str, &Path)],
+) -> Output {
     use std::io::Write;
     use std::process::Stdio;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_cxpm"))
-        .args(args)
-        .current_dir(dir)
-        .env("CXPM_HOME", "/nonexistent/cxpm-home")
-        .env("CXPM_INDEX_URL", "")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_cxpm"));
+    cmd.args(args).current_dir(dir).env("CXPM_INDEX_URL", "");
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
