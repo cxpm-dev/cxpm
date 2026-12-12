@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Found by testing on Windows (MinGW) and Linux as new users.
+
+### New
+
+- `cxpm init` on existing code also builds library sources kept in `libs/`
+  (Dear ImGui, glad's `glad.c`), skipping examples, ImGui's `backends/` and
+  libraries with their own build file.
+- New projects use `include/` for headers without any setting.
+- Tests in `tests/` find the program's header folders.
+
+### Fixed
+
+- Prebuilt `.so`/`.dylib` libraries in `libs/` are found when the program
+  starts (Linux, macOS).
+- `cxpm add` of CMake libraries works with GCC 14 + CMake 3.28 (no C++20
+  module scanning for dependencies).
+- MinGW: editors with clangd see MinGW's headers (no false errors).
+- CMake projects: no warning about settings cxpm passes for libraries.
+
 ## 0.9.2 (2026-12-12)
 
 ### New
