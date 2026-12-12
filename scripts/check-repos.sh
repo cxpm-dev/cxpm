@@ -40,6 +40,10 @@ for repo in "${repos[@]}"; do
     [ -n "$why" ] || why=$(tail -1 "$dir.log" | cut -c1-160)
   fi
   printf '%-7s %-42s %4ss  %s\n' "$status" "$repo" "$((SECONDS - start))" "$why"
+  if [ "$status" = FAILED ] && [ -n "${GITHUB_ACTIONS:-}" ] && [ -f "$dir.log" ]; then
+    # In CI, the end of the build output, to see why without a rerun.
+    grep -vE '^\[[0-9]+/[0-9]+\]' "$dir.log" | tail -25 | sed 's/^/          | /'
+  fi
   rows+="| $repo | $status | ${why//|/\\|} |"$'\n'
   rm -rf "$dir"
 done
