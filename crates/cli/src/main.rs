@@ -18,6 +18,7 @@ mod project;
 mod script;
 mod system;
 mod templates;
+mod vscode;
 mod watch;
 mod wintools;
 

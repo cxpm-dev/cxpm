@@ -23,11 +23,29 @@ enum Goal {
 
 pub struct Built {
     pub package: String,
+    pub root: PathBuf,
     /// Runnable programs: (name, absolute path). Binaries or tests, per goal.
     pub programs: Vec<(String, PathBuf)>,
 }
 
 pub fn build(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
+    let built = build_here(opts, backend_args)?;
+    // F5 in VS Code debugs the programs of a debug build.
+    if !opts.release
+        && crate::vscode::wanted(&built.root, std::env::var("TERM_PROGRAM").ok().as_deref())
+    {
+        let cxx = std::env::var("CXX").unwrap_or_else(|_| "c++".to_string());
+        let toolchain = crate::existing::Toolchain::current(&cxx);
+        if let Err(e) =
+            crate::vscode::write(&built.root, &built.programs, &built.package, toolchain)
+        {
+            eprintln!("warning: couldn't write .vscode/launch.json: {e:#}");
+        }
+    }
+    Ok(built)
+}
+
+fn build_here(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
     let cwd = std::env::current_dir()?;
     let own = crate::project::find_root(&cwd)
         .is_err()
@@ -42,6 +60,7 @@ pub fn build(opts: &BuildOpts, backend_args: Vec<String>) -> Result<Built> {
             return Ok(Built {
                 package: crate::existing::package_name(&cwd),
                 programs: crate::own_build::programs(&cwd),
+                root: cwd,
             });
         }
         Err(e) => e,
@@ -62,6 +81,7 @@ fn build_project(project: Project) -> Result<Built> {
     };
     Ok(Built {
         package: project.manifest.package.name.clone(),
+        root: project.root.clone(),
         programs,
     })
 }

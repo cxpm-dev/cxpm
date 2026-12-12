@@ -1,6 +1,6 @@
 ---
 source: crates/build/src/native.rs
-assertion_line: 56
+assertion_line: 62
 expression: translate(&cfg())
 ---
 Flags {
@@ -12,6 +12,7 @@ Flags {
         "-fno-omit-frame-pointer",
     ],
     ldflags: [
+        "-g",
         "-fsanitize=address,undefined",
     ],
 }

@@ -697,3 +697,54 @@ fn old_cmake_projects_build() {
     assert_ok(&o);
     assert_eq!(stdout(&o), "7\n");
 }
+
+/// Built in VS Code's terminal: `.vscode/launch.json` debugs the program
+/// cxpm just built (F5), with debug info a debugger can use.
+#[test]
+fn vscode_gets_a_debug_setup() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    assert_ok(&cxpm(tmp.path(), &["init", "fresh"]));
+    let dir = tmp.path().join("fresh");
+    assert_ok(&cxpm_with_env(
+        &dir,
+        &[("TERM_PROGRAM", std::path::Path::new("vscode"))],
+        &["build"],
+    ));
+    let launch = fs::read_to_string(dir.join(".vscode/launch.json")).unwrap();
+    assert!(dir.join(".vscode/tasks.json").is_file());
+    let program = launch
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("\"program\": \"${workspaceFolder}/"))
+        .unwrap()
+        .trim_end_matches("\",");
+    let program = dir.join(program);
+    assert!(program.is_file(), "{launch}");
+
+    // clang with the Visual Studio libraries: the debugger reads a .pdb.
+    if cfg!(windows) && !mingw() {
+        assert!(
+            program.with_extension("pdb").is_file(),
+            "no .pdb next to {}",
+            program.display()
+        );
+    }
+    // Where gdb is installed: a breakpoint in main stops in main.cpp.
+    if cfg!(target_os = "linux")
+        && std::process::Command::new("gdb")
+            .arg("--version")
+            .output()
+            .is_ok()
+    {
+        let out = std::process::Command::new("gdb")
+            .args(["-batch", "-ex", "break main", "-ex", "run", "-ex", "bt"])
+            .arg(&program)
+            .env("ASAN_OPTIONS", "detect_leaks=0")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("main.cpp"), "{text}");
+    }
+}
