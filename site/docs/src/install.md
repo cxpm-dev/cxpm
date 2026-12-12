@@ -19,16 +19,18 @@ cxpm doctor
 ```
 
 ```
-  ok      C++ compiler  c++ (GCC) 15.2.1 (`c++`; compiles and runs a test program)
-  ok      sanitizers    work (debug builds catch memory bugs)
-  ok      ninja         not installed; cxpm downloads ninja 1.13.2 on the first build
-  WARN    cmake         not found (builds most libraries)
+  ok        C++ compiler  c++ (GCC) 15.2.1 (`c++`; compiles and runs a test program)
+  ok        sanitizers    work (debug builds catch memory bugs)
+  ok        ninja         not installed; cxpm downloads ninja 1.13.2 on the first build
+  WARN      cmake         not found (builds most libraries)
   ...
+  optional  clang-format  not found (only for `cxpm fmt`, the code formatter)
 To install what's missing:
-  sudo apt install cmake
+  sudo apt install cmake clang-format
 ```
 
-Run the command it prints, and you're ready. To update cxpm later, run the
+Run the command it prints, and you're ready. Tools marked `optional` are only
+for one extra feature; you can skip them. To update cxpm later, run the
 install command again.
 
 ## Installing a compiler yourself
@@ -86,6 +88,9 @@ sudo pacman -S base-devel cmake pkgconf git curl clang
 xcode-select --install
 brew install cmake pkgconf clang-format
 ```
+
+`clang-format` (and MSYS2's `clang-tools-extra`) in these commands is
+optional: it's only for [`cxpm fmt`](format.md).
 
 ## Other systems
 
