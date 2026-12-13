@@ -278,6 +278,11 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
     );
     assert!(lists.contains("textlib::textlib"), "{lists}");
     assert!(!lists.contains("TODO"), "{lists}");
+    assert!(
+        stderr(&o).contains("Without cxpm, install them"),
+        "{}",
+        stderr(&o)
+    );
     let prefix = stdout(&o)
         .split("-DCMAKE_PREFIX_PATH=\"")
         .nth(1)
