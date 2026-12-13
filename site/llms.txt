@@ -12,7 +12,7 @@
 - Rebuild on save: `cxpm run --watch`, `cxpm test --watch`
 - Setup check: `cxpm doctor` (`--json` for machines); list libraries: `cxpm search [term] --json`
 - Existing CMake project: `cxpm init` in its folder (answer yes), then `find_package(NAME CONFIG REQUIRED)` in CMakeLists.txt
-- Leave: `cxpm export cmake` writes a CMakeLists.txt
+- Leave: `cxpm export cmake` writes a CMakeLists.txt (https://cxpm.dev/docs/leave.html)
 
 ## Files
 

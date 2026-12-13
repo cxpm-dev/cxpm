@@ -206,6 +206,12 @@ pub fn export_cmake(force: bool) -> Result<()> {
         let _ = write!(command, " -DCMAKE_PREFIX_PATH=\"{}\"", prefixes.join(";"));
     }
     println!("{command}");
+    if !prefixes.is_empty() {
+        eprintln!(
+            "  Libraries come from cxpm's folder (CMAKE_PREFIX_PATH). Without cxpm, install them \
+             another way (your system's packages, vcpkg) and leave it out."
+        );
+    }
     Ok(())
 }
 

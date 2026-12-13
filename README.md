@@ -10,7 +10,8 @@ cxpm run             # build and run it
 ```
 
 No CMake files to write, no manual downloads, no "how do I link this?". If you
-ever want to leave, `cxpm export cmake` writes a normal `CMakeLists.txt`.
+ever want to leave, `cxpm export cmake` writes a normal `CMakeLists.txt`
+([switch to plain CMake](https://cxpm.dev/docs/leave.html)).
 
 Works on Linux, macOS and Windows (MinGW or LLVM clang), with
 [121 libraries](https://cxpm.dev/docs/library-list.html) you can add by name,

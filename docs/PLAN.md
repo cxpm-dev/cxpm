@@ -458,6 +458,11 @@ In this order (from "what would make it worth recommending"):
    first use. Not the hosted binary cache; just these.
 3. **A visible way out**: `cxpm export cmake` shown prominently, plus a CI check that the
    exported project builds with plain CMake on every OS for the registry's libraries.
+   ✅ Done (2026-12-13): wiki page `leave.md` (Get started), linked from README, site, commands;
+   export names where libraries come from (cxpm's store via CMAKE_PREFIX_PATH; the
+   CMakeLists itself only uses find_package). `registry.yml` runs weekly (Mon 04:17 UTC) on
+   all five setups incl. macOS; check-registry.sh already exports + builds with plain CMake.
+   Not done: the export doesn't fetch libraries by itself (no FetchContent fallback).
 4. **Proof on beginner projects**: a fresh list (~30 raylib/SDL/OpenGL tutorials and student
    repos) never fixed against; scored once, "builds and starts" vs "buildable on this OS".
    Fix only failures seen in 2+ of them. Known candidates from the 24 repos: MinGW link

@@ -7,6 +7,7 @@
 - [Install](install.md)
 - [Your first project](first-project.md)
 - [Use your existing code](existing-code.md)
+- [Switch to plain CMake](leave.md)
 - [Try the beta](try-it.md)
 
 # Guides

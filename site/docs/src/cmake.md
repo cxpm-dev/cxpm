@@ -53,4 +53,4 @@ cxpm export cmake
 ```
 
 This writes a `CMakeLists.txt` for your project and prints the `cmake` command
-that builds it. You're never locked in.
+that builds it. You're never locked in: see [Switch to plain CMake](leave.md).
