@@ -9,6 +9,24 @@
   also says that libraries come from cxpm's folder and how to do without it.
 - The registry check runs every week on every OS (macOS too): each library
   builds with cxpm, and its `cxpm export cmake` project with plain CMake.
+- **SFML** (`cxpm add sfml`: SFML 3.1). Code written for SFML 2 gets SFML 2.6:
+  a `find_package(SFML 2.6 ...)`, or SFML 2's event loop in code without a
+  build file.
+
+### Fixed
+
+Found by building 30 beginner projects (raylib, SDL2, OpenGL, SFML) with no
+setup, picked before trying any (`scripts/beginner-repos.txt`).
+
+- Code without a build file: header folders are found where an
+  `#include "menus/Menu.h"` points (`src/`, `Libraries/include`).
+- Source files saved in a Windows code page (not UTF-8) were skipped when
+  looking for the libraries they include.
+- Linux: `GL/gl.h`, `GL/glu.h`, `GL/glut.h`, `GL/glew.h` get their system
+  libraries linked, and when one isn't installed, the failed build says which
+  package to install.
+- Libraries whose installed CMake package names include folders it didn't
+  install (SFML 3), or puts macOS frameworks in `lib/` (SFML 2), work.
 
 ## 0.9.6 (2026-12-13)
 
