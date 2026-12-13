@@ -23,18 +23,28 @@ if [ $# -gt 0 ]; then names=("$@"); else
   names=(); for f in "$root"/registry/index/*.toml; do names+=("$(basename "$f" .toml)"); done
 fi
 
-failed=0
+# Older versions some code still needs get their own test: tests/<name>@<req>.cpp.
+checks=()
 for name in "${names[@]}"; do
-  test="$root/registry/tests/$name.cpp"
+  checks+=("$name")
+  for f in "$root/registry/tests/$name@"*.cpp; do
+    [ -f "$f" ] && checks+=("$(basename "$f" .cpp)")
+  done
+done
+
+failed=0
+for check in "${checks[@]}"; do
+  name=${check%@*}
+  test="$root/registry/tests/$check.cpp"
   if [ ! -f "$test" ]; then echo "MISSING  $name (no registry/tests/$name.cpp)"; failed=1; continue; fi
-  dir="$work/$name"
+  dir="$work/$check"
   "$cxpm" init "$dir" --name check >/dev/null 2>&1
   cp "$test" "$dir/src/main.cpp"
   start=$SECONDS
   # 1. cxpm add + run (debug, with sanitizers), then an optimized build.
   # 2. cxpm export cmake, then build and run with plain CMake (checks the
   #    recipe's cmake-package/cmake-targets).
-  if (cd "$dir" && "$cxpm" add "$name" && "$cxpm" run && "$cxpm" run --release \
+  if (cd "$dir" && "$cxpm" add "$check" && "$cxpm" run && "$cxpm" run --release \
       && configure=$("$cxpm" export cmake) && eval "$configure" \
       && cmake --build build-cmake && ./build-cmake/check) >"$dir/log" 2>&1; then
     # headers.txt: each include mapped to this library is in its include folders.
@@ -60,14 +70,14 @@ print(" ".join(bad))
 sys.exit(1 if bad else 0)
 PY
     ); then
-      echo "ok       $name ($((SECONDS - start))s)"
+      echo "ok       $check ($((SECONDS - start))s)"
     else
-      echo "FAILED   $name: headers.txt names $missing, not in its include folders"; failed=1
+      echo "FAILED   $check: headers.txt names $missing, not in its include folders"; failed=1
     fi
   elif grep -q "doesn't build on" "$dir/log"; then
-    echo "skip     $name ($(grep -o "doesn't build on [^:]*" "$dir/log" | head -1 | sed 's/ yet$//'))"
+    echo "skip     $check ($(grep -o "doesn't build on [^:]*" "$dir/log" | head -1 | sed 's/ yet$//'))"
   else
-    echo "FAILED   $name"; tail -25 "$dir/log" | sed 's/^/         /'; failed=1
+    echo "FAILED   $check"; tail -25 "$dir/log" | sed 's/^/         /'; failed=1
   fi
 done
 exit $failed

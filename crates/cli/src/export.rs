@@ -72,6 +72,16 @@ pub fn export_cmake(force: bool) -> Result<()> {
             .collect();
         (!libs.is_empty()).then_some(libs)
     };
+    let lock: Option<cxpm_resolve::Lockfile> = fs::read_to_string(&project.lock)
+        .ok()
+        .and_then(|t| t.parse().ok());
+    // The locked registry release of a dependency.
+    let release_of = |name: &str| {
+        lock.as_ref()
+            .and_then(|l| l.find(name))
+            .and_then(|p| p.source.strip_prefix("registry+")?.rsplit_once('@'))
+            .and_then(|(_, v)| registry.get(name)?.release(&v.parse().ok()?))
+    };
     let mut deps: Vec<CmakeDep> = all
         .into_iter()
         .map(|(name, dep, dev)| CmakeDep {
@@ -85,7 +95,7 @@ pub fn export_cmake(force: bool) -> Result<()> {
                     } else {
                         p.cmake_targets.clone()
                     };
-                    Some((p.cmake_find()?, targets))
+                    Some((p.cmake_find(release_of(name))?, targets))
                 }),
                 _ => None,
             }
@@ -111,7 +121,9 @@ pub fn export_cmake(force: bool) -> Result<()> {
         let Some(p) = registry.get(name) else {
             continue;
         };
-        let Some(find) = p.cmake_find() else { continue };
+        let Some(find) = p.cmake_find(release_of(name)) else {
+            continue;
+        };
         let targets = if p.cmake_targets.is_empty() {
             linked.clone()
         } else {
@@ -127,16 +139,8 @@ pub fn export_cmake(force: bool) -> Result<()> {
     }
 
     // Definitions from the recipes (SDL2 on Windows clang), per platform.
-    let lock: Option<cxpm_resolve::Lockfile> = fs::read_to_string(&project.lock)
-        .ok()
-        .and_then(|t| t.parse().ok());
     for d in &mut deps {
-        let release = lock
-            .as_ref()
-            .and_then(|l| l.find(&d.name))
-            .and_then(|p| p.source.strip_prefix("registry+")?.rsplit_once('@'))
-            .and_then(|(_, v)| registry.get(&d.name)?.release(&v.parse().ok()?));
-        if let Some(r) = release {
+        if let Some(r) = release_of(&d.name) {
             d.defines = r.defines_by_platform();
         }
     }
@@ -262,6 +266,13 @@ pub fn cmake_lists(
          # (zs.lib on Windows) when asked for it. macOS's own zlib is shared only.\n\
          if(NOT APPLE)\n  set(ZLIB_USE_STATIC_LIBS ON)\nendif()"
     );
+    if deps.iter().any(|d| d.name == "sfml") {
+        let _ = writeln!(
+            s,
+            "# SFML's package looks for shared libraries unless told (cxpm built static ones).\n\
+             set(SFML_STATIC_LIBRARIES ON)"
+        );
+    }
     let mut defines: Vec<&(&str, String)> = Vec::new();
     for d in deps {
         for pd in &d.defines {

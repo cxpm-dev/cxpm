@@ -92,12 +92,17 @@ pub struct SystemLibs {
 
 impl Package {
     /// What goes in `find_package(...)` before `REQUIRED` is added: the
-    /// package name, then any extra arguments (`ZLIB CONFIG COMPONENTS static`).
-    pub fn cmake_find(&self) -> Option<String> {
+    /// package name, then any extra arguments (`ZLIB CONFIG COMPONENTS static`),
+    /// the release's own if it has them (SFML 2 and 3 name components differently).
+    pub fn cmake_find(&self, release: Option<&Release>) -> Option<String> {
         let name = self.cmake_package.as_ref()?;
+        let args = match release {
+            Some(r) if !r.cmake_find_args.is_empty() => &r.cmake_find_args,
+            _ => &self.cmake_find_args,
+        };
         Some(
             std::iter::once(name.as_str())
-                .chain(self.cmake_find_args.iter().map(String::as_str))
+                .chain(args.iter().map(String::as_str))
                 .collect::<Vec<_>>()
                 .join(" "),
         )
@@ -121,6 +126,9 @@ pub struct Release {
     pub rev: Option<String>,
     #[serde(default, rename = "cmake-args")]
     pub cmake_args: Vec<String>,
+    /// Instead of the package's `cmake-find-args`, for this version.
+    #[serde(default, rename = "cmake-find-args")]
+    pub cmake_find_args: Vec<String>,
     /// Extra settings for one OS (`[version.windows]`, `.macos`, `.linux`),
     /// e.g. a different TLS library. They don't change the dependencies, so
     /// `cxpm.lock` is the same on every OS.
@@ -388,6 +396,18 @@ impl Package {
             .iter()
             .filter_map(|r| semver::Version::parse(&r.version).ok())
             .max()
+    }
+
+    /// The newest release that fits `wanted` as a caret requirement (`2.6`:
+    /// 2.6 or newer, below 3), or the newest of all if none does.
+    pub fn latest_matching(&self, wanted: &str) -> Option<semver::Version> {
+        let req = semver::VersionReq::parse(&format!("^{wanted}")).ok();
+        self.versions
+            .iter()
+            .filter_map(|r| semver::Version::parse(&r.version).ok())
+            .filter(|v| req.as_ref().is_some_and(|q| q.matches(v)))
+            .max()
+            .or_else(|| self.latest())
     }
 }
 
@@ -689,6 +709,34 @@ mod tests {
             ["-DA=1", "-DTLS=schannel"]
         );
         assert_eq!(release.cmake_args_for(&["linux"]), ["-DA=1"]);
+    }
+
+    #[test]
+    fn a_release_can_name_its_own_find_package_components() {
+        let text = format!(
+            "name = \"sfml\"\ndescription = \"x\"\ncmake-package = \"SFML\"\n\
+             cmake-find-args = [\"COMPONENTS\", \"Graphics\"]\n\n\
+             [[version]]\nversion = \"3.1.0\"\nurl = \"x\"\nsha256 = \"{SHA}\"\n\n\
+             [[version]]\nversion = \"2.6.2\"\nurl = \"x\"\nsha256 = \"{SHA}\"\n\
+             cmake-find-args = [\"COMPONENTS\", \"graphics\"]\n"
+        );
+        let r = load(&[("sfml", &text)]).unwrap();
+        let p = r.get("sfml").unwrap();
+        let v = |s: &str| p.release(&s.parse().unwrap());
+        assert_eq!(
+            p.cmake_find(v("3.1.0")).unwrap(),
+            "SFML COMPONENTS Graphics"
+        );
+        assert_eq!(
+            p.cmake_find(v("2.6.2")).unwrap(),
+            "SFML COMPONENTS graphics"
+        );
+        assert_eq!(p.cmake_find(None).unwrap(), "SFML COMPONENTS Graphics");
+        assert_eq!(p.latest_matching("2.6").unwrap().to_string(), "2.6.2");
+        assert_eq!(p.latest_matching("2").unwrap().to_string(), "2.6.2");
+        assert_eq!(p.latest_matching("3").unwrap().to_string(), "3.1.0");
+        assert_eq!(p.latest_matching("4").unwrap().to_string(), "3.1.0");
+        assert_eq!(p.latest_matching("x").unwrap().to_string(), "3.1.0");
     }
 
     #[test]

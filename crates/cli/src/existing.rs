@@ -472,10 +472,11 @@ fn collect_code(dir: &Path, top: bool, out: &mut Vec<std::path::PathBuf>) {
 /// Packages a CMake project asks for: `find_package(<Name> ...)` in its
 /// CMakeLists.txt files (not build output or vendored code). `QUIET` ones
 /// without `REQUIRED` are optional and left out.
-pub fn cmake_find_packages(dir: &Path) -> Vec<String> {
+/// With the version asked for, if any (`find_package(SFML 2.6 ...)`).
+pub fn cmake_find_packages(dir: &Path) -> Vec<(String, Option<String>)> {
     let mut files = Vec::new();
     cmake_files(dir, &mut files);
-    let mut names: Vec<String> = Vec::new();
+    let mut names: Vec<(String, Option<String>)> = Vec::new();
     for file in files {
         let Ok(text) = fs::read_to_string(&file) else {
             continue;
@@ -502,8 +503,12 @@ pub fn cmake_find_packages(dir: &Path) -> Vec<String> {
             let words: Vec<&str> = args[..end].split_whitespace().collect();
             let Some(name) = words.first() else { continue };
             let optional = words.contains(&"QUIET") && !words.contains(&"REQUIRED");
-            if !optional && !name.contains('$') && !names.iter().any(|n| n == name) {
-                names.push(name.to_string());
+            let version = words
+                .get(1)
+                .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+                .map(|v| v.to_string());
+            if !optional && !name.contains('$') && !names.iter().any(|(n, _)| n == name) {
+                names.push((name.to_string(), version));
             }
         }
     }
@@ -559,14 +564,19 @@ const SYSTEM_CMAKE_PACKAGES: &[&str] = &[
 /// installing some other way (Boost, Qt...).
 pub fn cmake_libraries(
     registry: &cxpm_registry::Registry,
-    names: &[String],
+    names: &[(String, Option<String>)],
 ) -> (Vec<(String, String)>, Vec<String>) {
     let mut libs: Vec<(String, String)> = Vec::new();
     let mut missing = Vec::new();
-    for name in names {
-        let found = registry
-            .package_for_cmake(name)
-            .and_then(|p| Some((p, registry.get(p)?.latest()?)));
+    for (name, wanted) in names {
+        let found = registry.package_for_cmake(name).and_then(|p| {
+            let package = registry.get(p)?;
+            let version = match wanted {
+                Some(w) => package.latest_matching(w)?,
+                None => package.latest()?,
+            };
+            Some((p, version))
+        });
         match found {
             Some((p, v)) => {
                 if !libs.iter().any(|(n, _)| n == p) {
@@ -738,6 +748,44 @@ pub fn libraries(registry: &cxpm_registry::Registry, includes: &[String]) -> Vec
     out
 }
 
+/// Libraries whose code changed so much between major versions that the
+/// code shows which one it was written for: (library, version wanted, a
+/// line that only code for that version has).
+type ApiHint = (&'static str, &'static str, fn(&str) -> bool);
+const OLDER_API: &[ApiHint] = &[
+    // SFML 2: `window.pollEvent(event)`; SFML 3's takes no argument.
+    ("sfml", "2", |line| {
+        line.split("pollEvent(")
+            .nth(1)
+            .is_some_and(|rest| !rest.trim_start().starts_with(')'))
+    }),
+];
+
+/// Switch libraries picked from `#include`s to the older version the code
+/// was written for (SFML 2 code gets SFML 2.6, not 3).
+pub fn older_versions_for_code(
+    dir: &Path,
+    registry: &cxpm_registry::Registry,
+    libs: &mut [(String, String)],
+) {
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    let texts: Vec<String> = files
+        .iter()
+        .filter_map(|f| fs::read_to_string(f).ok())
+        .collect();
+    for (lib, version) in libs.iter_mut() {
+        for (name, wanted, uses) in OLDER_API {
+            if lib == name
+                && texts.iter().any(|t| t.lines().any(uses))
+                && let Some(v) = registry.get(name).and_then(|p| p.latest_matching(wanted))
+            {
+                *version = v.to_string();
+            }
+        }
+    }
+}
+
 /// A package name from a folder name (`Stack Display` -> `Stack-Display`).
 pub fn package_name(dir: &Path) -> String {
     let raw = name_of(dir);
@@ -777,7 +825,8 @@ pub fn implicit_manifest(
     let registry = registry()?;
     // Libraries first: the folders added next may hold copies of their headers.
     let includes = external_includes(dir, &found);
-    let libs = libraries(&registry, &includes);
+    let mut libs = libraries(&registry, &includes);
+    older_versions_for_code(dir, &registry, &mut libs);
     add_include_roots(dir, &mut found, |i| {
         registry.package_for_include(i).is_some()
     });
@@ -1096,19 +1145,52 @@ mod tests {
         );
         w("build/CMakeLists.txt", "find_package(Generated)\n");
         w("third_party/x/CMakeLists.txt", "find_package(Vendored)\n");
-        assert_eq!(
-            cmake_find_packages(t.path()),
-            ["SDL3", "fmt", "Wanted", "glm", "Threads"]
-        );
+        let found = cmake_find_packages(t.path());
+        let names: Vec<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["SDL3", "fmt", "Wanted", "glm", "Threads"]);
         let r = cxpm_registry::Registry::builtin();
-        let names: Vec<String> = ["SDL3", "fmt", "Threads", "Boost", "OpenGL"]
+        let names: Vec<(String, Option<String>)> = ["SDL3", "fmt", "Threads", "Boost", "OpenGL"]
             .iter()
-            .map(|s| s.to_string())
+            .map(|s| (s.to_string(), None))
             .collect();
         let (libs, missing) = cmake_libraries(&r, &names);
         let libs: Vec<&str> = libs.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(libs, ["sdl3", "fmt"]);
         assert_eq!(missing, ["Boost"]);
+    }
+
+    #[test]
+    fn the_version_a_project_was_written_for() {
+        let t = tree(&["CMakeLists.txt"]);
+        fs::write(
+            t.path().join("CMakeLists.txt"),
+            "find_package(SFML 2.6 REQUIRED COMPONENTS graphics)\nfind_package(fmt CONFIG)\n",
+        )
+        .unwrap();
+        let found = cmake_find_packages(t.path());
+        assert_eq!(
+            found,
+            [
+                ("SFML".to_string(), Some("2.6".to_string())),
+                ("fmt".to_string(), None)
+            ]
+        );
+        let r = cxpm_registry::Registry::builtin();
+        let (libs, _) = cmake_libraries(&r, &found);
+        assert_eq!(libs[0], ("sfml".to_string(), "2.6.2".to_string()));
+
+        // Code without a build file: SFML 2's event loop picks SFML 2.
+        let latest = r.get("sfml").unwrap().latest().unwrap().to_string();
+        let code = |text: &str| {
+            let t = tree(&["main.cpp"]);
+            fs::write(t.path().join("main.cpp"), text).unwrap();
+            let mut libs = vec![("sfml".to_string(), latest.clone())];
+            older_versions_for_code(t.path(), &r, &mut libs);
+            libs[0].1.clone()
+        };
+        assert_eq!(code("while (window.pollEvent(event)) {}"), "2.6.2");
+        assert_eq!(code("while (const auto e = window.pollEvent()) {}"), latest);
+        assert_eq!(code("int main() {}"), latest);
     }
 
     #[test]

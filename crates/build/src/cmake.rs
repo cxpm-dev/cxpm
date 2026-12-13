@@ -85,6 +85,8 @@ pub fn configure_args(
     if !cfg!(target_os = "macos") {
         args.push("-DZLIB_USE_STATIC_LIBS=ON".into());
     }
+    // SFML's CMake package looks for its shared libraries unless told.
+    args.push("-DSFML_STATIC_LIBRARIES=ON".into());
     if windows {
         args.push("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL".into());
         // Makes the variable work for projects that declare a minimum below 3.15.

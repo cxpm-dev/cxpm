@@ -59,6 +59,7 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
         let includes = crate::existing::external_includes(&dir, found);
         libraries = crate::existing::libraries(&registry, &includes);
+        crate::existing::older_versions_for_code(&dir, &registry, &mut libraries);
         // After the libraries: the folders it adds may hold copies of their headers.
         crate::existing::add_include_roots(&dir, found, |i| {
             registry.package_for_include(i).is_some()
