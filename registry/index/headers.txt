@@ -121,6 +121,7 @@ recastnavigation/ recastnavigation
 tsl/robin_map.h robin-map
 tsl/robin_set.h robin-map
 SDL3/ sdl3
+SFML/ sfml
 simdjson.h simdjson
 simdutf.h simdutf
 sol/ sol2

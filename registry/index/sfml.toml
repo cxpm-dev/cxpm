@@ -1,0 +1,18 @@
+name = "sfml"
+description = "SFML: windows, 2D graphics, audio and networking for games"
+homepage = "https://www.sfml-dev.org"
+cmake-package = "SFML"
+cmake-find-args = ["COMPONENTS", "Graphics", "Window", "System", "Audio", "Network"]
+
+# SFML downloads its own audio, font and TLS libraries while it builds.
+[system.linux]
+pkg-config = ["x11", "xrandr", "xcursor", "xi", "libudev", "gl"]
+apt = "libx11-dev libxrandr-dev libxcursor-dev libxi-dev libudev-dev libgl-dev"
+dnf = "libX11-devel libXrandr-devel libXcursor-devel libXi-devel systemd-devel mesa-libGL-devel"
+pacman = "libx11 libxrandr libxcursor libxi systemd-libs mesa"
+
+[[version]]
+version = "3.1.0"
+url = "https://github.com/SFML/SFML/archive/refs/tags/3.1.0.tar.gz"
+sha256 = "91209a112c2bd0bc6f4ce0d5f3e413cfb48b57c0de59f5507dc81f71b1ad7a5c"
+cmake-args = ["-DBUILD_SHARED_LIBS=OFF", "-DSFML_BUILD_EXAMPLES=OFF", "-DSFML_BUILD_DOC=OFF", "-DSFML_BUILD_TEST_SUITE=OFF"]
