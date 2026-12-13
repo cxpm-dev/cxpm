@@ -31,16 +31,21 @@ for repo in "${repos[@]}"; do
   total=$((total + 1))
   dir="$work/$(echo "$repo" | tr '/' '_')"
   start=$SECONDS
-  if ! git clone -q --depth 1 --recurse-submodules --shallow-submodules \
-      "https://github.com/$repo" "$dir" >"$work/clone.log" 2>&1; then
+  # Submodules in full (a shallow fetch misses pinned commits that aren't a
+  # branch tip), and separately: one that fails doesn't stop the build.
+  if ! git clone -q --depth 1 "https://github.com/$repo" "$dir" >"$work/clone.log" 2>&1; then
     status=FAILED; why="clone failed"
-  elif (cd "$dir" && $limit "$cxpm" build) >"$dir.log" 2>&1; then
-    status=ok; why=""; ok=$((ok + 1))
   else
-    status=FAILED
-    why=$(grep -m1 -E "error|Error|undefined reference|not found|can't" "$dir.log" \
-      | sed -E 's#'"$dir"'/?##g; s/[[:space:]]+/ /g' | cut -c1-160)
-    [ -n "$why" ] || why=$(tail -1 "$dir.log" | cut -c1-160)
+    (cd "$dir" && git submodule update -q --init --recursive) >>"$work/clone.log" 2>&1 \
+      || echo "        (some submodules of $repo didn't download)"
+    if (cd "$dir" && $limit "$cxpm" build) >"$dir.log" 2>&1; then
+      status=ok; why=""; ok=$((ok + 1))
+    else
+      status=FAILED
+      why=$(grep -m1 -E "error|Error|undefined reference|not found|can't" "$dir.log" \
+        | sed -E 's#'"$dir"'/?##g; s/[[:space:]]+/ /g' | cut -c1-160)
+      [ -n "$why" ] || why=$(tail -1 "$dir.log" | cut -c1-160)
+    fi
   fi
   printf '%-7s %-42s %4ss  %s\n' "$status" "$repo" "$((SECONDS - start))" "$why"
   if [ "$status" = FAILED ] && [ -n "${GITHUB_ACTIONS:-}" ] && [ -f "$dir.log" ]; then

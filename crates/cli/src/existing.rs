@@ -392,6 +392,48 @@ pub fn external_includes(dir: &Path, found: &Existing) -> Vec<String> {
     out
 }
 
+/// Folders an `#include "dir/file.h"` in the project's code needs on the
+/// include path, found where that path exists in the repo (`src/` for
+/// `menus/MainMenu.h`, `Libraries/include` for `glad/glad.h`). Includes the
+/// registry has a library for (`known`) stay with the registry: a repo's copy
+/// of GLFW's headers often comes without a library this compiler can link.
+pub fn add_include_roots(dir: &Path, found: &mut Existing, known: impl Fn(&str) -> bool) {
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    let mut all = Vec::new();
+    all_files(dir, "", &mut all);
+    for file in files {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        for include in text.lines().filter_map(include_of) {
+            if !include.contains('/') || include.starts_with('.') || known(&include) {
+                continue;
+            }
+            let local = file
+                .parent()
+                .into_iter()
+                .map(Path::to_path_buf)
+                .chain(std::iter::once(dir.to_path_buf()))
+                .chain(found.include.iter().map(|i| dir.join(i)))
+                .any(|d| d.join(&include).is_file());
+            if local {
+                continue;
+            }
+            let suffix = format!("/{include}");
+            let root = all
+                .iter()
+                .filter_map(|f| f.strip_suffix(&suffix))
+                .min_by_key(|r| (r.matches('/').count(), r.len()));
+            if let Some(root) = root
+                && !found.include.iter().any(|i| i == root)
+            {
+                found.include.push(root.to_string());
+            }
+        }
+    }
+}
+
 /// The path in `#include <x>` / `#include "x"`.
 fn include_of(line: &str) -> Option<String> {
     let rest = line.trim_start().strip_prefix('#')?.trim_start();
@@ -732,8 +774,13 @@ pub fn implicit_manifest(
     let Some(mut found) = detect(dir, toolchain) else {
         return Ok(None);
     };
+    let registry = registry()?;
+    // Libraries first: the folders added next may hold copies of their headers.
     let includes = external_includes(dir, &found);
-    let libs = libraries(&registry()?, &includes);
+    let libs = libraries(&registry, &includes);
+    add_include_roots(dir, &mut found, |i| {
+        registry.package_for_include(i).is_some()
+    });
     if matches!(toolchain, Toolchain::Mingw | Toolchain::Msvc) {
         for lib in crate::links::windows_libs_for(&includes) {
             if !found.link.contains(&lib) {
@@ -942,6 +989,41 @@ mod tests {
             e.include,
             ["libs/glad/include", "libs/glfw/include", "libs/imgui"]
         );
+    }
+
+    #[test]
+    fn include_paths_are_found_where_the_headers_are() {
+        let t = tree(&[
+            "src/main.cpp",
+            "src/core/state.cpp",
+            "src/menus/menu.h",
+            "Libraries/include/glad/glad.h",
+            "Libraries/include/GLFW/glfw3.h",
+            "glad.c",
+        ]);
+        fs::write(
+            t.path().join("src/core/state.cpp"),
+            "#include \"menus/menu.h\"\n#include <glad/glad.h>\n#include <GLFW/glfw3.h>\n\
+             #include \"nowhere/x.h\"\n#include <vector>\n",
+        )
+        .unwrap();
+        let mut e = detect(t.path(), Toolchain::Mingw).unwrap();
+        // Libraries are taken from the includes before: GLFW stays with the
+        // registry (the repo has its headers, not a library to link).
+        let before = external_includes(t.path(), &e);
+        assert_eq!(
+            before,
+            [
+                "menus/menu.h",
+                "glad/glad.h",
+                "GLFW/glfw3.h",
+                "nowhere/x.h",
+                "vector"
+            ]
+        );
+        add_include_roots(t.path(), &mut e, |i| i.starts_with("GLFW/"));
+        assert_eq!(e.include, ["src", "Libraries/include"]);
+        assert_eq!(external_includes(t.path(), &e), ["nowhere/x.h", "vector"]);
     }
 
     #[test]

@@ -59,6 +59,10 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
         let includes = crate::existing::external_includes(&dir, found);
         libraries = crate::existing::libraries(&registry, &includes);
+        // After the libraries: the folders it adds may hold copies of their headers.
+        crate::existing::add_include_roots(&dir, found, |i| {
+            registry.package_for_include(i).is_some()
+        });
         if cfg!(windows) {
             for lib in crate::links::windows_libs_for(&includes) {
                 if !found.link.contains(&lib) {
