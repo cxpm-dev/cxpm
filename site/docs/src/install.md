@@ -26,7 +26,9 @@ cxpm doctor
   ...
   optional  clang-format  not found (only for `cxpm fmt`, the code formatter)
 To install what's missing:
-  sudo apt install cmake clang-format
+  sudo apt install cmake
+Optional, only if you want them (cxpm works without):
+  sudo apt install clang-format
 ```
 
 Run the command it prints, and you're ready. Tools marked `optional` are only

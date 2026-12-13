@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.6 (2026-12-13)
 
 ### New
 
@@ -12,6 +12,9 @@
 ### Fixed
 
 - Windows with clang: debug builds write a `.pdb`, so debuggers find the code.
+- `cxpm doctor` (also run by the installer) no longer puts optional tools such as
+  clang-format into the install command for what's missing. They get their own
+  line, marked optional.
 
 ## 0.9.5 (2026-12-12)
 

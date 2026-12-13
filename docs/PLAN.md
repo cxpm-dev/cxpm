@@ -447,7 +447,8 @@ a batch worth it (version numbers may skip).
 In this order (from "what would make it worth recommending"):
 1. **F5 debugging in VS Code**: `cxpm init` (and existing projects) get `.vscode/launch.json` +
    `tasks.json` that build with cxpm and debug the program (gdb with MinGW/Linux, lldb on macOS,
-   clang + Visual Studio libraries on Windows). Done on branch `vscode-debug`: written after
+   clang + Visual Studio libraries on Windows). ✅ Released in 0.9.6 (PR #16; 0.9.6 also splits doctor's
+   optional tools into their own install line). Written after
    a debug build when TERM_PROGRAM=vscode or `.vscode/` exists (`crates/cli/src/vscode.rs`,
    marker first line = cxpm owns the file); debug links with `-g` (.pdb on clang/MSVC).
    Not done: `cxpm init` doesn't write them (no program paths before a build); gdb isn't

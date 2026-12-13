@@ -662,6 +662,7 @@ fn doctor_json_lists_every_check() {
         );
     }
     assert_eq!(v["ready"].as_bool().unwrap(), o.status.success());
+    assert!(v["install_optional"].is_array(), "{v}");
 }
 
 /// Old CMakeLists.txt files (tutorials from 2015) build with CMake 4: a
