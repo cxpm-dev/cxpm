@@ -901,16 +901,14 @@ fn compiler_id(cxx: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Prebuilt, create_missing_include_dirs, frameworks_beside_lib, normalize, read_usage,
-        write_usage,
-    };
+    use super::{Prebuilt, create_missing_include_dirs, normalize, read_usage, write_usage};
     use std::fs;
     use std::path::{Path, PathBuf};
 
     #[cfg(unix)]
     #[test]
     fn frameworks_in_lib_are_found_beside_it() {
+        use super::frameworks_beside_lib;
         let t = tempfile::tempdir().unwrap();
         let prefix = t.path();
         fs::create_dir_all(prefix.join("lib/OpenAL.framework/Versions/A")).unwrap();
