@@ -133,7 +133,7 @@ fn matches(path: &str, globs: &[String]) -> bool {
 /// Whether a source file defines `main` (`int main(`, `void main(`,
 /// `int\nmain(`), ignoring comments.
 fn has_main(path: &Path) -> bool {
-    let Ok(text) = fs::read_to_string(path) else {
+    let Some(text) = read_code(path) else {
         return false;
     };
     let mut prev_line = String::new();
@@ -375,7 +375,7 @@ pub fn external_includes(dir: &Path, found: &Existing) -> Vec<String> {
         .collect();
     let mut out: Vec<String> = Vec::new();
     for file in files {
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Some(text) = read_code(&file) else {
             continue;
         };
         for include in text.lines().filter_map(include_of) {
@@ -403,7 +403,7 @@ pub fn add_include_roots(dir: &Path, found: &mut Existing, known: impl Fn(&str) 
     let mut all = Vec::new();
     all_files(dir, "", &mut all);
     for file in files {
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Some(text) = read_code(&file) else {
             continue;
         };
         for include in text.lines().filter_map(include_of) {
@@ -432,6 +432,14 @@ pub fn add_include_roots(dir: &Path, found: &mut Existing, known: impl Fn(&str) 
             }
         }
     }
+}
+
+/// A source file's text, also when it isn't UTF-8 (code saved by Visual
+/// Studio in a Windows code page): `#include` lines are ASCII either way.
+fn read_code(path: &Path) -> Option<String> {
+    fs::read(path)
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The path in `#include <x>` / `#include "x"`.
@@ -478,7 +486,7 @@ pub fn cmake_find_packages(dir: &Path) -> Vec<(String, Option<String>)> {
     cmake_files(dir, &mut files);
     let mut names: Vec<(String, Option<String>)> = Vec::new();
     for file in files {
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Some(text) = read_code(&file) else {
             continue;
         };
         let code: String = text
@@ -640,6 +648,57 @@ const POSIX_ONLY: &[&str] = &[
     "grp.h",
 ];
 
+/// OpenGL headers that come from Linux's own packages, not the registry:
+/// (header, apt, dnf, pacman package).
+const LINUX_SYSTEM_HEADERS: &[(&str, &str, &str, &str)] = &[
+    ("GL/gl.h", "libgl-dev", "mesa-libGL-devel", "mesa"),
+    ("GL/glu.h", "libglu1-mesa-dev", "mesa-libGLU-devel", "glu"),
+    ("GL/glut.h", "freeglut3-dev", "freeglut-devel", "freeglut"),
+    (
+        "GL/freeglut.h",
+        "freeglut3-dev",
+        "freeglut-devel",
+        "freeglut",
+    ),
+    ("GL/glew.h", "libglew-dev", "glew-devel", "glew"),
+];
+
+/// The hint for Linux system headers the code includes that aren't
+/// installed, with the command for this system's package manager.
+fn system_header_hint(missing: &[&str], manager: Option<crate::doctor::Manager>) -> Option<String> {
+    use crate::doctor::Manager;
+    let rows: Vec<_> = LINUX_SYSTEM_HEADERS
+        .iter()
+        .filter(|(h, ..)| missing.contains(h))
+        .collect();
+    if rows.is_empty() {
+        return None;
+    }
+    let mut packages: Vec<&str> = Vec::new();
+    for (_, apt, dnf, pacman) in &rows {
+        let p = match manager {
+            Some(Manager::Dnf) => *dnf,
+            Some(Manager::Pacman) => *pacman,
+            _ => *apt,
+        };
+        if !packages.contains(&p) {
+            packages.push(p);
+        }
+    }
+    let list = packages.join(" ");
+    let install = match manager {
+        Some(Manager::Apt) => format!("sudo apt install {list}"),
+        Some(Manager::Dnf) => format!("sudo dnf install {list}"),
+        Some(Manager::Pacman) => format!("sudo pacman -S --needed {list}"),
+        _ => format!("install {list} (Debian/Ubuntu names) with your package manager"),
+    };
+    let headers: Vec<&str> = rows.iter().map(|(h, ..)| *h).collect();
+    Some(format!(
+        "this code uses {}, which come from your system, not a library cxpm downloads: {install}",
+        headers.join(", ")
+    ))
+}
+
 /// After a failed build: likely causes found in the project's `#include`s,
 /// as sentences. `windows`: the build ran on Windows.
 pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
@@ -647,8 +706,9 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
     collect_code(dir, true, &mut files);
     let mut hints: Vec<String> = Vec::new();
     let mut posix: Vec<String> = Vec::new();
+    let mut system: Vec<&str> = Vec::new();
     for file in &files {
-        let Ok(text) = fs::read_to_string(file) else {
+        let Some(text) = read_code(file) else {
             continue;
         };
         let rel_file = relative(dir, file);
@@ -681,6 +741,16 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
             if bases.iter().any(|b| b.join(&include).exists()) {
                 continue;
             }
+            if cfg!(target_os = "linux")
+                && !windows
+                && let Some((h, ..)) = LINUX_SYSTEM_HEADERS.iter().find(|(h, ..)| *h == include)
+                && !["/usr/include", "/usr/local/include"]
+                    .iter()
+                    .any(|d| Path::new(d).join(h).exists())
+                && !system.contains(h)
+            {
+                system.push(h);
+            }
             if let Some(actual) = bases
                 .iter()
                 .find_map(|b| resolve_ignoring_case(b, &include))
@@ -702,6 +772,11 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
              macOS. On Windows, build it in WSL",
             posix.join(", ")
         ));
+    }
+    if !system.is_empty() {
+        let os_release = fs::read_to_string("/etc/os-release").ok();
+        let manager = crate::doctor::Manager::detect(std::env::consts::OS, os_release.as_deref());
+        hints.extend(system_header_hint(&system, manager));
     }
     hints
 }
@@ -770,10 +845,7 @@ pub fn older_versions_for_code(
 ) {
     let mut files = Vec::new();
     collect_code(dir, true, &mut files);
-    let texts: Vec<String> = files
-        .iter()
-        .filter_map(|f| fs::read_to_string(f).ok())
-        .collect();
+    let texts: Vec<String> = files.iter().filter_map(|f| read_code(f)).collect();
     for (lib, version) in libs.iter_mut() {
         for (name, wanted, uses) in OLDER_API {
             if lib == name
@@ -1299,6 +1371,33 @@ mod tests {
                 .iter()
                 .all(|h| !h.contains("termios"))
         );
+    }
+
+    #[test]
+    fn code_in_a_windows_code_page_is_read_too() {
+        let t = tree(&["main.cpp"]);
+        // "é" in Windows-1252, then an include: not valid UTF-8.
+        fs::write(
+            t.path().join("main.cpp"),
+            b"// caf\xe9\n#include <GLFW/glfw3.h>\nint main() {}\n",
+        )
+        .unwrap();
+        let e = detect(t.path(), Toolchain::Linux).unwrap();
+        assert_eq!(external_includes(t.path(), &e), ["GLFW/glfw3.h"]);
+    }
+
+    #[test]
+    fn linux_system_headers_name_their_package() {
+        use crate::doctor::Manager;
+        let hint = system_header_hint(&["GL/glu.h", "GL/gl.h"], Some(Manager::Apt)).unwrap();
+        assert_eq!(
+            hint,
+            "this code uses GL/gl.h, GL/glu.h, which come from your system, not a library cxpm \
+             downloads: sudo apt install libgl-dev libglu1-mesa-dev"
+        );
+        let arch = system_header_hint(&["GL/glut.h"], Some(Manager::Pacman)).unwrap();
+        assert!(arch.ends_with("sudo pacman -S --needed freeglut"), "{arch}");
+        assert!(system_header_hint(&["vector"], Some(Manager::Apt)).is_none());
     }
 
     #[test]
