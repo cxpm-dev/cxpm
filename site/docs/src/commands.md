@@ -29,7 +29,7 @@
 | `cxpm run file.cpp [build options] [-w] [-- args]` | Build and run one file, no project |
 | `cxpm test [filter] [-v] [-w] [-- args]` | Build and run the tests |
 | `cxpm fmt [--check]` | Optional: format C++ files with clang-format (`--check` for CI); see [Format your code](format.md) |
-| `cxpm export cmake [--force]` | Write a `CMakeLists.txt` for plain CMake |
+| `cxpm export cmake [--force]` | Write a `CMakeLists.txt` for plain CMake; see [Switch to plain CMake](leave.md) |
 | `cxpm add <library>... [--dev] [--git/--path/--url ...]` | Add libraries |
 | `cxpm remove <library>...` | Remove libraries (also `cxpm rm`) |
 | `cxpm search [term] [--json]` | List libraries in the registry |

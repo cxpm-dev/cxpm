@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- New docs page, [Switch to plain CMake](https://cxpm.dev/docs/leave.html),
+  linked from the README, the site and the commands list. `cxpm export cmake`
+  also says that libraries come from cxpm's folder and how to do without it.
+- The registry check runs every week on every OS (macOS too): each library
+  builds with cxpm, and its `cxpm export cmake` project with plain CMake.
+
 ## 0.9.6 (2026-12-13)
 
 ### New

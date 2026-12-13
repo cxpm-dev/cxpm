@@ -10,6 +10,10 @@ name: Registry check
 on:
   pull_request:
     paths: ["registry/**"]
+  # Weekly, every recipe on every OS (macOS too): each one builds with cxpm and
+  # its `cxpm export cmake` project builds with plain CMake.
+  schedule:
+    - cron: "17 4 * * 1"
   workflow_dispatch:
     inputs:
       packages:
@@ -37,7 +41,7 @@ jobs:
       matrix:
         # ubuntu gcc, ubuntu clang, windows (LLVM clang + Visual Studio libraries),
         # windows MinGW gcc; macOS (Apple clang) only when asked for (-f macos=true).
-        include: ${{ fromJSON(inputs.quick && '[{"os":"ubuntu-latest"}]' || (inputs.macos || github.event_name == 'pull_request') && '[{"os":"ubuntu-latest"},{"os":"ubuntu-latest","cxx":"clang++"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true},{"os":"macos-latest"}]' || '[{"os":"ubuntu-latest"},{"os":"ubuntu-latest","cxx":"clang++"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true}]') }}
+        include: ${{ fromJSON(inputs.quick && '[{"os":"ubuntu-latest"}]' || (inputs.macos || github.event_name != 'workflow_dispatch') && '[{"os":"ubuntu-latest"},{"os":"ubuntu-latest","cxx":"clang++"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true},{"os":"macos-latest"}]' || '[{"os":"ubuntu-latest"},{"os":"ubuntu-latest","cxx":"clang++"},{"os":"windows-latest"},{"os":"windows-latest","mingw":true}]') }}
     defaults:
       run:
         shell: bash
@@ -104,5 +108,5 @@ jobs:
       - run: scripts/check-registry.sh ${{ steps.changed.outputs.packages }}
         if: steps.changed.outputs.run == 'yes'
       - name: Templates (cxpm init --template)
-        if: github.event_name == 'workflow_dispatch' && inputs.packages == ''
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.packages == '')
         run: scripts/check-templates.sh
