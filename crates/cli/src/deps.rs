@@ -804,6 +804,9 @@ fn build_cmake_dep(
         plain_lib_names(&prefix.join("lib"));
     }
     create_missing_include_dirs(&prefix);
+    if cfg!(target_os = "macos") {
+        frameworks_beside_lib(&prefix);
+    }
     fs::write(&done, "")?;
     Ok(prefix)
 }
@@ -844,6 +847,24 @@ fn create_missing_include_dirs(prefix: &Path) {
     }
 }
 
+/// macOS: frameworks a package installed into `lib/` (SFML 2's OpenAL), which
+/// programs look for in `@rpath/../Frameworks`: `Frameworks` points at `lib`.
+fn frameworks_beside_lib(prefix: &Path) {
+    let lib = prefix.join("lib");
+    let has_framework = fs::read_dir(&lib)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.path().extension().is_some_and(|x| x == "framework"));
+    let frameworks = prefix.join("Frameworks");
+    #[cfg(unix)]
+    if has_framework && !frameworks.exists() {
+        let _ = std::os::unix::fs::symlink("lib", &frameworks);
+    }
+    #[cfg(not(unix))]
+    let _ = (has_framework, frameworks);
+}
+
 /// Windows (Visual Studio libraries): static libraries named `X-static.lib`
 /// (SDL2, to not clash with a DLL's import library a static-only build
 /// doesn't have) also get the plain `X.lib`, the name old Find modules
@@ -880,9 +901,31 @@ fn compiler_id(cxx: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Prebuilt, create_missing_include_dirs, normalize, read_usage, write_usage};
+    use super::{
+        Prebuilt, create_missing_include_dirs, frameworks_beside_lib, normalize, read_usage,
+        write_usage,
+    };
     use std::fs;
     use std::path::{Path, PathBuf};
+
+    #[cfg(unix)]
+    #[test]
+    fn frameworks_in_lib_are_found_beside_it() {
+        let t = tempfile::tempdir().unwrap();
+        let prefix = t.path();
+        fs::create_dir_all(prefix.join("lib/OpenAL.framework/Versions/A")).unwrap();
+        frameworks_beside_lib(prefix);
+        assert!(
+            prefix
+                .join("Frameworks/OpenAL.framework/Versions/A")
+                .is_dir()
+        );
+        // Nothing to do without frameworks.
+        let t = tempfile::tempdir().unwrap();
+        fs::create_dir_all(t.path().join("lib")).unwrap();
+        frameworks_beside_lib(t.path());
+        assert!(!t.path().join("Frameworks").exists());
+    }
 
     #[test]
     fn include_folders_a_package_names_are_created() {
