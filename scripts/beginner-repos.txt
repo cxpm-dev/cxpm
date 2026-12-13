@@ -1,0 +1,48 @@
+# Beginner projects for scripts/check-repos.sh (--list scripts/beginner-repos.txt):
+# the proof sample for 1.0. Picked once (2026-12-13) from GitHub searches, before
+# trying any with cxpm, and never fixed against one by one: fix only failures
+# seen in two or more. Rule: C or C++, at most 120 stars, pushed since 2023,
+# described as a first game / school or course project / tutorial / learning;
+# no libraries, templates, engines, bindings or Qt apps. Searches: topics
+# raylib and sdl2 with "tutorial", "learning", "student", "first game",
+# "school project", "university", "course"; "learnopengl", "learning opengl",
+# "opengl first project", "opengl school project"; "sfml first game",
+# "sfml school project". At most two repos per author.
+
+# raylib
+educ8s/Cpp-Retro-Snake-Game-with-raylib
+educ8s/Cpp-Pong-Game-Raylib
+anteroul/cemetery-3D
+code-2oo/Parchis
+alaanvv/SpaceInvader
+xiaolaoban945/rock_paper_scissor
+piotrek-szczygiel/predator-prey-simulator
+BnZel/learning_raylib_c
+affablemattress/rotating-circles
+
+# SDL2
+Fuguety/MyFirstGame
+JakubDralus/snake_game
+GoatYogurt/Flatland
+ImNotMenduina/sdl2-mr-shooter
+itaruf/Gashamon
+Llyfrs/breakout-school-project
+RawEnchilada/CrimsonGhoul
+Firestone82/2048-clone
+evanbrummer/pixeldirect
+
+# OpenGL
+tgalaj/GameBreakout
+samyarkd/OpenGLandC
+jabarragann/LearningOpengl
+flopmann/Learning-OpenGL
+TheObtey/opengl-first-project
+JessHamlin/marchingCubes
+Alice-Kneller/CS-330-OpenGL-Project
+
+# SFML
+anilicen/SFML-firstGame
+Barada32/SFML_First_Game
+ChillingCpp/SFML_FirstGame
+spartancmd/sfml-school-project
+MaxAve/SFML_school_project

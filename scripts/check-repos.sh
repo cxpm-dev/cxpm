@@ -5,6 +5,7 @@
 # set, also a table. Always exits 0: it measures, it doesn't gate.
 #   scripts/check-repos.sh                 # every repo in repos.txt
 #   scripts/check-repos.sh antirez/kilo    # just these
+#   scripts/check-repos.sh --list scripts/beginner-repos.txt
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -13,9 +14,11 @@ cargo build --release -q --manifest-path "$root/Cargo.toml" || exit 1
 cxpm="$root/target/release/cxpm"
 export CXPM_HOME="${CXPM_HOME:-$work/home}"
 
+list="$root/scripts/repos.txt"
+if [ "${1:-}" = --list ]; then list=$2; shift 2; fi
 if [ $# -gt 0 ]; then repos=("$@"); else
   repos=()  # (bash 3 on macOS has no mapfile)
-  while read -r line; do repos+=("$line"); done < <(grep -vE '^[[:space:]]*(#|$)' "$root/scripts/repos.txt")
+  while read -r line; do repos+=("$line"); done < <(grep -vE '^[[:space:]]*(#|$)' "$list")
 fi
 
 # 20 minutes per repo, where there's a timeout command (macOS has none).
