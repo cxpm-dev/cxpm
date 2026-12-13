@@ -176,6 +176,31 @@ pub fn install_command(manager: Manager, missing: &[Tool], setup: Setup) -> Vec<
     commands
 }
 
+/// The command for what cxpm needs, and apart the one for the optional tools
+/// (minus those the first one already installs: LLVM is compiler and
+/// clang-format on Windows).
+fn install_commands(
+    manager: Manager,
+    needed: &[Tool],
+    optional: &[Tool],
+    setup: Setup,
+) -> (Vec<String>, Vec<String>) {
+    let optional: Vec<Tool> = optional
+        .iter()
+        .copied()
+        .filter(|o| {
+            manager.package(*o).is_none()
+                || !needed
+                    .iter()
+                    .any(|n| manager.package(*n) == manager.package(*o))
+        })
+        .collect();
+    (
+        install_command(manager, needed, setup),
+        install_command(manager, &optional, setup),
+    )
+}
+
 struct Check {
     tool: Option<Tool>,
     name: &'static str,
@@ -422,11 +447,16 @@ pub fn doctor(json: bool) -> Result<()> {
         _ => None,
     };
 
-    let missing: Vec<Tool> = checks
-        .iter()
-        .filter(|c| c.result.is_err())
-        .filter_map(|c| c.tool)
-        .collect();
+    // What cxpm needs, and what only one feature needs: separate commands, so
+    // a new user isn't told to install the optional ones.
+    let missing_where = |optional: bool| -> Vec<Tool> {
+        checks
+            .iter()
+            .filter(|c| c.result.is_err() && (c.need == Need::Optional) == optional)
+            .filter_map(|c| c.tool)
+            .collect()
+    };
+    let (needed, optional) = (missing_where(false), missing_where(true));
     let required_missing = checks
         .iter()
         .any(|c| c.result.is_err() && c.need == Need::Required);
@@ -440,9 +470,9 @@ pub fn doctor(json: bool) -> Result<()> {
             None
         },
     };
-    let install = match manager {
-        Some(m) if !missing.is_empty() => install_command(m, &missing, setup),
-        _ => vec![],
+    let (install, install_optional) = match manager {
+        Some(m) => install_commands(m, &needed, &optional, setup),
+        None => (vec![], vec![]),
     };
     let status = |c: &Check| match (&c.result, c.need) {
         (Ok(_), _) => "ok",
@@ -466,6 +496,7 @@ pub fn doctor(json: bool) -> Result<()> {
                 "found": other, "cxpm_dir": dir, "fix": fix,
             })),
             "install": install,
+            "install_optional": install_optional,
             "ready": !required_missing,
         });
         println!("{}", serde_json::to_string_pretty(&value)?);
@@ -493,14 +524,19 @@ pub fn doctor(json: bool) -> Result<()> {
         );
     }
     eprintln!();
-    if missing.is_empty() {
+    if checks.iter().all(|c| c.result.is_ok()) {
         eprintln!("Everything cxpm uses is installed.");
         return Ok(());
     }
     let only_optional = checks
         .iter()
         .all(|c| c.result.is_ok() || c.need == Need::Optional);
-    for line in advice(only_optional, manager.is_some(), &install) {
+    for line in advice(
+        only_optional,
+        manager.is_some(),
+        &install,
+        &install_optional,
+    ) {
         eprintln!("{line}");
     }
     if required_missing {
@@ -509,8 +545,14 @@ pub fn doctor(json: bool) -> Result<()> {
     Ok(())
 }
 
-/// What doctor says after the checks, when something is missing.
-fn advice(only_optional: bool, have_manager: bool, install: &[String]) -> Vec<String> {
+/// What doctor says after the checks, when something is missing: how to
+/// install what cxpm needs, then (apart) the optional tools.
+fn advice(
+    only_optional: bool,
+    have_manager: bool,
+    install: &[String],
+    install_optional: &[String],
+) -> Vec<String> {
     let mut lines = Vec::new();
     if only_optional {
         lines.push("Everything cxpm needs is installed.".to_string());
@@ -524,16 +566,15 @@ fn advice(only_optional: bool, have_manager: bool, install: &[String]) -> Vec<St
             }
             .to_string(),
         );
-    } else if !install.is_empty() {
-        lines.push(
-            if only_optional {
-                "Optional (cxpm works without it):"
-            } else {
-                "To install what's missing:"
-            }
-            .to_string(),
-        );
+        return lines;
+    }
+    if !install.is_empty() {
+        lines.push("To install what's missing:".to_string());
         lines.extend(install.iter().map(|c| format!("  {c}")));
+    }
+    if !install_optional.is_empty() {
+        lines.push("Optional, only if you want them (cxpm works without):".to_string());
+        lines.extend(install_optional.iter().map(|c| format!("  {c}")));
     }
     lines
 }
@@ -627,19 +668,52 @@ mod tests {
 
     #[test]
     fn optional_tools_are_called_optional() {
-        let cmd = vec!["winget install LLVM.LLVM".to_string()];
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert_eq!(
-            advice(true, true, &cmd),
+            advice(true, true, &[], &s(&["winget install LLVM.LLVM"])),
             [
                 "Everything cxpm needs is installed.",
-                "Optional (cxpm works without it):",
+                "Optional, only if you want them (cxpm works without):",
                 "  winget install LLVM.LLVM"
             ]
         );
+        // The needed command never carries the optional tools.
         assert_eq!(
-            advice(false, true, &cmd),
-            ["To install what's missing:", "  winget install LLVM.LLVM"]
+            advice(
+                false,
+                true,
+                &s(&["sudo apt install cmake"]),
+                &s(&["sudo apt install clang-format"])
+            ),
+            [
+                "To install what's missing:",
+                "  sudo apt install cmake",
+                "Optional, only if you want them (cxpm works without):",
+                "  sudo apt install clang-format"
+            ]
         );
+    }
+
+    #[test]
+    fn optional_tools_get_their_own_command() {
+        use Tool::*;
+        let (needed, optional) = install_commands(
+            Manager::Apt,
+            &[Cmake],
+            &[PkgConfig, ClangFormat],
+            Setup::default(),
+        );
+        assert_eq!(needed, ["sudo apt install cmake"]);
+        assert_eq!(optional, ["sudo apt install pkg-config clang-format"]);
+        // Windows: installing LLVM for the compiler brings clang-format too.
+        let (needed, optional) = install_commands(
+            Manager::Winget,
+            &[Compiler],
+            &[ClangFormat],
+            Setup::default(),
+        );
+        assert!(needed.contains(&"winget install LLVM.LLVM".to_string()));
+        assert!(optional.is_empty(), "{optional:?}");
     }
 
     #[test]
