@@ -39,6 +39,29 @@ pub const WINDOWS_LIBS: &[(&str, &str)] = &[
     ("gl/gl.h", "opengl32"),
 ];
 
+/// Linux system libraries by the header that needs them (installed with the
+/// system's packages). On other systems these names are skipped.
+pub const LINUX_LIBS: &[(&str, &str)] = &[
+    ("GL/gl.h", "GL"),
+    ("GL/glu.h", "GLU"),
+    ("GL/glut.h", "glut"),
+    ("GL/freeglut.h", "glut"),
+    ("GL/glew.h", "GLEW"),
+];
+
+/// The Linux system libraries the `includes` need (each once).
+pub fn linux_libs_for(includes: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for include in includes {
+        for (header, lib) in LINUX_LIBS {
+            if include == header && !out.iter().any(|l| l == lib) {
+                out.push(lib.to_string());
+            }
+        }
+    }
+    out
+}
+
 /// The Windows system libraries the `includes` need (each once).
 pub fn windows_libs_for(includes: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -127,7 +150,8 @@ pub fn resolve(root: &Path, entries: &[String]) -> Result<Links> {
                     "gdi32", "user32", "kernel32", "advapi32", "uuid", "comdlg32", "winspool",
                 ]
                 .contains(&name.to_ascii_lowercase().as_str());
-            if windows_only && !cfg!(windows) {
+            let linux_only = LINUX_LIBS.iter().any(|(_, l)| *l == name);
+            if (windows_only && !cfg!(windows)) || (linux_only && !cfg!(target_os = "linux")) {
                 continue;
             }
             let arg = format!("-l{name}");
@@ -275,6 +299,23 @@ mod tests {
             0,
             "unchanged: not copied again"
         );
+    }
+
+    #[test]
+    fn linux_libraries_from_includes() {
+        let includes: Vec<String> = ["GL/glut.h", "GL/gl.h", "GL/freeglut.h", "vector"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(linux_libs_for(&includes), ["glut", "GL"]);
+        // Written on Linux, built elsewhere: the Linux names are skipped.
+        let tmp = tempfile::tempdir().unwrap();
+        let links = resolve(tmp.path(), &["GLU".to_string(), "m".to_string()]).unwrap();
+        if cfg!(target_os = "linux") {
+            assert_eq!(links.args, ["-lGLU", "-lm"]);
+        } else {
+            assert_eq!(links.args, ["-lm"]);
+        }
     }
 
     #[test]

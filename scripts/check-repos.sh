@@ -42,7 +42,11 @@ for repo in "${repos[@]}"; do
       status=ok; why=""; ok=$((ok + 1))
     else
       status=FAILED
-      why=$(grep -m1 -E "error|Error|undefined reference|not found|can't" "$dir.log" \
+      # The error of the last attempt: after the repo's own build (Makefile...)
+      # failed, the one cxpm's build ran into.
+      why=$(sed -n '/building the sources directly instead/,$p' "$dir.log" | grep -q . \
+        && sed -n '/building the sources directly instead/,$p' "$dir.log" || cat "$dir.log")
+      why=$(printf '%s\n' "$why" | grep -m1 -E "error|Error|undefined reference|not found|can't" \
         | sed -E 's#'"$dir"'/?##g; s/[[:space:]]+/ /g' | cut -c1-160)
       [ -n "$why" ] || why=$(tail -1 "$dir.log" | cut -c1-160)
     fi

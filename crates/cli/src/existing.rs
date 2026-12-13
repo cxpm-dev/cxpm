@@ -693,8 +693,13 @@ fn system_header_hint(missing: &[&str], manager: Option<crate::doctor::Manager>)
         _ => format!("install {list} (Debian/Ubuntu names) with your package manager"),
     };
     let headers: Vec<&str> = rows.iter().map(|(h, ..)| *h).collect();
+    let which = if headers.len() == 1 {
+        "which comes"
+    } else {
+        "which come"
+    };
     Some(format!(
-        "this code uses {}, which come from your system, not a library cxpm downloads: {install}",
+        "this code uses {}, {which} from your system, not a library cxpm downloads: {install}",
         headers.join(", ")
     ))
 }
@@ -902,11 +907,14 @@ pub fn implicit_manifest(
     add_include_roots(dir, &mut found, |i| {
         registry.package_for_include(i).is_some()
     });
-    if matches!(toolchain, Toolchain::Mingw | Toolchain::Msvc) {
-        for lib in crate::links::windows_libs_for(&includes) {
-            if !found.link.contains(&lib) {
-                found.link.push(lib);
-            }
+    let system = match toolchain {
+        Toolchain::Mingw | Toolchain::Msvc => crate::links::windows_libs_for(&includes),
+        Toolchain::Linux => crate::links::linux_libs_for(&includes),
+        Toolchain::Macos => Vec::new(),
+    };
+    for lib in system {
+        if !found.link.contains(&lib) {
+            found.link.push(lib);
         }
     }
     let name = package_name(dir);
@@ -1394,6 +1402,12 @@ mod tests {
             hint,
             "this code uses GL/gl.h, GL/glu.h, which come from your system, not a library cxpm \
              downloads: sudo apt install libgl-dev libglu1-mesa-dev"
+        );
+        // As on the "Use your existing code" page.
+        assert_eq!(
+            system_header_hint(&["GL/glu.h"], Some(Manager::Apt)).unwrap(),
+            "this code uses GL/glu.h, which comes from your system, not a library cxpm \
+             downloads: sudo apt install libglu1-mesa-dev"
         );
         let arch = system_header_hint(&["GL/glut.h"], Some(Manager::Pacman)).unwrap();
         assert!(arch.ends_with("sudo pacman -S --needed freeglut"), "{arch}");
