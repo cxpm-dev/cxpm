@@ -1,0 +1,32 @@
+name = "sfml"
+description = "SFML: windows, 2D graphics, audio and networking for games"
+homepage = "https://www.sfml-dev.org"
+cmake-package = "SFML"
+cmake-find-args = ["COMPONENTS", "Graphics", "Window", "System", "Audio", "Network"]
+
+# SFML 3 downloads its own audio, font and TLS libraries while it builds;
+# SFML 2 uses the system's on Linux (OpenAL, Vorbis, FLAC, FreeType).
+[system.linux]
+pkg-config = ["x11", "xrandr", "xcursor", "xi", "libudev", "gl", "openal", "vorbis", "flac", "freetype2"]
+apt = "libx11-dev libxrandr-dev libxcursor-dev libxi-dev libudev-dev libgl-dev libopenal-dev libvorbis-dev libflac-dev libfreetype-dev"
+dnf = "libX11-devel libXrandr-devel libXcursor-devel libXi-devel systemd-devel mesa-libGL-devel openal-soft-devel libvorbis-devel flac-devel freetype-devel"
+pacman = "libx11 libxrandr libxcursor libxi systemd-libs mesa openal libvorbis flac freetype2"
+
+[[version]]
+version = "3.1.0"
+url = "https://github.com/SFML/SFML/archive/refs/tags/3.1.0.tar.gz"
+sha256 = "91209a112c2bd0bc6f4ce0d5f3e413cfb48b57c0de59f5507dc81f71b1ad7a5c"
+# Its own copies of its dependencies on every OS (Linux would use the system's).
+cmake-args = ["-DBUILD_SHARED_LIBS=OFF", "-DSFML_USE_SYSTEM_DEPS=OFF", "-DSFML_BUILD_EXAMPLES=OFF", "-DSFML_BUILD_DOC=OFF", "-DSFML_BUILD_TEST_SUITE=OFF"]
+
+# For code written for SFML 2 (most tutorials before 2025): picked when a
+# CMakeLists.txt asks for `SFML 2.x`, or the code uses SFML 2's event loop.
+# 2.6.2 plus the 2.6.x branch's fixes since (static CMake package: OpenAL).
+[[version]]
+version = "2.6.2"
+git = "https://github.com/SFML/SFML.git"
+rev = "05cea679aa29733c92f77d8b341994abda9e576e"
+# Its CMake package points OpenAL at lib/include (only has to exist): the
+# license and readme go there.
+cmake-args = ["-DBUILD_SHARED_LIBS=OFF", "-DSFML_BUILD_EXAMPLES=OFF", "-DSFML_BUILD_DOC=OFF", "-DCMAKE_INSTALL_DOCDIR=lib/include"]
+cmake-find-args = ["COMPONENTS", "graphics", "window", "system", "audio", "network"]

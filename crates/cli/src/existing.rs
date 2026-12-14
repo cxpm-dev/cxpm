@@ -133,7 +133,7 @@ fn matches(path: &str, globs: &[String]) -> bool {
 /// Whether a source file defines `main` (`int main(`, `void main(`,
 /// `int\nmain(`), ignoring comments.
 fn has_main(path: &Path) -> bool {
-    let Ok(text) = fs::read_to_string(path) else {
+    let Some(text) = read_code(path) else {
         return false;
     };
     let mut prev_line = String::new();
@@ -375,7 +375,7 @@ pub fn external_includes(dir: &Path, found: &Existing) -> Vec<String> {
         .collect();
     let mut out: Vec<String> = Vec::new();
     for file in files {
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Some(text) = read_code(&file) else {
             continue;
         };
         for include in text.lines().filter_map(include_of) {
@@ -390,6 +390,56 @@ pub fn external_includes(dir: &Path, found: &Existing) -> Vec<String> {
         }
     }
     out
+}
+
+/// Folders an `#include "dir/file.h"` in the project's code needs on the
+/// include path, found where that path exists in the repo (`src/` for
+/// `menus/MainMenu.h`, `Libraries/include` for `glad/glad.h`). Includes the
+/// registry has a library for (`known`) stay with the registry: a repo's copy
+/// of GLFW's headers often comes without a library this compiler can link.
+pub fn add_include_roots(dir: &Path, found: &mut Existing, known: impl Fn(&str) -> bool) {
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    let mut all = Vec::new();
+    all_files(dir, "", &mut all);
+    for file in files {
+        let Some(text) = read_code(&file) else {
+            continue;
+        };
+        for include in text.lines().filter_map(include_of) {
+            if !include.contains('/') || include.starts_with('.') || known(&include) {
+                continue;
+            }
+            let local = file
+                .parent()
+                .into_iter()
+                .map(Path::to_path_buf)
+                .chain(std::iter::once(dir.to_path_buf()))
+                .chain(found.include.iter().map(|i| dir.join(i)))
+                .any(|d| d.join(&include).is_file());
+            if local {
+                continue;
+            }
+            let suffix = format!("/{include}");
+            let root = all
+                .iter()
+                .filter_map(|f| f.strip_suffix(&suffix))
+                .min_by_key(|r| (r.matches('/').count(), r.len()));
+            if let Some(root) = root
+                && !found.include.iter().any(|i| i == root)
+            {
+                found.include.push(root.to_string());
+            }
+        }
+    }
+}
+
+/// A source file's text, also when it isn't UTF-8 (code saved by Visual
+/// Studio in a Windows code page): `#include` lines are ASCII either way.
+fn read_code(path: &Path) -> Option<String> {
+    fs::read(path)
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The path in `#include <x>` / `#include "x"`.
@@ -430,12 +480,13 @@ fn collect_code(dir: &Path, top: bool, out: &mut Vec<std::path::PathBuf>) {
 /// Packages a CMake project asks for: `find_package(<Name> ...)` in its
 /// CMakeLists.txt files (not build output or vendored code). `QUIET` ones
 /// without `REQUIRED` are optional and left out.
-pub fn cmake_find_packages(dir: &Path) -> Vec<String> {
+/// With the version asked for, if any (`find_package(SFML 2.6 ...)`).
+pub fn cmake_find_packages(dir: &Path) -> Vec<(String, Option<String>)> {
     let mut files = Vec::new();
     cmake_files(dir, &mut files);
-    let mut names: Vec<String> = Vec::new();
+    let mut names: Vec<(String, Option<String>)> = Vec::new();
     for file in files {
-        let Ok(text) = fs::read_to_string(&file) else {
+        let Some(text) = read_code(&file) else {
             continue;
         };
         let code: String = text
@@ -460,8 +511,12 @@ pub fn cmake_find_packages(dir: &Path) -> Vec<String> {
             let words: Vec<&str> = args[..end].split_whitespace().collect();
             let Some(name) = words.first() else { continue };
             let optional = words.contains(&"QUIET") && !words.contains(&"REQUIRED");
-            if !optional && !name.contains('$') && !names.iter().any(|n| n == name) {
-                names.push(name.to_string());
+            let version = words
+                .get(1)
+                .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+                .map(|v| v.to_string());
+            if !optional && !name.contains('$') && !names.iter().any(|(n, _)| n == name) {
+                names.push((name.to_string(), version));
             }
         }
     }
@@ -517,14 +572,19 @@ const SYSTEM_CMAKE_PACKAGES: &[&str] = &[
 /// installing some other way (Boost, Qt...).
 pub fn cmake_libraries(
     registry: &cxpm_registry::Registry,
-    names: &[String],
+    names: &[(String, Option<String>)],
 ) -> (Vec<(String, String)>, Vec<String>) {
     let mut libs: Vec<(String, String)> = Vec::new();
     let mut missing = Vec::new();
-    for name in names {
-        let found = registry
-            .package_for_cmake(name)
-            .and_then(|p| Some((p, registry.get(p)?.latest()?)));
+    for (name, wanted) in names {
+        let found = registry.package_for_cmake(name).and_then(|p| {
+            let package = registry.get(p)?;
+            let version = match wanted {
+                Some(w) => package.latest_matching(w)?,
+                None => package.latest()?,
+            };
+            Some((p, version))
+        });
         match found {
             Some((p, v)) => {
                 if !libs.iter().any(|(n, _)| n == p) {
@@ -588,6 +648,62 @@ const POSIX_ONLY: &[&str] = &[
     "grp.h",
 ];
 
+/// OpenGL headers that come from Linux's own packages, not the registry:
+/// (header, apt, dnf, pacman package).
+const LINUX_SYSTEM_HEADERS: &[(&str, &str, &str, &str)] = &[
+    ("GL/gl.h", "libgl-dev", "mesa-libGL-devel", "mesa"),
+    ("GL/glu.h", "libglu1-mesa-dev", "mesa-libGLU-devel", "glu"),
+    ("GL/glut.h", "freeglut3-dev", "freeglut-devel", "freeglut"),
+    (
+        "GL/freeglut.h",
+        "freeglut3-dev",
+        "freeglut-devel",
+        "freeglut",
+    ),
+    ("GL/glew.h", "libglew-dev", "glew-devel", "glew"),
+];
+
+/// The hint for Linux system headers the code includes that aren't
+/// installed, with the command for this system's package manager.
+fn system_header_hint(missing: &[&str], manager: Option<crate::doctor::Manager>) -> Option<String> {
+    use crate::doctor::Manager;
+    let rows: Vec<_> = LINUX_SYSTEM_HEADERS
+        .iter()
+        .filter(|(h, ..)| missing.contains(h))
+        .collect();
+    if rows.is_empty() {
+        return None;
+    }
+    let mut packages: Vec<&str> = Vec::new();
+    for (_, apt, dnf, pacman) in &rows {
+        let p = match manager {
+            Some(Manager::Dnf) => *dnf,
+            Some(Manager::Pacman) => *pacman,
+            _ => *apt,
+        };
+        if !packages.contains(&p) {
+            packages.push(p);
+        }
+    }
+    let list = packages.join(" ");
+    let install = match manager {
+        Some(Manager::Apt) => format!("sudo apt install {list}"),
+        Some(Manager::Dnf) => format!("sudo dnf install {list}"),
+        Some(Manager::Pacman) => format!("sudo pacman -S --needed {list}"),
+        _ => format!("install {list} (Debian/Ubuntu names) with your package manager"),
+    };
+    let headers: Vec<&str> = rows.iter().map(|(h, ..)| *h).collect();
+    let which = if headers.len() == 1 {
+        "which comes"
+    } else {
+        "which come"
+    };
+    Some(format!(
+        "this code uses {}, {which} from your system, not a library cxpm downloads: {install}",
+        headers.join(", ")
+    ))
+}
+
 /// After a failed build: likely causes found in the project's `#include`s,
 /// as sentences. `windows`: the build ran on Windows.
 pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
@@ -595,8 +711,9 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
     collect_code(dir, true, &mut files);
     let mut hints: Vec<String> = Vec::new();
     let mut posix: Vec<String> = Vec::new();
+    let mut system: Vec<&str> = Vec::new();
     for file in &files {
-        let Ok(text) = fs::read_to_string(file) else {
+        let Some(text) = read_code(file) else {
             continue;
         };
         let rel_file = relative(dir, file);
@@ -629,6 +746,16 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
             if bases.iter().any(|b| b.join(&include).exists()) {
                 continue;
             }
+            if cfg!(target_os = "linux")
+                && !windows
+                && let Some((h, ..)) = LINUX_SYSTEM_HEADERS.iter().find(|(h, ..)| *h == include)
+                && !["/usr/include", "/usr/local/include"]
+                    .iter()
+                    .any(|d| Path::new(d).join(h).exists())
+                && !system.contains(h)
+            {
+                system.push(h);
+            }
             if let Some(actual) = bases
                 .iter()
                 .find_map(|b| resolve_ignoring_case(b, &include))
@@ -650,6 +777,11 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
              macOS. On Windows, build it in WSL",
             posix.join(", ")
         ));
+    }
+    if !system.is_empty() {
+        let os_release = fs::read_to_string("/etc/os-release").ok();
+        let manager = crate::doctor::Manager::detect(std::env::consts::OS, os_release.as_deref());
+        hints.extend(system_header_hint(&system, manager));
     }
     hints
 }
@@ -696,6 +828,41 @@ pub fn libraries(registry: &cxpm_registry::Registry, includes: &[String]) -> Vec
     out
 }
 
+/// Libraries whose code changed so much between major versions that the
+/// code shows which one it was written for: (library, version wanted, a
+/// line that only code for that version has).
+type ApiHint = (&'static str, &'static str, fn(&str) -> bool);
+const OLDER_API: &[ApiHint] = &[
+    // SFML 2: `window.pollEvent(event)`; SFML 3's takes no argument.
+    ("sfml", "2", |line| {
+        line.split("pollEvent(")
+            .nth(1)
+            .is_some_and(|rest| !rest.trim_start().starts_with(')'))
+    }),
+];
+
+/// Switch libraries picked from `#include`s to the older version the code
+/// was written for (SFML 2 code gets SFML 2.6, not 3).
+pub fn older_versions_for_code(
+    dir: &Path,
+    registry: &cxpm_registry::Registry,
+    libs: &mut [(String, String)],
+) {
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    let texts: Vec<String> = files.iter().filter_map(|f| read_code(f)).collect();
+    for (lib, version) in libs.iter_mut() {
+        for (name, wanted, uses) in OLDER_API {
+            if lib == name
+                && texts.iter().any(|t| t.lines().any(uses))
+                && let Some(v) = registry.get(name).and_then(|p| p.latest_matching(wanted))
+            {
+                *version = v.to_string();
+            }
+        }
+    }
+}
+
 /// A package name from a folder name (`Stack Display` -> `Stack-Display`).
 pub fn package_name(dir: &Path) -> String {
     let raw = name_of(dir);
@@ -732,13 +899,22 @@ pub fn implicit_manifest(
     let Some(mut found) = detect(dir, toolchain) else {
         return Ok(None);
     };
+    let registry = registry()?;
+    // Libraries first: the folders added next may hold copies of their headers.
     let includes = external_includes(dir, &found);
-    let libs = libraries(&registry()?, &includes);
-    if matches!(toolchain, Toolchain::Mingw | Toolchain::Msvc) {
-        for lib in crate::links::windows_libs_for(&includes) {
-            if !found.link.contains(&lib) {
-                found.link.push(lib);
-            }
+    let mut libs = libraries(&registry, &includes);
+    older_versions_for_code(dir, &registry, &mut libs);
+    add_include_roots(dir, &mut found, |i| {
+        registry.package_for_include(i).is_some()
+    });
+    let system = match toolchain {
+        Toolchain::Mingw | Toolchain::Msvc => crate::links::windows_libs_for(&includes),
+        Toolchain::Linux => crate::links::linux_libs_for(&includes),
+        Toolchain::Macos => Vec::new(),
+    };
+    for lib in system {
+        if !found.link.contains(&lib) {
+            found.link.push(lib);
         }
     }
     let name = package_name(dir);
@@ -945,6 +1121,41 @@ mod tests {
     }
 
     #[test]
+    fn include_paths_are_found_where_the_headers_are() {
+        let t = tree(&[
+            "src/main.cpp",
+            "src/core/state.cpp",
+            "src/menus/menu.h",
+            "Libraries/include/glad/glad.h",
+            "Libraries/include/GLFW/glfw3.h",
+            "glad.c",
+        ]);
+        fs::write(
+            t.path().join("src/core/state.cpp"),
+            "#include \"menus/menu.h\"\n#include <glad/glad.h>\n#include <GLFW/glfw3.h>\n\
+             #include \"nowhere/x.h\"\n#include <vector>\n",
+        )
+        .unwrap();
+        let mut e = detect(t.path(), Toolchain::Mingw).unwrap();
+        // Libraries are taken from the includes before: GLFW stays with the
+        // registry (the repo has its headers, not a library to link).
+        let before = external_includes(t.path(), &e);
+        assert_eq!(
+            before,
+            [
+                "menus/menu.h",
+                "glad/glad.h",
+                "GLFW/glfw3.h",
+                "nowhere/x.h",
+                "vector"
+            ]
+        );
+        add_include_roots(t.path(), &mut e, |i| i.starts_with("GLFW/"));
+        assert_eq!(e.include, ["src", "Libraries/include"]);
+        assert_eq!(external_includes(t.path(), &e), ["nowhere/x.h", "vector"]);
+    }
+
+    #[test]
     fn static_beats_import_and_release_beats_debug() {
         let t = tree(&[
             "main.cpp",
@@ -1014,19 +1225,52 @@ mod tests {
         );
         w("build/CMakeLists.txt", "find_package(Generated)\n");
         w("third_party/x/CMakeLists.txt", "find_package(Vendored)\n");
-        assert_eq!(
-            cmake_find_packages(t.path()),
-            ["SDL3", "fmt", "Wanted", "glm", "Threads"]
-        );
+        let found = cmake_find_packages(t.path());
+        let names: Vec<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["SDL3", "fmt", "Wanted", "glm", "Threads"]);
         let r = cxpm_registry::Registry::builtin();
-        let names: Vec<String> = ["SDL3", "fmt", "Threads", "Boost", "OpenGL"]
+        let names: Vec<(String, Option<String>)> = ["SDL3", "fmt", "Threads", "Boost", "OpenGL"]
             .iter()
-            .map(|s| s.to_string())
+            .map(|s| (s.to_string(), None))
             .collect();
         let (libs, missing) = cmake_libraries(&r, &names);
         let libs: Vec<&str> = libs.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(libs, ["sdl3", "fmt"]);
         assert_eq!(missing, ["Boost"]);
+    }
+
+    #[test]
+    fn the_version_a_project_was_written_for() {
+        let t = tree(&["CMakeLists.txt"]);
+        fs::write(
+            t.path().join("CMakeLists.txt"),
+            "find_package(SFML 2.6 REQUIRED COMPONENTS graphics)\nfind_package(fmt CONFIG)\n",
+        )
+        .unwrap();
+        let found = cmake_find_packages(t.path());
+        assert_eq!(
+            found,
+            [
+                ("SFML".to_string(), Some("2.6".to_string())),
+                ("fmt".to_string(), None)
+            ]
+        );
+        let r = cxpm_registry::Registry::builtin();
+        let (libs, _) = cmake_libraries(&r, &found);
+        assert_eq!(libs[0], ("sfml".to_string(), "2.6.2".to_string()));
+
+        // Code without a build file: SFML 2's event loop picks SFML 2.
+        let latest = r.get("sfml").unwrap().latest().unwrap().to_string();
+        let code = |text: &str| {
+            let t = tree(&["main.cpp"]);
+            fs::write(t.path().join("main.cpp"), text).unwrap();
+            let mut libs = vec![("sfml".to_string(), latest.clone())];
+            older_versions_for_code(t.path(), &r, &mut libs);
+            libs[0].1.clone()
+        };
+        assert_eq!(code("while (window.pollEvent(event)) {}"), "2.6.2");
+        assert_eq!(code("while (const auto e = window.pollEvent()) {}"), latest);
+        assert_eq!(code("int main() {}"), latest);
     }
 
     #[test]
@@ -1135,6 +1379,39 @@ mod tests {
                 .iter()
                 .all(|h| !h.contains("termios"))
         );
+    }
+
+    #[test]
+    fn code_in_a_windows_code_page_is_read_too() {
+        let t = tree(&["main.cpp"]);
+        // "é" in Windows-1252, then an include: not valid UTF-8.
+        fs::write(
+            t.path().join("main.cpp"),
+            b"// caf\xe9\n#include <GLFW/glfw3.h>\nint main() {}\n",
+        )
+        .unwrap();
+        let e = detect(t.path(), Toolchain::Linux).unwrap();
+        assert_eq!(external_includes(t.path(), &e), ["GLFW/glfw3.h"]);
+    }
+
+    #[test]
+    fn linux_system_headers_name_their_package() {
+        use crate::doctor::Manager;
+        let hint = system_header_hint(&["GL/glu.h", "GL/gl.h"], Some(Manager::Apt)).unwrap();
+        assert_eq!(
+            hint,
+            "this code uses GL/gl.h, GL/glu.h, which come from your system, not a library cxpm \
+             downloads: sudo apt install libgl-dev libglu1-mesa-dev"
+        );
+        // As on the "Use your existing code" page.
+        assert_eq!(
+            system_header_hint(&["GL/glu.h"], Some(Manager::Apt)).unwrap(),
+            "this code uses GL/glu.h, which comes from your system, not a library cxpm \
+             downloads: sudo apt install libglu1-mesa-dev"
+        );
+        let arch = system_header_hint(&["GL/glut.h"], Some(Manager::Pacman)).unwrap();
+        assert!(arch.ends_with("sudo pacman -S --needed freeglut"), "{arch}");
+        assert!(system_header_hint(&["vector"], Some(Manager::Apt)).is_none());
     }
 
     #[test]

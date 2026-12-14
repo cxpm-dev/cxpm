@@ -1,0 +1,17 @@
+name = "armadillo"
+description = "Linear algebra: matrices, vectors, solvers, decompositions"
+homepage = "https://arma.sourceforge.net"
+cmake-package = "Armadillo"
+cmake-targets = ["armadillo"]
+cmake-find-args = ["CONFIG"]
+
+[[version]]
+version = "15.8.0"
+url = "https://downloads.sourceforge.net/project/arma/armadillo-15.8.0.tar.xz"
+sha256 = "84cba6695fa523a7bf9d46bd20d000c4d4f108fbdc15ba45c294d507f5def880"
+# LAPACK comes from the openblas recipe (macOS uses Apple's Accelerate).
+cmake-args = ["-DSTATIC_LIB=ON", "-DBUILD_SMOKE_TEST=OFF", "-DOPENBLAS_PROVIDES_LAPACK=ON", "-DALLOW_FLEXIBLAS_LINUX=OFF"]
+dependencies = { openblas = "^0.3" }
+
+[version.macos]
+without = ["openblas"]

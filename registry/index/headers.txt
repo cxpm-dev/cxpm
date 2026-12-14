@@ -11,6 +11,7 @@ absl/ abseil
 angelscript.h angelscript
 argh.h argh
 argparse/ argparse
+armadillo armadillo
 asio.hpp asio
 asio/ asio
 benchmark/ benchmark
@@ -23,6 +24,7 @@ BulletCollision/ bullet3
 BulletDynamics/ bullet3
 LinearMath/ bullet3
 catch2/ catch2
+cblas.h openblas
 cereal/ cereal
 cglm/ cglm
 cjson/ cjson
@@ -72,6 +74,7 @@ jansson.h jansson
 json/ jsoncpp
 leveldb/ leveldb
 libdeflate.h libdeflate
+lapacke.h openblas
 lzma.h liblzma
 sndfile.h libsndfile
 sndfile.hh libsndfile
@@ -121,6 +124,7 @@ recastnavigation/ recastnavigation
 tsl/robin_map.h robin-map
 tsl/robin_set.h robin-map
 SDL3/ sdl3
+SFML/ sfml
 simdjson.h simdjson
 simdutf.h simdutf
 sol/ sol2

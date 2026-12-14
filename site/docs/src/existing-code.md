@@ -18,6 +18,10 @@ cxpm builds the code it finds, and the libraries it uses come from its
 gets fmt (see the [library list](library-list.md)). Nothing is written into
 the folder except `build/`.
 
+Code written for an older version of a library gets that version: SFML 2
+code (`window.pollEvent(event)`) gets SFML 2.6, not SFML 3. So does a
+`CMakeLists.txt` with `find_package(SFML 2.6 ...)`.
+
 ## Save the settings
 
 To keep the settings (or change them), run `cxpm init` in the folder:
@@ -44,6 +48,7 @@ files stay where they are. cxpm finds:
 |---|---|
 | `.cpp` files at the top, or in `src/` | the code to build |
 | `include/` (or `inc/`) | header folder (`-Iinclude`) |
+| the folder an `#include "menus/Menu.h"` points into (`src/`, `Libraries/include`) | header folder |
 | `libs/`, `lib/`, `external/`, ... with `include/` folders or headers | header folders |
 | `.cpp` and `.c` files there (Dear ImGui, glad's `src/glad.c`) | built with your code |
 | library files there (`.a` with MinGW, `.lib` with clang; `.a` or `.so` on Linux, `.a` or `.dylib` on macOS) | libraries to link |
@@ -95,9 +100,17 @@ Linux version of a file builds on both:
 
 ## System libraries
 
-On Windows, cxpm adds the system libraries your `#include`s need (for example
-`winsock2.h` needs `ws2_32`, `GL/gl.h` needs `opengl32`). They're skipped on
-other systems, so the same `cxpm.toml` works everywhere.
+cxpm adds the system libraries your `#include`s need: on Windows `winsock2.h`
+needs `ws2_32` and `GL/gl.h` needs `opengl32`; on Linux `GL/gl.h` needs `GL`,
+`GL/glu.h` `GLU` and `GL/glut.h` `glut`. Each system's names are skipped on the
+others, so the same `cxpm.toml` works everywhere.
+
+On Linux, OpenGL's headers come from the system's packages. If one is missing,
+the build fails and cxpm says what to install, for example:
+
+```
+hint: this code uses GL/glu.h, which comes from your system, not a library cxpm downloads: sudo apt install libglu1-mesa-dev
+```
 
 If linking still fails with `undefined reference to` a Windows or OpenGL function,
 add the system library to `link`, the way you'd write `-l...`:
