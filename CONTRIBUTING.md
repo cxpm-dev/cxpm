@@ -8,7 +8,7 @@ Rust developers, and people working with AI tools.
 - **Report a bug.** Include the `cxpm.toml`, the command you ran, the full
   output, your OS, and your compiler version (`c++ --version`).
 - **Suggest a feature.** Open an issue and describe the problem first, then
-  your proposed solution. Check [`docs/PLAN.md`](docs/PLAN.md) to see where it fits.
+  your proposed solution. We will tell you where it fits.
 - **Send a pull request.** For anything bigger than a small fix, open an issue
   first so we can agree on the approach before you spend time on it.
 
