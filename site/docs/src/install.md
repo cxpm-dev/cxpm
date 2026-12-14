@@ -35,6 +35,23 @@ Run the command it prints, and you're ready. Tools marked `optional` are only
 for one extra feature; you can skip them. To update cxpm later, run the
 install command again.
 
+## With a package manager
+
+**Homebrew** (macOS and Linux), also installs CMake and Ninja:
+
+```sh
+brew install cxpm-dev/tap/cxpm
+```
+
+**Scoop** (Windows):
+
+```powershell
+scoop bucket add cxpm https://github.com/cxpm-dev/scoop-bucket
+scoop install cxpm
+```
+
+Update with `brew upgrade cxpm` or `scoop update cxpm`.
+
 ## Installing a compiler yourself
 
 **Windows**, either of these:

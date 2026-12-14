@@ -35,6 +35,9 @@ irm https://cxpm.dev/install.ps1 | iex
 curl -fsSL https://cxpm.dev/install.sh | sh
 ```
 
+Or with [Homebrew or Scoop](https://cxpm.dev/docs/install.html#with-a-package-manager):
+`brew install cxpm-dev/tap/cxpm`.
+
 Then open a new terminal and run `cxpm doctor`: it checks your setup and prints
 the command that installs anything missing.
 
