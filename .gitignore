@@ -1,3 +1,7 @@
 /target/
 *.snap.new
 /site/docs/src/library-list.md
+
+# Private planning notes (kept locally, not published)
+/docs/PLAN.md
+/CLAUDE.md
