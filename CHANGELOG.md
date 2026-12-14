@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-14)
+
+The first stable version: from now on, `cxpm.toml` and `cxpm.lock` stay
+readable by every 1.x version ([stability](https://cxpm.dev/docs/stability.html)).
 
 ### New
 

@@ -14,11 +14,12 @@ ever want to leave, `cxpm export cmake` writes a normal `CMakeLists.txt`
 ([switch to plain CMake](https://cxpm.dev/docs/leave.html)).
 
 Works on Linux, macOS and Windows (MinGW or LLVM clang), with
-[129 libraries](https://cxpm.dev/docs/library-list.html) you can add by name,
+[133 libraries](https://cxpm.dev/docs/library-list.html) you can add by name,
 and almost any other library from GitHub.
 
-> **Public beta (0.9).** It's young: [try it](https://cxpm.dev/docs/try-it.html)
-> and tell us what breaks.
+> **1.0:** your `cxpm.toml` and `cxpm.lock` keep working with every 1.x version
+> ([stability](https://cxpm.dev/docs/stability.html)). Something broke?
+> [Tell us](https://github.com/cxpm-dev/cxpm/issues).
 
 ## Install
 

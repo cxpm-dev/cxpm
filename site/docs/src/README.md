@@ -27,5 +27,6 @@ Works on Linux, macOS and Windows (MinGW or LLVM clang).
 | fix an error | [Troubleshooting](troubleshooting.md) |
 | see every command | [Commands](commands.md) |
 
-> **Public beta (0.9).** It's young: [try it](try-it.md) and tell us what
-> breaks.
+> **1.0:** your `cxpm.toml` and `cxpm.lock` keep working with every 1.x
+> version ([stability](stability.md)). Something broke?
+> [Tell us](https://github.com/cxpm-dev/cxpm/issues).
