@@ -363,7 +363,7 @@ fn prepare(
             let package = registry
                 .get(name)
                 .filter(|_| from_registry)
-                .and_then(|p| Some((p.cmake_find()?, p.cmake_targets.clone())));
+                .and_then(|p| Some((p.cmake_find(release)?, p.cmake_targets.clone())));
             let probed = match package {
                 Some((package, targets)) => {
                     match cmake_usage(project, &prefix, &deps.cmake_prefixes, &package, &targets) {
@@ -803,8 +803,66 @@ fn build_cmake_dep(
     if cfg!(windows) && !project.cfg.mingw {
         plain_lib_names(&prefix.join("lib"));
     }
+    create_missing_include_dirs(&prefix);
+    if cfg!(target_os = "macos") {
+        frameworks_beside_lib(&prefix);
+    }
     fs::write(&done, "")?;
     Ok(prefix)
+}
+
+/// Include folders a package's CMake files name that its install left out
+/// (SFML 3's bundled HarfBuzz): created empty, since CMake refuses a package
+/// that names a missing folder.
+fn create_missing_include_dirs(prefix: &Path) {
+    fn cmake_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                cmake_files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "cmake") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for dir in ["lib/cmake", "lib64/cmake", "share/cmake"] {
+        cmake_files(&prefix.join(dir), &mut files);
+    }
+    const MARK: &str = "${_IMPORT_PREFIX}/include/";
+    for file in files {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        for (at, _) in text.match_indices(MARK) {
+            let rest = &text[at + MARK.len()..];
+            let end = rest
+                .find(|c: char| matches!(c, ';' | '"' | ')' | '>' | '$') || c.is_whitespace())
+                .unwrap_or(rest.len());
+            let folder = rest[..end].trim_end_matches('/');
+            if !folder.is_empty() && !folder.split('/').any(|p| p == "..") {
+                let _ = fs::create_dir_all(prefix.join("include").join(folder));
+            }
+        }
+    }
+}
+
+/// macOS: frameworks a package installed into `lib/` (SFML 2's OpenAL), which
+/// programs look for in `@rpath/../Frameworks`: `Frameworks` points at `lib`.
+fn frameworks_beside_lib(prefix: &Path) {
+    let lib = prefix.join("lib");
+    let has_framework = fs::read_dir(&lib)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.path().extension().is_some_and(|x| x == "framework"));
+    let frameworks = prefix.join("Frameworks");
+    #[cfg(unix)]
+    if has_framework && !frameworks.exists() {
+        let _ = std::os::unix::fs::symlink("lib", &frameworks);
+    }
+    #[cfg(not(unix))]
+    let _ = (has_framework, frameworks);
 }
 
 /// Windows (Visual Studio libraries): static libraries named `X-static.lib`
@@ -843,8 +901,48 @@ fn compiler_id(cxx: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Prebuilt, normalize, read_usage, write_usage};
+    use super::{Prebuilt, create_missing_include_dirs, normalize, read_usage, write_usage};
+    use std::fs;
     use std::path::{Path, PathBuf};
+
+    #[cfg(unix)]
+    #[test]
+    fn frameworks_in_lib_are_found_beside_it() {
+        use super::frameworks_beside_lib;
+        let t = tempfile::tempdir().unwrap();
+        let prefix = t.path();
+        fs::create_dir_all(prefix.join("lib/OpenAL.framework/Versions/A")).unwrap();
+        frameworks_beside_lib(prefix);
+        assert!(
+            prefix
+                .join("Frameworks/OpenAL.framework/Versions/A")
+                .is_dir()
+        );
+        // Nothing to do without frameworks.
+        let t = tempfile::tempdir().unwrap();
+        fs::create_dir_all(t.path().join("lib")).unwrap();
+        frameworks_beside_lib(t.path());
+        assert!(!t.path().join("Frameworks").exists());
+    }
+
+    #[test]
+    fn include_folders_a_package_names_are_created() {
+        let t = tempfile::tempdir().unwrap();
+        let prefix = t.path();
+        let cmake = prefix.join("lib/cmake/SFML");
+        fs::create_dir_all(&cmake).unwrap();
+        fs::create_dir_all(prefix.join("include/freetype2")).unwrap();
+        fs::write(
+            cmake.join("SFMLStaticTargets.cmake"),
+            "set_target_properties(freetype PROPERTIES\n  INTERFACE_INCLUDE_DIRECTORIES \
+             \"${_IMPORT_PREFIX}/include/freetype2;${_IMPORT_PREFIX}/include/harfbuzz\"\n)\n\
+             # ${_IMPORT_PREFIX}/include/../escape\n",
+        )
+        .unwrap();
+        create_missing_include_dirs(prefix);
+        assert!(prefix.join("include/harfbuzz").is_dir());
+        assert!(!prefix.join("escape").exists());
+    }
 
     #[test]
     fn usage_cache_round_trips() {

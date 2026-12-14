@@ -4,6 +4,7 @@ name: Real repos
 # setup: how often "clone and cxpm run" works. Started by hand:
 #   gh workflow run repos.yml
 #   gh workflow run repos.yml -f repos="antirez/kilo ssloy/tinyrenderer"
+#   gh workflow run repos.yml -f list=scripts/beginner-repos.txt
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +12,10 @@ on:
         description: Space-separated owner/name (empty = scripts/repos.txt)
         required: false
         default: ""
+      list:
+        description: The list to read when repos is empty
+        required: false
+        default: scripts/repos.txt
 
 env:
   CARGO_TERM_COLOR: always
@@ -78,4 +83,4 @@ jobs:
         run: |
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-      - run: scripts/check-repos.sh ${{ inputs.repos }}
+      - run: scripts/check-repos.sh --list "${{ inputs.list }}" ${{ inputs.repos }}

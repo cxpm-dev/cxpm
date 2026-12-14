@@ -59,11 +59,21 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
         let includes = crate::existing::external_includes(&dir, found);
         libraries = crate::existing::libraries(&registry, &includes);
-        if cfg!(windows) {
-            for lib in crate::links::windows_libs_for(&includes) {
-                if !found.link.contains(&lib) {
-                    found.link.push(lib);
-                }
+        crate::existing::older_versions_for_code(&dir, &registry, &mut libraries);
+        // After the libraries: the folders it adds may hold copies of their headers.
+        crate::existing::add_include_roots(&dir, found, |i| {
+            registry.package_for_include(i).is_some()
+        });
+        let system = if cfg!(windows) {
+            crate::links::windows_libs_for(&includes)
+        } else if cfg!(target_os = "linux") {
+            crate::links::linux_libs_for(&includes)
+        } else {
+            Vec::new()
+        };
+        for lib in system {
+            if !found.link.contains(&lib) {
+                found.link.push(lib);
             }
         }
         for (lib, version) in &libraries {
