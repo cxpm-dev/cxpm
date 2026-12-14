@@ -1,4 +1,4 @@
-# Try the beta
+# Test cxpm in 15 minutes
 
 Thanks for testing! It takes about 15 minutes. Whatever breaks or confuses
 you is exactly what we want to hear.

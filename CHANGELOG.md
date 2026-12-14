@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-14)
+
+The first stable version: from now on, `cxpm.toml` and `cxpm.lock` stay
+readable by every 1.x version ([stability](https://cxpm.dev/docs/stability.html)).
 
 ### New
 
@@ -13,6 +16,9 @@
   included: solvers and inverses work without installing anything.
 - **OpenBLAS** (`cxpm add openblas`: 0.3.34): BLAS and LAPACK, no Fortran
   compiler needed.
+- **GLU and GLUT need no setup:** code with `#include <GL/glu.h>` or
+  `<GL/glut.h>` uses your system's copy if it has one, and otherwise the new
+  `glu` (Mesa GLU 9.0.3) and `freeglut` (3.8.0) libraries.
 - **SFML** (`cxpm add sfml`: SFML 3.1). Code written for SFML 2 gets SFML 2.6:
   a `find_package(SFML 2.6 ...)`, or SFML 2's event loop in code without a
   build file.
@@ -31,6 +37,21 @@ setup, picked before trying any (`scripts/beginner-repos.txt`).
   package to install.
 - Libraries whose installed CMake package names include folders it didn't
   install (SFML 3), or puts macOS frameworks in `lib/` (SFML 2), work.
+- C written for older compilers (`return 1;` in a `void` function, mixed
+  pointer types, calling undeclared functions) builds with warnings instead of
+  the errors GCC 14 and clang 16 give, also in a project's own CMake build.
+- A repo's copy of a library's headers without a library file for your system
+  (SDL's Windows download, on Linux) no longer hides the registry's library.
+- A Makefile that also starts the program (`./main` after compiling) no longer
+  keeps the build waiting: cxpm builds the code directly.
+- SDL2 programs with `int main()` build on Windows (SDL no longer renames
+  `main` there, and SDL2main isn't linked).
+- GLM 1.0's experimental headers (`glm/gtx/...`) work, as in GLM 0.9.
+- CMake packages that use another package without loading it (freeglut's
+  `OpenGL::GL`) work, with cxpm and in `cxpm export cmake`.
+- `cxpm export cmake` also finds the libraries cxpm compiles itself that a
+  dependency needs (GLU, for freeglut).
+- Code using GLEW's header gets GLU too (the header includes `GL/glu.h`).
 
 ## 0.9.6 (2026-12-13)
 

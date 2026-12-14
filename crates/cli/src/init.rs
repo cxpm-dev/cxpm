@@ -57,7 +57,15 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         // Libraries its #includes name (`raylib.h` -> raylib), and on
         // Windows the system libraries (`winsock2.h` -> ws2_32).
         let registry = crate::deps::registry(crate::deps::Refresh::IfOld)?;
-        let includes = crate::existing::external_includes(&dir, found);
+        crate::existing::drop_headers_without_libraries(&dir, found, |i| {
+            registry.package_for_include(i).is_some()
+        });
+        let all = crate::existing::external_includes(&dir, found);
+        let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
+        let toolchain = crate::existing::Toolchain::current(&cxx);
+        let (includes, system_includes) = crate::existing::split_system_first(&all, |h| {
+            crate::existing::system_has(&registry, &cxx, toolchain, h)
+        });
         libraries = crate::existing::libraries(&registry, &includes);
         crate::existing::older_versions_for_code(&dir, &registry, &mut libraries);
         // After the libraries: the folders it adds may hold copies of their headers.
@@ -65,9 +73,9 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
             registry.package_for_include(i).is_some()
         });
         let system = if cfg!(windows) {
-            crate::links::windows_libs_for(&includes)
+            crate::links::windows_libs_for(&system_includes)
         } else if cfg!(target_os = "linux") {
-            crate::links::linux_libs_for(&includes)
+            crate::links::linux_libs_for(&system_includes)
         } else {
             Vec::new()
         };

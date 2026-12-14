@@ -69,6 +69,16 @@ impl Toolchain {
         }
     }
 
+    /// Recipe platform names (`[version.<name>]`) for this toolchain.
+    pub fn platforms(self) -> &'static [&'static str] {
+        match self {
+            Toolchain::Mingw => &["windows", "mingw"],
+            Toolchain::Msvc => &["windows", "msvc"],
+            Toolchain::Linux => &["linux"],
+            Toolchain::Macos => &["macos"],
+        }
+    }
+
     fn links(self, file: &str) -> bool {
         let lower = file.to_ascii_lowercase();
         match self {
@@ -392,6 +402,39 @@ pub fn external_includes(dir: &Path, found: &Existing) -> Vec<String> {
     out
 }
 
+/// Drops vendor include folders (`external/include`) that only hold copies
+/// of registry libraries' headers, when no library file came along that this
+/// compiler can link (a Windows SDL download, built on Linux): the registry's
+/// library is used instead. With linkable files, the repo's headers and
+/// libraries stay together.
+pub fn drop_headers_without_libraries(
+    dir: &Path,
+    found: &mut Existing,
+    known: impl Fn(&str) -> bool,
+) {
+    if !found.link.is_empty() {
+        return;
+    }
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    let includes: Vec<String> = files
+        .iter()
+        .filter_map(|f| read_code(f))
+        .flat_map(|text| text.lines().filter_map(include_of).collect::<Vec<_>>())
+        .collect();
+    found.include.retain(|folder| {
+        let first = folder.split('/').next().unwrap_or("").to_ascii_lowercase();
+        if !VENDOR_DIRS.contains(&first.as_str()) {
+            return true;
+        }
+        let here: Vec<&String> = includes
+            .iter()
+            .filter(|i| dir.join(folder).join(i).is_file())
+            .collect();
+        here.is_empty() || !here.iter().all(|i| known(i))
+    });
+}
+
 /// Folders an `#include "dir/file.h"` in the project's code needs on the
 /// include path, found where that path exists in the repo (`src/` for
 /// `menus/MainMenu.h`, `Libraries/include` for `glad/glad.h`). Includes the
@@ -652,14 +695,6 @@ const POSIX_ONLY: &[&str] = &[
 /// (header, apt, dnf, pacman package).
 const LINUX_SYSTEM_HEADERS: &[(&str, &str, &str, &str)] = &[
     ("GL/gl.h", "libgl-dev", "mesa-libGL-devel", "mesa"),
-    ("GL/glu.h", "libglu1-mesa-dev", "mesa-libGLU-devel", "glu"),
-    ("GL/glut.h", "freeglut3-dev", "freeglut-devel", "freeglut"),
-    (
-        "GL/freeglut.h",
-        "freeglut3-dev",
-        "freeglut-devel",
-        "freeglut",
-    ),
     ("GL/glew.h", "libglew-dev", "glew-devel", "glew"),
 ];
 
@@ -811,6 +846,75 @@ fn resolve_ignoring_case(base: &Path, rel: &str) -> Option<std::path::PathBuf> {
     Some(at)
 }
 
+/// Headers the system often has already (GLU, GLUT): its copy is used when
+/// the compiler finds one, and otherwise the registry's library, so there's
+/// nothing to install either way. A cxpm.toml that names the registry
+/// library always gets that one.
+const SYSTEM_FIRST: &[&str] = &["GL/glu.h", "GL/glut.h", "GL/freeglut.h"];
+
+/// `includes` split in two: those to look up in the registry, and those to
+/// look up as system libraries. A [`SYSTEM_FIRST`] header goes to one side,
+/// depending on `on_system`; every other include goes to both.
+pub fn split_system_first(
+    includes: &[String],
+    on_system: impl Fn(&str) -> bool,
+) -> (Vec<String>, Vec<String>) {
+    let (mut registry, mut system) = (Vec::new(), Vec::new());
+    // These headers include GL/glu.h themselves.
+    let needs_glu = ["GL/glew.h", "GL/glut.h", "GL/freeglut.h"];
+    let glu = String::from("GL/glu.h");
+    let implied = (includes.iter().any(|i| needs_glu.contains(&i.as_str()))
+        && !includes.contains(&glu))
+    .then_some(&glu);
+    for include in includes.iter().chain(implied) {
+        if !SYSTEM_FIRST.contains(&include.as_str()) {
+            registry.push(include.clone());
+            system.push(include.clone());
+        } else if on_system(include) {
+            system.push(include.clone());
+        } else {
+            registry.push(include.clone());
+        }
+    }
+    (registry, system)
+}
+
+/// Whether a [`SYSTEM_FIRST`] header is left to the system: the compiler
+/// finds it, or the registry's library for it doesn't build here (GLU on
+/// macOS, which has its own as `OpenGL/glu.h`).
+pub fn system_has(
+    registry: &cxpm_registry::Registry,
+    cxx: &str,
+    toolchain: Toolchain,
+    header: &str,
+) -> bool {
+    let unsupported = registry
+        .package_for_include(header)
+        .and_then(|name| registry.get(name))
+        .and_then(|p| p.release(&p.latest()?))
+        .is_some_and(|r| r.unsupported_on(toolchain.platforms()).is_some());
+    unsupported || compiler_finds(cxx, header)
+}
+
+/// Whether the compiler finds `<header>` without help (the system's GLU).
+pub fn compiler_finds(cxx: &str, header: &str) -> bool {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let Ok(mut child) = Command::new(cxx)
+        .args(["-x", "c++", "-E", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = writeln!(stdin, "#include <{header}>");
+    }
+    child.wait().is_ok_and(|s| s.success())
+}
+
 /// Registry libraries (name, newest version) behind `includes`.
 pub fn libraries(registry: &cxpm_registry::Registry, includes: &[String]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -892,6 +996,7 @@ pub type Implicit = (cxpm_manifest::Manifest, Existing, Vec<(String, String)>);
 /// plus the registry libraries its includes name. `None` without code.
 pub fn implicit_manifest(
     dir: &Path,
+    cxx: &str,
     toolchain: Toolchain,
     registry: impl FnOnce() -> anyhow::Result<cxpm_registry::Registry>,
 ) -> anyhow::Result<Option<Implicit>> {
@@ -900,8 +1005,13 @@ pub fn implicit_manifest(
         return Ok(None);
     };
     let registry = registry()?;
+    drop_headers_without_libraries(dir, &mut found, |i| {
+        registry.package_for_include(i).is_some()
+    });
     // Libraries first: the folders added next may hold copies of their headers.
-    let includes = external_includes(dir, &found);
+    let all = external_includes(dir, &found);
+    let (includes, system_includes) =
+        split_system_first(&all, |h| system_has(&registry, cxx, toolchain, h));
     let mut libs = libraries(&registry, &includes);
     older_versions_for_code(dir, &registry, &mut libs);
     add_include_roots(dir, &mut found, |i| {
@@ -909,7 +1019,7 @@ pub fn implicit_manifest(
     });
     let system = match toolchain {
         Toolchain::Mingw | Toolchain::Msvc => crate::links::windows_libs_for(&includes),
-        Toolchain::Linux => crate::links::linux_libs_for(&includes),
+        Toolchain::Linux => crate::links::linux_libs_for(&system_includes),
         Toolchain::Macos => Vec::new(),
     };
     for lib in system {
@@ -1118,6 +1228,34 @@ mod tests {
             e.include,
             ["libs/glad/include", "libs/glfw/include", "libs/imgui"]
         );
+    }
+
+    #[test]
+    fn copied_headers_without_a_library_give_way_to_the_registry() {
+        // SDL's Windows download in a repo, built where its files don't link.
+        let t = tree(&[
+            "main.cpp",
+            "external/include/SDL.h",
+            "external/lib/x64/SDL2.lib",
+        ]);
+        fs::write(t.path().join("main.cpp"), "#include \"SDL.h\"\n").unwrap();
+        let mut e = detect(t.path(), Toolchain::Linux).unwrap();
+        assert_eq!(e.include, ["external/include"]);
+        assert!(external_includes(t.path(), &e).is_empty());
+        drop_headers_without_libraries(t.path(), &mut e, |i| i == "SDL.h");
+        assert!(e.include.is_empty());
+        assert_eq!(external_includes(t.path(), &e), ["SDL.h"]);
+
+        // A header the registry doesn't know keeps its folder.
+        let mut e = detect(t.path(), Toolchain::Linux).unwrap();
+        drop_headers_without_libraries(t.path(), &mut e, |_| false);
+        assert_eq!(e.include, ["external/include"]);
+
+        // With a library this compiler links, the repo's copy is used.
+        let mut e = detect(t.path(), Toolchain::Msvc).unwrap();
+        assert!(!e.link.is_empty(), "{e:?}");
+        drop_headers_without_libraries(t.path(), &mut e, |i| i == "SDL.h");
+        assert_eq!(e.include, ["external/include"]);
     }
 
     #[test]
@@ -1397,21 +1535,66 @@ mod tests {
     #[test]
     fn linux_system_headers_name_their_package() {
         use crate::doctor::Manager;
-        let hint = system_header_hint(&["GL/glu.h", "GL/gl.h"], Some(Manager::Apt)).unwrap();
+        let hint = system_header_hint(&["GL/glew.h", "GL/gl.h"], Some(Manager::Apt)).unwrap();
         assert_eq!(
             hint,
-            "this code uses GL/gl.h, GL/glu.h, which come from your system, not a library cxpm \
-             downloads: sudo apt install libgl-dev libglu1-mesa-dev"
+            "this code uses GL/gl.h, GL/glew.h, which come from your system, not a library cxpm \
+             downloads: sudo apt install libgl-dev libglew-dev"
         );
-        // As on the "Use your existing code" page.
-        assert_eq!(
-            system_header_hint(&["GL/glu.h"], Some(Manager::Apt)).unwrap(),
-            "this code uses GL/glu.h, which comes from your system, not a library cxpm \
-             downloads: sudo apt install libglu1-mesa-dev"
-        );
-        let arch = system_header_hint(&["GL/glut.h"], Some(Manager::Pacman)).unwrap();
-        assert!(arch.ends_with("sudo pacman -S --needed freeglut"), "{arch}");
+        let arch = system_header_hint(&["GL/glew.h"], Some(Manager::Pacman)).unwrap();
+        assert!(arch.ends_with("sudo pacman -S --needed glew"), "{arch}");
+        // GLU and GLUT come from the registry when the system lacks them.
+        assert!(system_header_hint(&["GL/glu.h", "GL/glut.h"], Some(Manager::Apt)).is_none());
         assert!(system_header_hint(&["vector"], Some(Manager::Apt)).is_none());
+    }
+
+    #[test]
+    fn system_first_headers_go_to_one_side() {
+        let includes: Vec<String> = ["GL/gl.h", "GL/glu.h", "GL/glut.h", "raylib.h"]
+            .map(String::from)
+            .to_vec();
+        // The system has GLU but not GLUT.
+        let (registry, system) = split_system_first(&includes, |h| h == "GL/glu.h");
+        assert_eq!(registry, ["GL/gl.h", "GL/glut.h", "raylib.h"]);
+        assert_eq!(system, ["GL/gl.h", "GL/glu.h", "raylib.h"]);
+        assert_eq!(crate::links::linux_libs_for(&system), ["GL", "GLU"]);
+        // Nothing installed: both from the registry, no system GLU to link.
+        let (registry, system) = split_system_first(&includes, |_| false);
+        assert_eq!(registry, ["GL/gl.h", "GL/glu.h", "GL/glut.h", "raylib.h"]);
+        assert_eq!(crate::links::linux_libs_for(&system), ["GL"]);
+        // GLEW's header includes GL/glu.h: GLU comes along.
+        let glew = vec!["GL/glew.h".to_string()];
+        let (registry, _) = split_system_first(&glew, |_| false);
+        assert_eq!(registry, ["GL/glew.h", "GL/glu.h"]);
+        let (_, system) = split_system_first(&glew, |_| true);
+        assert_eq!(crate::links::linux_libs_for(&system), ["GLEW", "GLU"]);
+    }
+
+    #[test]
+    fn glu_stays_with_the_system_where_the_recipe_cannot_build() {
+        let registry = cxpm_registry::Registry::builtin();
+        // macOS: the glu recipe is unsupported, so GL/glu.h is the system's.
+        assert!(system_has(
+            &registry,
+            "no-such-compiler-cxpm",
+            Toolchain::Macos,
+            "GL/glu.h"
+        ));
+        // Linux, without a compiler that finds it: the registry's glu.
+        assert!(!system_has(
+            &registry,
+            "no-such-compiler-cxpm",
+            Toolchain::Linux,
+            "GL/glu.h"
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_compiler_is_asked_for_headers() {
+        assert!(compiler_finds("c++", "vector"));
+        assert!(!compiler_finds("c++", "cxpm/no-such-header.h"));
+        assert!(!compiler_finds("no-such-compiler-cxpm", "vector"));
     }
 
     #[test]

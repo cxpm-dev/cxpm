@@ -199,6 +199,7 @@ mod tests {
         Plan {
             cxx: "c++".into(),
             cc: "cc".into(),
+            c_only: vec![],
             build_dir: "build/debug".into(),
             flags: Flags {
                 cflags: vec!["-std=c++20".into(), "-O0".into(), "-g".into()],
@@ -233,6 +234,28 @@ mod tests {
     #[test]
     fn lib_and_bin() {
         insta::assert_snapshot!(generate(&sample_plan()));
+    }
+
+    #[test]
+    fn c_only_flags_reach_c_sources_alone() {
+        let mut p = sample_plan();
+        p.targets[0].sources.push("lib/old.c".into());
+        p.c_only = crate::old_c_flags(false);
+        let ninja = generate(&p);
+        assert!(
+            ninja.contains("c_cflags = -O0 -g -fpermissive\n"),
+            "{ninja}"
+        );
+        assert!(ninja.contains("cflags = -std=c++20 -O0 -g\n"), "{ninja}");
+    }
+
+    #[test]
+    fn old_c_flags_per_compiler() {
+        assert_eq!(crate::old_c_flags(false), ["-fpermissive"]);
+        let clang = crate::old_c_flags(true);
+        assert_eq!(clang[0], "-Wno-unknown-warning-option");
+        assert!(clang.contains(&"-Wno-error=return-mismatch".to_string()));
+        assert!(!clang.contains(&"-fpermissive".to_string()));
     }
 
     #[test]

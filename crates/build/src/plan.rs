@@ -64,6 +64,8 @@ pub struct Plan {
     pub cxx: String,
     /// The C compiler, for `.c` sources (see [`c_compiler`]).
     pub cc: String,
+    /// Extra flags for C sources only (see [`old_c_flags`]).
+    pub c_only: Vec<String>,
     pub build_dir: PathBuf,
     pub flags: Flags,
     pub targets: Vec<PlannedTarget>,
@@ -125,6 +127,27 @@ impl PlannedTarget {
     }
 }
 
+/// Flags that keep C code written for older compilers building. GCC 14 and
+/// clang 16 turned some old C into errors (`return 1;` in a void function,
+/// calls to undeclared functions, mixed pointer types); these make them
+/// warnings again. GCC takes `-fpermissive` (older GCC only warns that it's
+/// for C++); clang ignores that and needs each one named.
+pub fn old_c_flags(clang: bool) -> Vec<String> {
+    let flags: &[&str] = if clang {
+        &[
+            "-Wno-unknown-warning-option",
+            "-Wno-error=incompatible-pointer-types",
+            "-Wno-error=int-conversion",
+            "-Wno-error=implicit-function-declaration",
+            "-Wno-error=implicit-int",
+            "-Wno-error=return-mismatch",
+        ]
+    } else {
+        &["-fpermissive"]
+    };
+    flags.iter().map(|f| f.to_string()).collect()
+}
+
 /// The C compiler that goes with a C++ compiler: `clang++` -> `clang`,
 /// `g++-14` -> `gcc-14`, `c++` -> `cc`. Callers let `$CC` override it.
 pub fn c_compiler(cxx: &str) -> String {
@@ -156,6 +179,7 @@ impl Plan {
             .cflags
             .iter()
             .filter(|f| !f.starts_with("-std=c++") && !f.starts_with("-std=gnu++"))
+            .chain(&self.c_only)
             .cloned()
             .collect()
     }
@@ -276,6 +300,7 @@ pub fn plan(
     Ok(Plan {
         cxx: cxx.to_string(),
         cc: c_compiler(cxx),
+        c_only: Vec::new(),
         build_dir,
         flags: {
             let mut f = native::translate(cfg);

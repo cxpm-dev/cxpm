@@ -148,6 +148,8 @@ pacman = "libx11 wayland"
   cxpm versions. A recipe that uses a field older versions don't know is
   skipped by them (they keep the copy built into them), so add new fields only
   where needed.
+- A recipe that needs a newer cxpm (a fix it relies on) says so with
+  `cxpm = "1.0.0"` at the top: older versions skip it.
 
 ## Architecture rules
 

@@ -15,8 +15,12 @@
     debug info) and installed into the cache. For registry libraries, cxpm then
     asks CMake how to use it: it configures a tiny project that links the
     recipe's targets and reads the include folders, defines and link line from
-    what CMake generated (cached next to the library). Other libraries are used
-    through their pkg-config file, or else the files they installed;
+    what CMake generated (cached next to the library). Packages whose targets
+    link another package's (`OpenGL::GL` in freeglut's) without loading it get
+    that package loaded too, there and in `cxpm export cmake`. A CMake library
+    that depends on a `sources` recipe (freeglut on GLU) gets its include
+    folders on `CMAKE_INCLUDE_PATH`. Other libraries are used through their
+    pkg-config file, or else the files they installed;
   - its recipe lists `sources` (libraries with no usable build system, like
     sqlite's amalgamation or imgui): compiled inside your build, like a cxpm
     library;

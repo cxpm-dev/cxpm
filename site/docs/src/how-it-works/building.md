@@ -45,6 +45,11 @@ of parts (abseil) stay under the command-line length limit.
   code with the libraries), links the DLL sanitizer runtime, and copies
   `clang_rt.asan_dynamic*.dll` next to your programs so they run from anywhere.
 - Your own code (not libraries) is compiled with `-Wall -Wextra`.
+- C files (yours, and a CMake project's through `CMAKE_C_FLAGS_INIT`) get
+  `-fpermissive` with GCC, or `-Wno-error=` for each of `incompatible-pointer-types`,
+  `int-conversion`, `implicit-function-declaration`, `implicit-int` and
+  `return-mismatch` with clang: GCC 14 and clang 16 made these old-C patterns
+  errors; they stay warnings.
 - CMake-backend projects get none of this: your `CMakeLists.txt` decides.
 
 ## Windows: two toolchains
@@ -90,6 +95,14 @@ continues. Sources of `path` dependencies aren't watched.
   apply to every program and test. On Windows, after a build, `.dll` files from
   each linked file's folder and a `bin/` folder next to it are copied next to
   the programs (only when changed).
+- Header folders inside vendor folders are dropped when no library files were
+  found to link and every header the code takes from them belongs to a
+  registry library (`external/include/SDL.h` from SDL's Windows download, on
+  Linux): the registry's library is used instead.
+- GLU and GLUT (`GL/glu.h`, `GL/glut.h`, `GL/freeglut.h`): cxpm asks the
+  compiler whether it finds the header (`c++ -E` of an `#include`). If it does,
+  the system's library is linked (`GLU`, `glut` + `GLU` on Linux); if not, the
+  registry's `glu` / `freeglut`.
 
 ## Folders without cxpm.toml
 
@@ -101,4 +114,6 @@ libraries for the `#include`s that aren't the project's own files.
 maps includes to libraries (an exact header, or a folder like `fmt/`; the
 longest match wins); it downloads with the recipes. The lockfile goes to
 `build/cxpm.lock`, so the newest versions are used until `cxpm init` pins them.
+A Makefile whose first target runs a program from its folder (`./main`
+after compiling) isn't used: `cxpm build` would wait on the program.
 ninja's own logs are kept in `build/<profile>/` too.

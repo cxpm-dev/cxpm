@@ -194,6 +194,13 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
 
     let mut plan = cxpm_build::plan(root, &specs, &prebuilt, &project.cfg, &project.cxx)?;
     plan.cc = project.cc.clone();
+    if plan
+        .targets
+        .iter()
+        .any(|t| t.sources.iter().any(|s| cxpm_build::is_c_source(s)))
+    {
+        plan.c_only = cxpm_build::old_c_flags(crate::project::is_clang(&plan.cc));
+    }
     if project.cfg.mingw {
         plan.flags
             .ldflags
@@ -354,6 +361,14 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
+    // C written for older compilers (a project's own, or a library it
+    // downloads itself) builds with warnings instead of errors. CMake's C
+    // compiler is $CC, or `cc`; `_INIT` keeps CMake's own defaults.
+    let cmake_cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    args.push(format!(
+        "-DCMAKE_C_FLAGS_INIT={}",
+        cxpm_build::old_c_flags(crate::project::is_clang(&cmake_cc)).join(" ")
+    ));
     // Vendored copies of GLFW (in many OpenGL tutorials) skip their example
     // and test programs; projects without GLFW ignore these.
     args.extend(

@@ -18,5 +18,5 @@ pub use native::{Flags, translate};
 pub use ninja::generate as generate_ninja;
 pub use plan::{
     Invocation, Plan, PlanError, PlannedTarget, Prebuilt, TargetKind, TargetSpec, c_compiler,
-    is_c_source, path_text, plan,
+    is_c_source, old_c_flags, path_text, plan,
 };

@@ -1,0 +1,36 @@
+name = "freeglut"
+cxpm = "1.0.0"
+description = "GLUT (GL/glut.h): windows, input and a main loop for OpenGL programs"
+homepage = "https://freeglut.sourceforge.net"
+cmake-package = "FreeGLUT"
+cmake-targets = ["FreeGLUT::freeglut_static"]
+cmake-find-args = ["CONFIG"]
+
+[system.linux]
+pkg-config = ["x11", "xi", "xrandr", "gl"]
+apt = "libx11-dev libxi-dev libxrandr-dev libgl-dev"
+dnf = "libX11-devel libXi-devel libXrandr-devel mesa-libGL-devel"
+pacman = "libx11 libxi libxrandr mesa"
+
+[[version]]
+version = "3.8.0"
+url = "https://github.com/freeglut/freeglut/releases/download/v3.8.0/freeglut-3.8.0.tar.gz"
+sha256 = "674dcaff25010e09e450aec458b8870d9e98c46f99538db457ab659b321d9989"
+cmake-args = ["-DFREEGLUT_BUILD_SHARED_LIBS=OFF", "-DFREEGLUT_BUILD_STATIC_LIBS=ON", "-DFREEGLUT_BUILD_DEMOS=OFF", "-DFREEGLUT_REPLACE_GLUT=ON"]
+# Its header includes GL/glu.h (Windows and macOS have GLU built in).
+dependencies = { glu = "^9" }
+
+[version.windows]
+without = ["glu"]
+# The static library, without the #pragma that asks for a library by name.
+defines = ["FREEGLUT_STATIC", "FREEGLUT_LIB_PRAGMAS=0"]
+
+[version.msvc]
+# Its resource file is Latin-1; llvm-rc reads it as such. Its own objects
+# would otherwise ask the linker for freeglut_static.lib (it's glut.lib).
+cmake-args = ["-DCMAKE_RC_FLAGS=/C 1252", "-DCMAKE_C_FLAGS=-DFREEGLUT_LIB_PRAGMAS=0"]
+
+[version.macos]
+without = ["glu"]
+# Cocoa instead of X11 (XQuartz).
+cmake-args = ["-DFREEGLUT_COCOA=ON"]

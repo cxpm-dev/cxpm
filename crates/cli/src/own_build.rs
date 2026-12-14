@@ -36,13 +36,34 @@ pub fn detect(dir: &Path) -> Option<OwnBuild> {
         None
     } else if has("nob.c") {
         Some(OwnBuild::Nob)
-    } else if has("Makefile") || has("makefile") || has("GNUmakefile") {
-        Some(OwnBuild::Make)
+    } else if let Some(file) = ["GNUmakefile", "makefile", "Makefile"]
+        .into_iter()
+        .find(|f| has(f))
+    {
+        // A default target that also starts the program (`./main` after the
+        // compile) would keep `cxpm build` waiting on it: build directly.
+        let text = fs::read_to_string(dir.join(file)).unwrap_or_default();
+        (!default_target_runs_program(&text)).then_some(OwnBuild::Make)
     } else if has("build.sh") && !cfg!(windows) {
         Some(OwnBuild::Script)
     } else {
         None
     }
+}
+
+/// Whether the Makefile's first target runs a program from its folder
+/// (`./main`, `./$(TARGET)`) in its recipe.
+fn default_target_runs_program(makefile: &str) -> bool {
+    let mut lines = makefile.lines();
+    let found = lines.by_ref().any(|l| {
+        let rule = l.split('#').next().unwrap_or("");
+        !l.starts_with(['\t', '.', ' ', '#']) && rule.contains(':') && !rule.contains('=')
+    });
+    found
+        && lines
+            .take_while(|l| l.starts_with('\t') || l.trim().is_empty())
+            .map(|l| l.trim().trim_start_matches(['@', '-']))
+            .any(|cmd| cmd.starts_with("./") || cmd.starts_with(".\\"))
 }
 
 /// Run the build in `dir`; its output goes straight to the terminal.
@@ -219,6 +240,32 @@ mod tests {
         assert_eq!(d(&["CMakeLists.txt", "Makefile"]), None);
         assert_eq!(d(&["configure", "Makefile"]), None);
         assert_eq!(d(&["main.cpp"]), None);
+    }
+
+    #[test]
+    fn makefiles_that_start_the_program_are_left_out() {
+        let runs = |text: &str| default_target_runs_program(text);
+        // Seen in beginner repos: compile, then start the game.
+        assert!(runs(
+            "TARGET = pd\n\nall:\n\tg++ main.cpp -o $(TARGET)\n\t./$(TARGET)"
+        ));
+        assert!(runs("run: \n\tgcc ./src/*.c -o main\n\t@./main\n"));
+        assert!(runs(
+            "CC := gcc\n# build\nall: main\n\t$(CC) main.c\n\t.\\main.exe\n"
+        ));
+        // Only the first target counts; `run` further down is fine.
+        assert!(!runs("all:\n\tcc main.c -o main\n\nrun: all\n\t./main\n"));
+        assert!(!runs(
+            "CFLAGS = -O2\nmain: main.c\n\tcc $(CFLAGS) main.c -o main\n"
+        ));
+        assert!(!runs(""));
+        let tmp = tree(&["main.c"]);
+        fs::write(
+            tmp.path().join("Makefile"),
+            "all:\n\tcc main.c -o main\n\t./main\n",
+        )
+        .unwrap();
+        assert_eq!(detect(tmp.path()), None);
     }
 
     #[test]

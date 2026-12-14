@@ -8,7 +8,7 @@
 - [Your first project](first-project.md)
 - [Use your existing code](existing-code.md)
 - [Switch to plain CMake](leave.md)
-- [Try the beta](try-it.md)
+- [Test cxpm in 15 minutes](try-it.md)
 
 # Guides
 

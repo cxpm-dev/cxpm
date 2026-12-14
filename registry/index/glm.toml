@@ -9,3 +9,14 @@ version = "1.0.1"
 url = "https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz"
 sha256 = "9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c"
 cmake-args = ["-DGLM_BUILD_TESTS=OFF"]
+
+# GLM 1.0 refuses its experimental headers (glm/gtx/...) unless asked; code
+# written for 0.9 uses them freely.
+[version.windows]
+defines = ["GLM_ENABLE_EXPERIMENTAL"]
+
+[version.macos]
+defines = ["GLM_ENABLE_EXPERIMENTAL"]
+
+[version.linux]
+defines = ["GLM_ENABLE_EXPERIMENTAL"]

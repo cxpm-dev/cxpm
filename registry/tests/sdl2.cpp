@@ -1,8 +1,8 @@
 // sdl2: initialize SDL and print its version.
 #include <SDL2/SDL.h>
 #include <iostream>
-// SDL's usual main (SDL2main runs it on Windows): it must return a value.
-int main(int, char*[]) {
+// `int main()`, as beginners write it: needs SDL_MAIN_HANDLED on Windows.
+int main() {
     if (SDL_Init(0) != 0) return 1;
     SDL_version v;
     SDL_GetVersion(&v);

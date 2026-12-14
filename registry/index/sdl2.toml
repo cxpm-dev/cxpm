@@ -2,6 +2,9 @@ name = "sdl2"
 description = "SDL2: windows, input, audio and graphics for games (the version most tutorials use)"
 homepage = "https://libsdl.org"
 cmake-package = "SDL2"
+# Not SDL2main: with SDL_MAIN_HANDLED (Windows) programs keep their own main,
+# and on MinGW it would ask for WinMain.
+cmake-targets = ["SDL2::SDL2-static"]
 
 # Optional: without these SDL still builds, but without X11/Wayland windows.
 [system.linux]
@@ -15,6 +18,11 @@ version = "2.32.10"
 url = "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz"
 sha256 = "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
 cmake-args = ["-DSDL_SHARED=OFF", "-DSDL_STATIC=ON", "-DSDL_TEST=OFF", "-DSDL2_DISABLE_INSTALL=OFF"]
+
+# SDL renames main() to SDL_main() on Windows, which breaks `int main()`
+# (C: conflicting types). Desktop Windows doesn't need its wrapper.
+[version.windows]
+defines = ["SDL_MAIN_HANDLED"]
 
 [version.msvc]
 # SDL2's SDL_endian.h defines _m_prefetch, a built-in in current clang; its
