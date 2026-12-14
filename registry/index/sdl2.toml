@@ -2,6 +2,9 @@ name = "sdl2"
 description = "SDL2: windows, input, audio and graphics for games (the version most tutorials use)"
 homepage = "https://libsdl.org"
 cmake-package = "SDL2"
+# Not SDL2main: with SDL_MAIN_HANDLED (Windows) programs keep their own main,
+# and on MinGW it would ask for WinMain.
+cmake-targets = ["SDL2::SDL2-static"]
 
 # Optional: without these SDL still builds, but without X11/Wayland windows.
 [system.linux]

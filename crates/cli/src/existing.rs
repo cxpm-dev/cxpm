@@ -850,7 +850,13 @@ pub fn split_system_first(
     on_system: impl Fn(&str) -> bool,
 ) -> (Vec<String>, Vec<String>) {
     let (mut registry, mut system) = (Vec::new(), Vec::new());
-    for include in includes {
+    // These headers include GL/glu.h themselves.
+    let needs_glu = ["GL/glew.h", "GL/glut.h", "GL/freeglut.h"];
+    let glu = String::from("GL/glu.h");
+    let implied = (includes.iter().any(|i| needs_glu.contains(&i.as_str()))
+        && !includes.contains(&glu))
+    .then_some(&glu);
+    for include in includes.iter().chain(implied) {
         if !SYSTEM_FIRST.contains(&include.as_str()) {
             registry.push(include.clone());
             system.push(include.clone());
@@ -1528,6 +1534,12 @@ mod tests {
         let (registry, system) = split_system_first(&includes, |_| false);
         assert_eq!(registry, ["GL/gl.h", "GL/glu.h", "GL/glut.h", "raylib.h"]);
         assert_eq!(crate::links::linux_libs_for(&system), ["GL"]);
+        // GLEW's header includes GL/glu.h: GLU comes along.
+        let glew = vec!["GL/glew.h".to_string()];
+        let (registry, _) = split_system_first(&glew, |_| false);
+        assert_eq!(registry, ["GL/glew.h", "GL/glu.h"]);
+        let (_, system) = split_system_first(&glew, |_| true);
+        assert_eq!(crate::links::linux_libs_for(&system), ["GLEW", "GLU"]);
     }
 
     #[cfg(unix)]

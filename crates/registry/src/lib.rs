@@ -34,6 +34,10 @@ pub struct Package {
     /// Extra `find_package` arguments, e.g. `["CONFIG", "COMPONENTS", "static"]`.
     #[serde(default, rename = "cmake-find-args")]
     pub cmake_find_args: Vec<String>,
+    /// The oldest cxpm the recipe works with (`cxpm = "1.0.0"`): older ones
+    /// skip it, as they skip fields they don't know.
+    #[serde(default)]
+    pub cxpm: Option<String>,
     /// System libraries the package needs (for example X11 and Wayland
     /// headers on Linux), so cxpm can tell users what to install.
     #[serde(default)]
@@ -346,6 +350,14 @@ impl Registry {
                     pkg.name
                 )));
             }
+            if let Some(min) = &pkg.cxpm {
+                let min = semver::Version::parse(min)
+                    .map_err(|e| invalid(format!("cxpm = \"{min}\": {e}")))?;
+                let this = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("version");
+                if min > this {
+                    return Err(invalid(format!("needs cxpm {min} or newer")));
+                }
+            }
             for r in &pkg.versions {
                 r.validate()
                     .map_err(|m| invalid(format!("version {}: {m}", r.version)))?;
@@ -582,6 +594,23 @@ mod tests {
         format!(
             "name = \"{name}\"\ndescription = \"A {name} library\"\n\n[[version]]\n{version_block}\n"
         )
+    }
+
+    #[test]
+    fn recipes_can_need_a_newer_cxpm() {
+        let block =
+            format!("version = \"1.0.0\"\nurl = \"https://x/y.tar.gz\"\nsha256 = \"{SHA}\"");
+        let ok = format!(
+            "cxpm = \"{}\"\n{}",
+            env!("CARGO_PKG_VERSION"),
+            pkg("a", &block)
+        );
+        assert!(load(&[("a", &ok)]).is_ok());
+        let newer = format!("cxpm = \"99.0.0\"\n{}", pkg("a", &block));
+        let err = load(&[("a", &newer)]).unwrap_err().to_string();
+        assert!(err.contains("needs cxpm 99.0.0 or newer"), "{err}");
+        let bad = format!("cxpm = \"soon\"\n{}", pkg("a", &block));
+        assert!(load(&[("a", &bad)]).is_err());
     }
 
     #[test]

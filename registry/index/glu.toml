@@ -1,4 +1,5 @@
 name = "glu"
+cxpm = "1.0.0"
 description = "OpenGL Utility Library (GL/glu.h): Mesa's GLU, for systems without it"
 homepage = "https://gitlab.freedesktop.org/mesa/glu"
 

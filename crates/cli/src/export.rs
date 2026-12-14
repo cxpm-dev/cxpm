@@ -138,6 +138,31 @@ pub fn export_cmake(force: bool) -> Result<()> {
         });
     }
 
+    // The same for those cxpm compiles or that are header-only (GLU, which
+    // freeglut's header includes): their generated packages.
+    let mut generated_indirect: Vec<&str> = installed
+        .native
+        .iter()
+        .filter_map(|s| s.package.as_deref())
+        .chain(installed.header_only.iter().map(|(n, _)| n.as_str()))
+        .collect();
+    generated_indirect.sort();
+    generated_indirect.dedup();
+    for name in generated_indirect {
+        if deps.iter().any(|d| d.name == name) {
+            continue;
+        }
+        if let Some(targets) = generated_targets(name) {
+            deps.push(CmakeDep {
+                name: name.to_string(),
+                package: Some((format!("{name} CONFIG"), targets)),
+                dev: false,
+                indirect: true,
+                defines: Vec::new(),
+            });
+        }
+    }
+
     // Definitions from the recipes (SDL2 on Windows clang), per platform.
     for d in &mut deps {
         if let Some(r) = release_of(&d.name) {

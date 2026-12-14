@@ -45,10 +45,13 @@ setup, picked before trying any (`scripts/beginner-repos.txt`).
 - A Makefile that also starts the program (`./main` after compiling) no longer
   keeps the build waiting: cxpm builds the code directly.
 - SDL2 programs with `int main()` build on Windows (SDL no longer renames
-  `main` there).
+  `main` there, and SDL2main isn't linked).
 - GLM 1.0's experimental headers (`glm/gtx/...`) work, as in GLM 0.9.
 - CMake packages that use another package without loading it (freeglut's
   `OpenGL::GL`) work, with cxpm and in `cxpm export cmake`.
+- `cxpm export cmake` also finds the libraries cxpm compiles itself that a
+  dependency needs (GLU, for freeglut).
+- Code using GLEW's header gets GLU too (the header includes `GL/glu.h`).
 
 ## 0.9.6 (2026-12-13)
 
