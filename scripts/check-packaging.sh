@@ -12,7 +12,12 @@ done
 python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['version']=='9.8.7', d" "$work/out/scoop/cxpm.json"
 grep -q 'InstallerSha256: 0*7$' "$work/out/winget/9.8.7/cxpm-dev.cxpm.installer.yaml"
 grep -q 'version "9.8.7"' "$work/out/homebrew/cxpm.rb"
-if command -v ruby >/dev/null; then ruby -c "$work/out/homebrew/cxpm.rb" >/dev/null; fi
+if command -v ruby >/dev/null; then
+  ruby -c "$work/out/homebrew/cxpm.rb" >/dev/null
+  # winget rejects YAML that doesn't parse (an unquoted ": " in a value).
+  ruby -ryaml -e 'ARGV.each { |f| d = YAML.load_file(f); raise "#{f}: not a mapping" unless d.is_a?(Hash) && d["PackageVersion"] == "9.8.7" }' \
+    "$work"/out/winget/9.8.7/*.yaml
+fi
 bash -n "$work/out/aur/PKGBUILD"
 grep -q '^pkgver=9.8.7$' "$work/out/aur/PKGBUILD"
 echo "ok       packaging manifests"
