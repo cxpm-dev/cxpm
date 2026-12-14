@@ -62,8 +62,10 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
         });
         let all = crate::existing::external_includes(&dir, found);
         let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
-        let (includes, system_includes) =
-            crate::existing::split_system_first(&all, |h| crate::existing::compiler_finds(&cxx, h));
+        let toolchain = crate::existing::Toolchain::current(&cxx);
+        let (includes, system_includes) = crate::existing::split_system_first(&all, |h| {
+            crate::existing::system_has(&registry, &cxx, toolchain, h)
+        });
         libraries = crate::existing::libraries(&registry, &includes);
         crate::existing::older_versions_for_code(&dir, &registry, &mut libraries);
         // After the libraries: the folders it adds may hold copies of their headers.

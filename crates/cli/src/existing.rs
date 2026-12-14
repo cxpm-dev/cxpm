@@ -69,6 +69,16 @@ impl Toolchain {
         }
     }
 
+    /// Recipe platform names (`[version.<name>]`) for this toolchain.
+    pub fn platforms(self) -> &'static [&'static str] {
+        match self {
+            Toolchain::Mingw => &["windows", "mingw"],
+            Toolchain::Msvc => &["windows", "msvc"],
+            Toolchain::Linux => &["linux"],
+            Toolchain::Macos => &["macos"],
+        }
+    }
+
     fn links(self, file: &str) -> bool {
         let lower = file.to_ascii_lowercase();
         match self {
@@ -869,6 +879,23 @@ pub fn split_system_first(
     (registry, system)
 }
 
+/// Whether a [`SYSTEM_FIRST`] header is left to the system: the compiler
+/// finds it, or the registry's library for it doesn't build here (GLU on
+/// macOS, which has its own as `OpenGL/glu.h`).
+pub fn system_has(
+    registry: &cxpm_registry::Registry,
+    cxx: &str,
+    toolchain: Toolchain,
+    header: &str,
+) -> bool {
+    let unsupported = registry
+        .package_for_include(header)
+        .and_then(|name| registry.get(name))
+        .and_then(|p| p.release(&p.latest()?))
+        .is_some_and(|r| r.unsupported_on(toolchain.platforms()).is_some());
+    unsupported || compiler_finds(cxx, header)
+}
+
 /// Whether the compiler finds `<header>` without help (the system's GLU).
 pub fn compiler_finds(cxx: &str, header: &str) -> bool {
     use std::io::Write;
@@ -983,7 +1010,8 @@ pub fn implicit_manifest(
     });
     // Libraries first: the folders added next may hold copies of their headers.
     let all = external_includes(dir, &found);
-    let (includes, system_includes) = split_system_first(&all, |h| compiler_finds(cxx, h));
+    let (includes, system_includes) =
+        split_system_first(&all, |h| system_has(&registry, cxx, toolchain, h));
     let mut libs = libraries(&registry, &includes);
     older_versions_for_code(dir, &registry, &mut libs);
     add_include_roots(dir, &mut found, |i| {
@@ -1540,6 +1568,25 @@ mod tests {
         assert_eq!(registry, ["GL/glew.h", "GL/glu.h"]);
         let (_, system) = split_system_first(&glew, |_| true);
         assert_eq!(crate::links::linux_libs_for(&system), ["GLEW", "GLU"]);
+    }
+
+    #[test]
+    fn glu_stays_with_the_system_where_the_recipe_cannot_build() {
+        let registry = cxpm_registry::Registry::builtin();
+        // macOS: the glu recipe is unsupported, so GL/glu.h is the system's.
+        assert!(system_has(
+            &registry,
+            "no-such-compiler-cxpm",
+            Toolchain::Macos,
+            "GL/glu.h"
+        ));
+        // Linux, without a compiler that finds it: the registry's glu.
+        assert!(!system_has(
+            &registry,
+            "no-such-compiler-cxpm",
+            Toolchain::Linux,
+            "GL/glu.h"
+        ));
     }
 
     #[cfg(unix)]
