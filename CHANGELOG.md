@@ -9,6 +9,10 @@
   also says that libraries come from cxpm's folder and how to do without it.
 - The registry check runs every week on every OS (macOS too): each library
   builds with cxpm, and its `cxpm export cmake` project with plain CMake.
+- **Armadillo** (`cxpm add armadillo`: 15.8.0), for linear algebra, with LAPACK
+  included: solvers and inverses work without installing anything.
+- **OpenBLAS** (`cxpm add openblas`: 0.3.34): BLAS and LAPACK, no Fortran
+  compiler needed.
 - **SFML** (`cxpm add sfml`: SFML 3.1). Code written for SFML 2 gets SFML 2.6:
   a `find_package(SFML 2.6 ...)`, or SFML 2's event loop in code without a
   build file.
