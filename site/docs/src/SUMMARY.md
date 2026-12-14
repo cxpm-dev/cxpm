@@ -7,6 +7,7 @@
 - [Install](install.md)
 - [Your first project](first-project.md)
 - [Use your existing code](existing-code.md)
+- [Coming from other tools](other-tools.md)
 - [Switch to plain CMake](leave.md)
 - [Test cxpm in 15 minutes](try-it.md)
 

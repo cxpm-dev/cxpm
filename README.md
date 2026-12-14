@@ -43,6 +43,7 @@ the command that installs anything missing.
 **[cxpm.dev/docs](https://cxpm.dev/docs/)**, with examples for everything:
 
 - [Your first project](https://cxpm.dev/docs/first-project.html)
+- [Coming from CMake, vcpkg, Conan or xmake](https://cxpm.dev/docs/other-tools.html)
 - [Add a library](https://cxpm.dev/docs/add-a-library.html) ·
   [Library list](https://cxpm.dev/docs/library-list.html)
 - [Run a single file](https://cxpm.dev/docs/single-file.html)
