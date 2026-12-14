@@ -26,8 +26,9 @@ without = ["glu"]
 defines = ["FREEGLUT_STATIC", "FREEGLUT_LIB_PRAGMAS=0"]
 
 [version.msvc]
-# Its resource file is Latin-1; llvm-rc reads it as such.
-cmake-args = ["-DCMAKE_RC_FLAGS=/C 1252"]
+# Its resource file is Latin-1; llvm-rc reads it as such. Its own objects
+# would otherwise ask the linker for freeglut_static.lib (it's glut.lib).
+cmake-args = ["-DCMAKE_RC_FLAGS=/C 1252", "-DCMAKE_C_FLAGS=-DFREEGLUT_LIB_PRAGMAS=0"]
 
 [version.macos]
 without = ["glu"]
