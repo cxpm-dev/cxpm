@@ -1,0 +1,37 @@
+name = "glu"
+description = "OpenGL Utility Library (GL/glu.h): Mesa's GLU, for systems without it"
+homepage = "https://gitlab.freedesktop.org/mesa/glu"
+
+[system.linux]
+pkg-config = ["gl"]
+apt = "libgl-dev"
+dnf = "mesa-libGL-devel"
+pacman = "mesa"
+
+[[version]]
+version = "9.0.3"
+url = "https://archive.mesa3d.org/glu/glu-9.0.3.tar.xz"
+sha256 = "bd43fe12f374b1192eb15fe20e45ff456b9bc26ab57f0eee919f96ca0f8a330f"
+# Only a Meson build upstream: cxpm compiles its sources (Meson's list;
+# libtess/priorityq-heap.c is #included by priorityq.c).
+sources = [
+    "src/libutil/*.c",
+    "src/libtess/dict.c", "src/libtess/geom.c", "src/libtess/memalloc.c",
+    "src/libtess/mesh.c", "src/libtess/normal.c", "src/libtess/priorityq.c",
+    "src/libtess/render.c", "src/libtess/sweep.c", "src/libtess/tess.c",
+    "src/libtess/tessmono.c",
+    "src/libnurbs/interface/*.cc",
+    "src/libnurbs/internals/*.cc",
+    "src/libnurbs/nurbtess/*.cc",
+]
+include = ["include", "src/include", "src/libnurbs/internals", "src/libnurbs/interface", "src/libnurbs/nurbtess"]
+
+[version.linux]
+defines = ["LIBRARYBUILD"]
+link = ["GL"]
+
+[version.windows]
+unsupported = "Windows has GLU built in: #include <GL/glu.h> works without it"
+
+[version.macos]
+unsupported = "macOS has GLU built in: #include <OpenGL/glu.h>"

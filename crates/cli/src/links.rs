@@ -44,8 +44,11 @@ pub const WINDOWS_LIBS: &[(&str, &str)] = &[
 pub const LINUX_LIBS: &[(&str, &str)] = &[
     ("GL/gl.h", "GL"),
     ("GL/glu.h", "GLU"),
+    // GLUT's header includes GL/glu.h.
     ("GL/glut.h", "glut"),
+    ("GL/glut.h", "GLU"),
     ("GL/freeglut.h", "glut"),
+    ("GL/freeglut.h", "GLU"),
     ("GL/glew.h", "GLEW"),
 ];
 
@@ -307,7 +310,7 @@ mod tests {
             .iter()
             .map(|s| s.to_string())
             .collect();
-        assert_eq!(linux_libs_for(&includes), ["glut", "GL"]);
+        assert_eq!(linux_libs_for(&includes), ["glut", "GLU", "GL"]);
         // Written on Linux, built elsewhere: the Linux names are skipped.
         let tmp = tempfile::tempdir().unwrap();
         let links = resolve(tmp.path(), &["GLU".to_string(), "m".to_string()]).unwrap();

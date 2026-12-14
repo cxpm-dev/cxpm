@@ -16,6 +16,11 @@ url = "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-
 sha256 = "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165"
 cmake-args = ["-DSDL_SHARED=OFF", "-DSDL_STATIC=ON", "-DSDL_TEST=OFF", "-DSDL2_DISABLE_INSTALL=OFF"]
 
+# SDL renames main() to SDL_main() on Windows, which breaks `int main()`
+# (C: conflicting types). Desktop Windows doesn't need its wrapper.
+[version.windows]
+defines = ["SDL_MAIN_HANDLED"]
+
 [version.msvc]
 # SDL2's SDL_endian.h defines _m_prefetch, a built-in in current clang; its
 # own guard skips that.

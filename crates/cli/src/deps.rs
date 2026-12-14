@@ -258,6 +258,9 @@ fn prepare(
     let mut native = Vec::new();
     let mut link: Vec<(Vec<PathBuf>, Vec<String>)> = Vec::new();
     let mut compiler_version = None;
+    // Include folders of the packages cxpm compiles from a recipe's sources,
+    // for CMake packages that depend on them (freeglut finds GLU's header).
+    let mut source_includes: HashMap<&str, Vec<PathBuf>> = HashMap::new();
     // Dependencies no package needs on this OS (`without`), unless the
     // project asks for them itself.
     let roots = root_dependencies(&project.manifest);
@@ -330,27 +333,40 @@ fn prepare(
             .and_then(|(_, v)| registry.get(name)?.release(&v.parse().ok()?));
         if let Some(release) = release.filter(|r| !r.sources.is_empty()) {
             // The recipe says what to compile (no usable build system upstream).
+            let include = if release.include.is_empty() {
+                vec![".".into()]
+            } else {
+                release.include.clone()
+            };
+            source_includes.insert(name, include.iter().map(|i| dir.join(i)).collect());
             native.push(vec![TargetSpec {
                 name: name.clone(),
                 kind: TargetKind::Lib,
                 root: dir.clone(),
                 package: Some(name.clone()),
                 sources: release.sources.clone(),
-                include: if release.include.is_empty() {
-                    vec![".".into()]
-                } else {
-                    release.include.clone()
-                },
+                include,
             }]);
         } else if let Some(m) = read_manifest(dir)? {
             native.push(lib_targets(name, dir, &m)?);
         } else if dir.join("CMakeLists.txt").is_file() {
             let version = compiler_version.get_or_insert_with(|| compiler_id(&project.cxx));
+            let mut extra_args = cmake_args[name].clone();
+            let headers: Vec<String> = release
+                .into_iter()
+                .flat_map(|r| r.dependencies.keys())
+                .filter_map(|d| source_includes.get(d.as_str()))
+                .flatten()
+                .map(|p| p.display().to_string())
+                .collect();
+            if !headers.is_empty() {
+                extra_args.push(format!("-DCMAKE_INCLUDE_PATH={}", headers.join(";")));
+            }
             let dep = CmakeDep {
                 name,
                 src: dir,
                 pin: pin.as_deref(),
-                extra_args: &cmake_args[name],
+                extra_args: &extra_args,
             };
             let prefix = build_cmake_dep(project, store, &dep, version, &deps.cmake_prefixes)?;
             deps.cmake_prefixes.push(prefix.clone());

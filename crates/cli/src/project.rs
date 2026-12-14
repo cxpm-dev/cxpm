@@ -67,7 +67,7 @@ impl Project {
         }
         let cxx = env::var("CXX").unwrap_or_else(|_| "c++".to_string());
         let toolchain = crate::existing::Toolchain::current(&cxx);
-        let found = crate::existing::implicit_manifest(&cwd, toolchain, || {
+        let found = crate::existing::implicit_manifest(&cwd, &cxx, toolchain, || {
             crate::deps::registry(crate::deps::Refresh::IfOld)
         })?;
         // Builds cxpm runs itself (crate::own_build) were tried already.
@@ -218,6 +218,15 @@ pub fn targets_mingw(cxx: &str) -> bool {
         .output()
         .ok()
         .is_some_and(|o| is_mingw_triple(&String::from_utf8_lossy(&o.stdout)))
+}
+
+/// Whether `cc` is clang (Apple's too): its `--version` says so.
+pub fn is_clang(cc: &str) -> bool {
+    std::process::Command::new(cc)
+        .arg("--version")
+        .output()
+        .ok()
+        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).contains("clang"))
 }
 
 /// Extra link arguments for MinGW's gcc: GCC 14+ keeps parts of the

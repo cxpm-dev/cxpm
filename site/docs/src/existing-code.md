@@ -22,6 +22,10 @@ Code written for an older version of a library gets that version: SFML 2
 code (`window.pollEvent(event)`) gets SFML 2.6, not SFML 3. So does a
 `CMakeLists.txt` with `find_package(SFML 2.6 ...)`.
 
+C written for older compilers (`return 1;` in a `void` function, calling a
+function before declaring it) builds with warnings instead of the errors
+newer compilers give.
+
 ## Save the settings
 
 To keep the settings (or change them), run `cxpm init` in the folder:
@@ -54,6 +58,10 @@ files stay where they are. cxpm finds:
 | library files there (`.a` with MinGW, `.lib` with clang; `.a` or `.so` on Linux, `.a` or `.dylib` on macOS) | libraries to link |
 | `.dll` files next to them (or in a `bin/` folder beside them) | copied next to your program |
 | `.so` and `.dylib` files | found when your program starts, from any folder |
+
+If the headers there belong to a library in the registry but no library file
+works on your system (SDL's Windows download, on Linux), cxpm uses the
+registry's library instead.
 
 ## Check what it found
 
@@ -101,15 +109,23 @@ Linux version of a file builds on both:
 ## System libraries
 
 cxpm adds the system libraries your `#include`s need: on Windows `winsock2.h`
-needs `ws2_32` and `GL/gl.h` needs `opengl32`; on Linux `GL/gl.h` needs `GL`,
-`GL/glu.h` `GLU` and `GL/glut.h` `glut`. Each system's names are skipped on the
-others, so the same `cxpm.toml` works everywhere.
+needs `ws2_32` and `GL/gl.h` needs `opengl32`; on Linux `GL/gl.h` needs `GL`.
+Each system's names are skipped on the others, so the same `cxpm.toml` works
+everywhere.
 
-On Linux, OpenGL's headers come from the system's packages. If one is missing,
-the build fails and cxpm says what to install, for example:
+GLU (`GL/glu.h`) and GLUT (`GL/glut.h`) need no setup: cxpm uses your
+system's copy if it has one, and otherwise the registry's `glu` and `freeglut`.
+To always use the registry's, add it:
+
+```sh
+cxpm add freeglut
+```
+
+On Linux, OpenGL's own headers come from the system's packages. If one is
+missing, the build fails and cxpm says what to install, for example:
 
 ```
-hint: this code uses GL/glu.h, which comes from your system, not a library cxpm downloads: sudo apt install libglu1-mesa-dev
+hint: this code uses GL/gl.h, which comes from your system, not a library cxpm downloads: sudo apt install libgl-dev
 ```
 
 If linking still fails with `undefined reference to` a Windows or OpenGL function,
@@ -155,8 +171,9 @@ No cxpm.toml here: building with its Makefile.
 ```
 
 If several programs come out, pick one: `cxpm run <name>`. If that build
-fails (no `make` on Windows, a Linux-only Makefile), cxpm builds the code it
-finds instead:
+fails (no `make` on Windows, a Linux-only Makefile), or the Makefile also
+starts the program (`./main` after compiling), cxpm builds the code it finds
+instead:
 
 ```
   its Makefile failed: building the sources directly instead.

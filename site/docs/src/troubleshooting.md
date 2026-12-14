@@ -64,18 +64,6 @@ is where it happened. "LeakSanitizer" means memory was never freed.
 - Under a debugger: set `ASAN_OPTIONS=detect_leaks=0`.
 - Turn the checks off: `sanitize = false` under `[build]` in `cxpm.toml`.
 
-## SDL: "execution reached the end of a value-returning function" (Windows)
-
-SDL renames your `main` to `SDL_main`, which must return a value, unlike
-`main`. End it with `return 0;`:
-
-```cpp
-int main(int argc, char* argv[]) {
-    // ...
-    return 0;
-}
-```
-
 ## My editor can't find headers
 
 ```sh

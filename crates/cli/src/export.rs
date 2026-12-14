@@ -346,6 +346,9 @@ pub fn cmake_lists(
             cxpm_build::cmake::find_package_args(pkg)
         );
     }
+    if !packages.is_empty() {
+        s.push_str(cxpm_build::cmake::LOAD_MISSING_PACKAGES);
+    }
     for name in todo {
         let _ = writeln!(
             s,

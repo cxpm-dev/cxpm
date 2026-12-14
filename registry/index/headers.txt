@@ -56,6 +56,9 @@ fmt/ fmt
 frozen/ frozen
 ftxui/ ftxui
 function2/ function2
+GL/glu.h glu
+GL/glut.h freeglut
+GL/freeglut.h freeglut
 GLFW/ glfw
 glm/ glm
 glog/ glog
