@@ -259,9 +259,7 @@ fn build_native(project: &Project, deps: Deps, goal: Goal) -> Result<Vec<(String
         .status()
         .map_err(|e| anyhow::Error::new(e).context("running ninja"))?;
     if !status.success() {
-        for hint in crate::existing::failure_hints(root, cfg!(windows)) {
-            eprintln!("hint: {hint}");
-        }
+        print_failure_hints(project);
         bail!("build failed");
     }
     if cfg!(windows)
@@ -341,6 +339,41 @@ pub(crate) fn copy_sanitizer_runtime(cxx: &str, dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// After a failed build: what in the code likely caused it. First registry
+/// libraries it includes but doesn't have, with the line that adds them
+/// (agents and newcomers write the `#include` and forget the library).
+fn print_failure_hints(project: &Project) {
+    let root = &project.root;
+    let files = match &project.script {
+        Some(file) => vec![file.clone()],
+        None => crate::existing::code_files(root),
+    };
+    let m = &project.manifest;
+    let have: Vec<&str> = m
+        .dependencies
+        .keys()
+        .chain(m.dev_dependencies.keys())
+        .map(String::as_str)
+        .collect();
+    if let Ok(registry) = deps::registry(deps::Refresh::Never) {
+        let missing = crate::existing::missing_libraries(root, &files, &registry, &have, |h| {
+            crate::existing::compiler_finds(&project.cxx, h)
+        });
+        for (file, include, name) in missing {
+            let fix = match project.script {
+                Some(_) => format!("add `// cxpm: {name}` to the file"),
+                None => format!("cxpm add {name}"),
+            };
+            eprintln!("hint: {file} includes <{include}>, from the {name} library: {fix}");
+        }
+    }
+    if project.script.is_none() {
+        for hint in crate::existing::failure_hints(root, cfg!(windows)) {
+            eprintln!("hint: {hint}");
+        }
+    }
+}
+
 fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>> {
     let root = &project.root;
     if !root.join("CMakeLists.txt").is_file() {
@@ -401,9 +434,7 @@ fn build_cmake(project: &Project, deps: &Deps) -> Result<Vec<(String, PathBuf)>>
                  that CMake 4 removed: build it with CMake 3.31, or update that library"
             );
         }
-        for hint in crate::existing::failure_hints(root, cfg!(windows)) {
-            eprintln!("hint: {hint}");
-        }
+        print_failure_hints(project);
         anyhow!("{e}")
     })?;
 

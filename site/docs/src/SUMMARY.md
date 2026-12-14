@@ -19,6 +19,7 @@
 - [Write tests](tests.md)
 - [Format your code (optional)](format.md)
 - [Your editor](editors.md)
+- [Use with an AI coding agent](ai-agents.md)
 - [Libraries and programs in one project](targets.md)
 - [Existing CMake projects](cmake.md)
 - [Troubleshooting](troubleshooting.md)

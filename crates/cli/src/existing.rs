@@ -821,6 +821,59 @@ pub fn failure_hints(dir: &Path, windows: bool) -> Vec<String> {
     hints
 }
 
+/// The project's own source and header files, for [`missing_libraries`].
+pub fn code_files(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    collect_code(dir, true, &mut files);
+    files
+}
+
+/// After a failed build: registry libraries that `files` `#include` but the
+/// project doesn't have (`have`), as (file, include, library), one per
+/// library. Headers found next to the code, under `dir` (its `include/`,
+/// `inc/`, `src/`), or by the compiler (`compiler_finds`) don't count.
+pub fn missing_libraries(
+    dir: &Path,
+    files: &[std::path::PathBuf],
+    registry: &cxpm_registry::Registry,
+    have: &[&str],
+    compiler_finds: impl Fn(&str) -> bool,
+) -> Vec<(String, String, String)> {
+    let mut out: Vec<(String, String, String)> = Vec::new();
+    for file in files {
+        let Some(text) = read_code(file) else {
+            continue;
+        };
+        let bases: Vec<std::path::PathBuf> = file
+            .parent()
+            .into_iter()
+            .map(Path::to_path_buf)
+            .chain(["", "include", "inc", "src"].iter().map(|d| dir.join(d)))
+            .collect();
+        for include in text.lines().filter_map(include_of) {
+            let Some(name) = registry.package_for_include(&include) else {
+                continue;
+            };
+            if have.contains(&name)
+                || out.iter().any(|(_, _, n)| n == name)
+                || bases.iter().any(|b| b.join(&include).exists())
+                || compiler_finds(&include)
+            {
+                continue;
+            }
+            let shown = if file.starts_with(dir) {
+                relative(dir, file)
+            } else {
+                file.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            };
+            out.push((shown, include, name.to_string()));
+        }
+    }
+    out
+}
+
 /// `rel` under `base`, matching each part without regard to case.
 fn resolve_ignoring_case(base: &Path, rel: &str) -> Option<std::path::PathBuf> {
     let mut at = base.to_path_buf();
@@ -1516,6 +1569,41 @@ mod tests {
             failure_hints(t.path(), false)
                 .iter()
                 .all(|h| !h.contains("termios"))
+        );
+    }
+
+    #[test]
+    fn includes_of_libraries_the_project_lacks() {
+        let t = tree(&[
+            "src/main.cpp",
+            "src/util.h",
+            "src/app.cpp",
+            "include/raylib.h",
+        ]);
+        fs::write(
+            t.path().join("src/main.cpp"),
+            "#include <fmt/core.h>\n#include <nlohmann/json.hpp>\n#include \"util.h\"\n\
+             #include <raylib.h>\n#include <vector>\n",
+        )
+        .unwrap();
+        fs::write(
+            t.path().join("src/app.cpp"),
+            "#include <nlohmann/json_fwd.hpp>\n#include <zlib.h>\n",
+        )
+        .unwrap();
+        let registry = cxpm_registry::Registry::builtin();
+        let mut files = code_files(t.path());
+        files.sort();
+        let found = missing_libraries(t.path(), &files, &registry, &["fmt"], |h| h == "zlib.h");
+        // One hint per library (the first file names it); fmt: a dependency;
+        // raylib.h: in the project; zlib.h: the system's.
+        assert_eq!(
+            found,
+            vec![(
+                "src/app.cpp".to_string(),
+                "nlohmann/json_fwd.hpp".to_string(),
+                "nlohmann-json".to_string()
+            )]
         );
     }
 

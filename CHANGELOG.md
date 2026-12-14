@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- A failed build names the libraries the code `#include`s but the project
+  doesn't have, with the command that adds them:
+  `hint: src/main.cpp includes <nlohmann/json.hpp>, from the nlohmann-json library: cxpm add nlohmann-json`
+  (for a single file: the `// cxpm:` line to add).
+- New docs page, [Use with an AI coding agent](https://cxpm.dev/docs/ai-agents.html),
+  with instructions to paste into `AGENTS.md` or `CLAUDE.md`.
+
 ## 1.0.0 (2026-12-14)
 
 The first stable version: from now on, `cxpm.toml` and `cxpm.lock` stay

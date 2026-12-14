@@ -290,6 +290,28 @@ fn compile_errors_fail_the_build() {
 }
 
 #[test]
+fn a_failed_build_names_the_library_an_include_needs() {
+    if !have(&["ninja"]) {
+        return;
+    }
+    let (_tmp, dir) = fixture("hello");
+    fs::write(
+        dir.join("src/main.cpp"),
+        "#include <nameof.hpp>\nint main() { return 0; }\n",
+    )
+    .unwrap();
+    let o = cxpm(&dir, &["build"]);
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains(
+            "hint: src/main.cpp includes <nameof.hpp>, from the nameof library: cxpm add nameof"
+        ),
+        "{}",
+        stderr(&o)
+    );
+}
+
+#[test]
 fn run_a_single_file_without_a_project() {
     if !have(&["ninja"]) {
         return;
