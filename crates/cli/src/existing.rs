@@ -612,7 +612,7 @@ const SYSTEM_CMAKE_PACKAGES: &[&str] = &[
 ];
 
 /// Registry libraries for `find_package` names, and the names that need
-/// installing some other way (Boost, Qt...).
+/// installing some other way (Qt, OpenCV...).
 pub fn cmake_libraries(
     registry: &cxpm_registry::Registry,
     names: &[(String, Option<String>)],
@@ -1420,14 +1420,14 @@ mod tests {
         let names: Vec<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["SDL3", "fmt", "Wanted", "glm", "Threads"]);
         let r = cxpm_registry::Registry::builtin();
-        let names: Vec<(String, Option<String>)> = ["SDL3", "fmt", "Threads", "Boost", "OpenGL"]
+        let names: Vec<(String, Option<String>)> = ["SDL3", "fmt", "Threads", "Qt6", "OpenGL"]
             .iter()
             .map(|s| (s.to_string(), None))
             .collect();
         let (libs, missing) = cmake_libraries(&r, &names);
         let libs: Vec<&str> = libs.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(libs, ["sdl3", "fmt"]);
-        assert_eq!(missing, ["Boost"]);
+        assert_eq!(missing, ["Qt6"]);
     }
 
     #[test]

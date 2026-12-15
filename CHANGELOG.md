@@ -8,6 +8,10 @@
   doesn't have, with the command that adds them:
   `hint: src/main.cpp includes <nlohmann/json.hpp>, from the nlohmann-json library: cxpm add nlohmann-json`
   (for a single file: the `// cxpm:` line to add).
+- Boost 1.93.0 in the registry: `cxpm add boost`, or `#include <boost/...>`
+  with `cxpm run`. All of Boost's libraries except cobalt, mpi and python;
+  the first build takes a few minutes. CMake projects with
+  `find_package(Boost ...)` now build without installing Boost first.
 - New docs page, [Use with an AI coding agent](https://cxpm.dev/docs/ai-agents.html),
   with instructions to paste into `AGENTS.md` or `CLAUDE.md`.
 - `cxpm gitignore` creates `.gitignore`, or adds to it, the files cxpm

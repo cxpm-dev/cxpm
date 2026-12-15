@@ -1,0 +1,39 @@
+name = "boost"
+description = "Boost: the big collection of C++ libraries (asio, filesystem, json, program_options, ...)"
+homepage = "https://www.boost.org"
+cmake-package = "Boost"
+# Every library Boost builds, so `#include <boost/...>` works for all of them.
+# asio is header-only, but its target adds the Windows socket libraries.
+cmake-find-args = [
+    "CONFIG", "COMPONENTS",
+    "headers", "asio", "atomic", "charconv", "chrono", "context", "contract",
+    "coroutine", "date_time", "fiber", "filesystem", "graph", "iostreams",
+    "json", "locale", "log", "log_setup", "nowide", "process", "program_options",
+    "random", "serialization", "thread", "timer", "type_erasure",
+    "unit_test_framework", "url", "wave", "wserialization",
+]
+cmake-targets = [
+    "Boost::headers", "Boost::asio", "Boost::atomic", "Boost::charconv",
+    "Boost::chrono", "Boost::context", "Boost::contract", "Boost::coroutine",
+    "Boost::date_time", "Boost::fiber", "Boost::filesystem", "Boost::graph",
+    "Boost::iostreams", "Boost::json", "Boost::locale", "Boost::log",
+    "Boost::log_setup", "Boost::nowide", "Boost::process",
+    "Boost::program_options", "Boost::random", "Boost::serialization",
+    "Boost::thread", "Boost::timer", "Boost::type_erasure",
+    "Boost::unit_test_framework", "Boost::url", "Boost::wave",
+    "Boost::wserialization",
+]
+
+[[version]]
+version = "1.93.0"
+url = "https://github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-cmake.tar.gz"
+sha256 = "6c13d1746f4b84a860f584a525eaaf7a6f12293be674d84df2298f73a26fa47a"
+# Left out: cobalt (needs OpenSSL), mpi, python, graph_parallel (need MPI or
+# Python). Compression in iostreams and ICU in locale are off: they would pick
+# up whatever the system has, which then can't be linked statically.
+cmake-args = [
+    "-DBOOST_EXCLUDE_LIBRARIES=cobalt;mpi;python;graph_parallel",
+    "-DBOOST_IOSTREAMS_ENABLE_ZLIB=OFF", "-DBOOST_IOSTREAMS_ENABLE_BZIP2=OFF",
+    "-DBOOST_IOSTREAMS_ENABLE_LZMA=OFF", "-DBOOST_IOSTREAMS_ENABLE_ZSTD=OFF",
+    "-DBOOST_LOCALE_ENABLE_ICU=OFF",
+]

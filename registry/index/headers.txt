@@ -17,6 +17,7 @@ asio/ asio
 benchmark/ benchmark
 bitsery/ bitsery
 blake3.h blake3
+boost/ boost
 box2d/ box2d
 btBulletDynamicsCommon.h bullet3
 btBulletCollisionCommon.h bullet3
