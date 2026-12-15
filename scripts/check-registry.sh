@@ -12,6 +12,10 @@
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
+# Windows: TEMP is often an 8.3 short path (C:/Users/RUNNER~1/...). CMake
+# expands those, and Boost's install code then compares the two forms as
+# text and fails; users' stores (%USERPROFILE%/.cxpm) are long paths.
+if command -v cygpath >/dev/null; then work=$(cygpath -m -l "$work"); fi
 trap 'rm -rf "$work"' EXIT
 
 cargo build --release -q --manifest-path "$root/Cargo.toml" || exit 1
