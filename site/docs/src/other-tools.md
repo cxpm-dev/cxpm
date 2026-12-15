@@ -26,7 +26,7 @@ A project with a `CMakeLists.txt` works the same way: see
 
 ## When another tool is the better fit
 
-- **A library cxpm doesn't have**, like Boost or Qt: install it with your
+- **A library cxpm doesn't have**, like Qt or OpenCV: install it with your
   system's packages, vcpkg or Conan, and build with your own
   `CMakeLists.txt` ([Existing CMake projects](cmake.md)), whose
   `find_package` finds it.

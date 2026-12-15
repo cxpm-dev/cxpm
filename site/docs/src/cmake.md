@@ -13,11 +13,11 @@ No cxpm.toml here: building with CMakeLists.txt and sdl3 3.4.22, fmt 12.2.1. `cx
 ```
 
 The libraries its `find_package(...)` lines ask for come from the
-[library list](library-list.md). Others (Boost, Qt, ...) are listed so you can
+[library list](library-list.md). Others (Qt, OpenCV, ...) are listed so you can
 install them yourself:
 
 ```
-  Not in cxpm's registry (install them yourself if the build needs them): Boost
+  Not in cxpm's registry (install them yourself if the build needs them): Qt6
 ```
 
 ## Use cxpm with your CMakeLists.txt

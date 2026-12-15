@@ -933,7 +933,8 @@ mod tests {
         // Generated packages are named after the recipe.
         assert_eq!(r.package_for_cmake("stb"), Some("stb"));
         assert_eq!(r.package_for_cmake("OpenGL"), None);
-        assert_eq!(r.package_for_cmake("Boost"), None);
+        assert_eq!(r.package_for_cmake("Boost"), Some("boost"));
+        assert_eq!(r.package_for_cmake("Qt6"), None);
         // No recipe claims a generic folder name as its package.
         assert!(
             r.packages
