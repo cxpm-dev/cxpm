@@ -110,7 +110,7 @@ pub fn init(path: Option<PathBuf>, name: Option<String>, template: Option<Templa
             write_if_missing(&dir.join(path), contents)?;
         }
     }
-    write_if_missing(&dir.join(".gitignore"), GITIGNORE)?;
+    crate::gitignore::write(&dir)?;
 
     eprintln!("Created `{name}` in {}", dir.display());
     if use_cmake {
@@ -266,8 +266,6 @@ fn ask(question: &str, input: &mut impl BufRead) -> Result<bool> {
         }
     }
 }
-
-const GITIGNORE: &str = "/build/\n/compile_commands.json\n";
 
 fn write_if_missing(path: &Path, contents: &str) -> Result<()> {
     if path.exists() {

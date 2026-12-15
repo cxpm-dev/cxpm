@@ -8,6 +8,7 @@ mod doctor;
 mod existing;
 mod export;
 mod fmt;
+mod gitignore;
 mod index;
 mod init;
 mod links;
@@ -95,6 +96,8 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
+    /// Create .gitignore, or add to it, the files cxpm generates (build/, ...)
+    Gitignore,
     /// Fetch and build dependencies only, using cxpm.lock when present
     Install {
         #[command(flatten)]
@@ -217,6 +220,7 @@ fn run_cli(cli: Cli) -> Result<()> {
         Cmd::Export {
             format: ExportFormat::Cmake { force },
         } => export::export_cmake(force),
+        Cmd::Gitignore => gitignore::gitignore(),
         Cmd::Install { opts } => build::install(&opts, false),
         Cmd::Update { opts } => build::install(&opts, true),
         Cmd::Add(args) => add::add(args),

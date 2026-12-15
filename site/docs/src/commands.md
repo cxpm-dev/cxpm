@@ -16,6 +16,7 @@
 | find a library | `cxpm search json` |
 | get the libraries after cloning a project | `cxpm install` |
 | move libraries to newer versions | `cxpm update` |
+| keep build files out of git | `cxpm gitignore` |
 | check your setup | `cxpm doctor` |
 | see all options | `cxpm --help`, `cxpm add --help`, ... |
 
@@ -33,6 +34,7 @@
 | `cxpm add <library>... [--dev] [--git/--path/--url ...]` | Add libraries |
 | `cxpm remove <library>...` | Remove libraries (also `cxpm rm`) |
 | `cxpm search [term] [--json]` | List libraries in the registry |
+| `cxpm gitignore` | Create `.gitignore`, or add to it, what cxpm generates: `build/`, `build-cmake/`, `compile_commands.json` (`cxpm init` does this too) |
 | `cxpm doctor [--json]` | Check your setup; print the command that installs what's missing |
 | `cxpm install` | Download and build libraries, following `cxpm.lock` |
 | `cxpm update` | Move libraries to the newest allowed versions |

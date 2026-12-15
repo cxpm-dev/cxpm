@@ -10,6 +10,10 @@
   (for a single file: the `// cxpm:` line to add).
 - New docs page, [Use with an AI coding agent](https://cxpm.dev/docs/ai-agents.html),
   with instructions to paste into `AGENTS.md` or `CLAUDE.md`.
+- `cxpm gitignore` creates `.gitignore`, or adds to it, the files cxpm
+  generates: `build/`, `build-cmake/` and `compile_commands.json`.
+  `cxpm init` now also adds them to a `.gitignore` the folder already has.
+- New library: `giflib` (read and write GIF images).
 
 ### Fixed
 
