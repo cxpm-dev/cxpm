@@ -52,6 +52,7 @@ the command that installs anything missing.
 - [Run a single file](https://cxpm.dev/docs/single-file.html)
 - [Write tests](https://cxpm.dev/docs/tests.html)
 - [Your editor](https://cxpm.dev/docs/editors.html) (VS Code, CLion, ...)
+- [Use with an AI coding agent](https://cxpm.dev/docs/ai-agents.html)
 - [Existing CMake projects](https://cxpm.dev/docs/cmake.html)
 - [Troubleshooting](https://cxpm.dev/docs/troubleshooting.html)
 - [Commands](https://cxpm.dev/docs/commands.html) ·
@@ -59,6 +60,19 @@ the command that installs anything missing.
 - [How it works](https://cxpm.dev/docs/how-it-works/)
 
 The docs' source is in [`site/docs/`](site/docs/src/SUMMARY.md).
+
+## How it's made
+
+cxpm is written with a lot of help from AI (Claude Code), and every change
+is checked before it ships:
+
+- each pull request builds and runs the tests on Linux, macOS and Windows
+  (clang and MinGW);
+- every library on the [list](https://cxpm.dev/docs/library-list.html) is
+  built and used by a test program, every week, on each system it supports;
+- real projects from GitHub, including
+  [30 written by beginners](scripts/beginner-repos.txt), are built with
+  `cxpm run` and nothing else set up.
 
 ## Contributing
 

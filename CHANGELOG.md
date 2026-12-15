@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### New
+
+- A failed build names the libraries the code `#include`s but the project
+  doesn't have, with the command that adds them:
+  `hint: src/main.cpp includes <nlohmann/json.hpp>, from the nlohmann-json library: cxpm add nlohmann-json`
+  (for a single file: the `// cxpm:` line to add).
+- New docs page, [Use with an AI coding agent](https://cxpm.dev/docs/ai-agents.html),
+  with instructions to paste into `AGENTS.md` or `CLAUDE.md`.
+
 ### Fixed
 
 - `cxpm export cmake` writes a `CMakeLists.txt` that configures again with

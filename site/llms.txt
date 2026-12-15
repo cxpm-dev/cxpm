@@ -24,11 +24,14 @@
 - Commands never prompt when stdin isn't a terminal.
 - Messages go to stderr; program output to stdout.
 - Errors name the fix (missing tools, similar package names, versions available).
+- A failed build names registry libraries the code `#include`s but the project lacks: `hint: src/main.cpp includes <nlohmann/json.hpp>, from the nlohmann-json library: cxpm add nlohmann-json`.
+- Add libraries with `cxpm add`; don't write a CMakeLists.txt or download libraries by hand.
 
 ## Docs
 
 - [All docs on one page](https://cxpm.dev/docs/print.html)
 - [Library list](https://cxpm.dev/docs/library-list.html)
 - [Commands](https://cxpm.dev/docs/commands.html)
+- [Use with an AI coding agent](https://cxpm.dev/docs/ai-agents.html)
 - [cxpm.toml](https://cxpm.dev/docs/cxpm-toml.html)
 - [How it works](https://cxpm.dev/docs/how-it-works/)
