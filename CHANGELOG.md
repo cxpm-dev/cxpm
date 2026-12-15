@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `cxpm export cmake` writes a `CMakeLists.txt` that configures again with
+  packages like liblzma (1.0.0 failed with `if given arguments: ... Unknown arguments specified`).
+- libsndfile builds the same on every machine: without FLAC, Vorbis, Opus and
+  MP3 codecs, instead of picking up whichever the system has (and failing on
+  a broken system FLAC).
+
 ## 1.0.0 (2026-12-14)
 
 The first stable version: from now on, `cxpm.toml` and `cxpm.lock` stay

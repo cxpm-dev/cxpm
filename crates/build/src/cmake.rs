@@ -42,16 +42,19 @@ get_directory_property(cxpm_loaded IMPORTED_TARGETS)
 foreach(cxpm_t IN LISTS cxpm_loaded)
   get_target_property(cxpm_uses ${cxpm_t} INTERFACE_LINK_LIBRARIES)
   foreach(cxpm_u IN LISTS cxpm_uses)
-    if(cxpm_u MATCHES \"([A-Za-z0-9_]+)::[A-Za-z0-9_.+-]+\" AND NOT TARGET ${CMAKE_MATCH_0})
+    # CMAKE_MATCH_* only after the match: ${} expands before if() runs.
+    if(cxpm_u MATCHES \"([A-Za-z0-9_]+)::[A-Za-z0-9_.+-]+\")
       set(cxpm_pkg ${CMAKE_MATCH_1})
-      set(cxpm_found FALSE)
-      foreach(cxpm_o IN LISTS cxpm_loaded)
-        if(cxpm_o MATCHES \"^${cxpm_pkg}::\")
-          set(cxpm_found TRUE)
+      if(NOT TARGET \"${CMAKE_MATCH_0}\")
+        set(cxpm_found FALSE)
+        foreach(cxpm_o IN LISTS cxpm_loaded)
+          if(cxpm_o MATCHES \"^${cxpm_pkg}::\")
+            set(cxpm_found TRUE)
+          endif()
+        endforeach()
+        if(NOT cxpm_found)
+          find_package(${cxpm_pkg} QUIET)
         endif()
-      endforeach()
-      if(NOT cxpm_found)
-        find_package(${cxpm_pkg} QUIET)
       endif()
     endif()
   endforeach()
@@ -1080,6 +1083,48 @@ build probe: CXX_EXECUTABLE_LINKER__probe_RelWithDebInfo CMakeFiles/probe.dir/ma
             .unwrap_err()
             .to_string();
         assert!(err.contains("boom from test"), "{err}");
+    }
+
+    #[test]
+    fn load_missing_packages_ignores_stale_matches() {
+        if Command::new("cmake").arg("--version").output().is_err() {
+            assert!(std::env::var_os("CI").is_none(), "cmake is required in CI");
+            return;
+        }
+        // A Find module's regex (FindLibLZMA) leaves a list in CMAKE_MATCH_0;
+        // the snippet must still load the package `Lib::lib` uses.
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path().join("DepConfig.cmake"),
+            "add_library(Dep::dep INTERFACE IMPORTED)\nmessage(STATUS \"dep loaded\")\n",
+        )
+        .unwrap();
+        fs::write(
+            tmp.path().join("CMakeLists.txt"),
+            format!(
+                "cmake_minimum_required(VERSION 3.21)\nproject(x NONE)\n\
+                 add_library(Lib::lib INTERFACE IMPORTED)\n\
+                 set_target_properties(Lib::lib PROPERTIES INTERFACE_LINK_LIBRARIES Dep::dep)\n\
+                 if(\"#define A 1;#define B 2\" MATCHES \".*\")\nendif()\n\
+                 {LOAD_MISSING_PACKAGES}"
+            ),
+        )
+        .unwrap();
+        let out = Command::new("cmake")
+            .args(["-G", "Ninja", "-S"])
+            .arg(tmp.path())
+            .arg("-B")
+            .arg(tmp.path().join("b"))
+            .arg(format!("-DDep_DIR={}", tmp.path().display()))
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{text}");
+        assert!(text.contains("dep loaded"), "{text}");
     }
 
     #[test]
