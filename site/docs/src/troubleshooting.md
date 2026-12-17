@@ -32,6 +32,22 @@ Make the `#include` match the file's name exactly:
 The program was written for Linux or macOS. On Windows, build and run it in
 [WSL](https://learn.microsoft.com/windows/wsl/install).
 
+## "hint: src/main.cpp includes <nlohmann/json.hpp>, from the nlohmann-json library"
+
+The code uses a library the project doesn't have yet. Run the command at the
+end of the hint, then build again:
+
+```sh
+cxpm add nlohmann-json
+```
+
+For a single file, add the library to its `// cxpm:` line instead
+([single file](single-file.md)):
+
+```cpp
+// cxpm: nlohmann-json
+```
+
 ## "needs system libraries that seem to be missing"
 
 Some libraries (SDL, GLFW, raylib on Linux) need your system's window and
