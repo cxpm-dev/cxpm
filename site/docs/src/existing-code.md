@@ -16,7 +16,15 @@ No cxpm.toml here: building *.cpp with raylib 6.2.0. `cxpm init` saves these set
 cxpm builds the code it finds, and the libraries it uses come from its
 `#include` lines: `#include "raylib.h"` gets raylib, `#include <fmt/core.h>`
 gets fmt (see the [library list](library-list.md)). Nothing is written into
-the folder except `build/`.
+the folder except `build/`. To keep it out of git:
+
+```sh
+cxpm gitignore
+```
+
+```
+Added to .gitignore: /build/ /build-cmake/ /compile_commands.json
+```
 
 Code written for an older version of a library gets that version: SFML 2
 code (`window.pollEvent(event)`) gets SFML 2.6, not SFML 3. So does a
