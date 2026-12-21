@@ -119,6 +119,10 @@ pub struct Release {
     pub version: String,
     #[serde(default)]
     pub url: Option<String>,
+    /// Other places with the very same file (same checksum), tried in order
+    /// when `url` doesn't answer.
+    #[serde(default)]
+    pub mirrors: Vec<String>,
     #[serde(default)]
     pub sha256: Option<String>,
     /// Instead of `sha256` (vcpkg records SHA-512s; the importer reuses them).
@@ -539,6 +543,9 @@ impl Release {
                 return Err("needs either `url` + `sha256` (or `sha512`), or `git` + `rev`".into());
             }
         }
+        if !self.mirrors.is_empty() && self.url.is_none() {
+            return Err("`mirrors` needs a `url`".into());
+        }
         for settings in [
             &self.windows,
             &self.macos,
@@ -919,6 +926,30 @@ mod tests {
                 "headers.txt: {include} -> unknown {package}"
             );
         }
+    }
+
+    #[test]
+    fn mirrors_need_a_url() {
+        let recipe = |source: &str| {
+            let text = format!("name = \"x\"\n[[version]]\nversion = \"1.0.0\"\n{source}");
+            Registry::from_files(std::iter::once(("x".to_string(), text)))
+        };
+        let mirrors = "mirrors = [\"https://b/x.tar.gz\"]\n";
+        let sha = "0".repeat(64);
+        let r = recipe(&format!(
+            "url = \"https://a/x.tar.gz\"\nsha256 = \"{sha}\"\n{mirrors}"
+        ))
+        .unwrap();
+        assert_eq!(
+            r.get("x").unwrap().versions[0].mirrors,
+            ["https://b/x.tar.gz"]
+        );
+        let rev = "0".repeat(40);
+        let err = recipe(&format!(
+            "git = \"https://a/x\"\nrev = \"{rev}\"\n{mirrors}"
+        ))
+        .unwrap_err();
+        assert!(err.to_string().contains("`mirrors` needs a `url`"), "{err}");
     }
 
     #[test]

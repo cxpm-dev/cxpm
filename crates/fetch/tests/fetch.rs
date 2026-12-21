@@ -174,7 +174,44 @@ fn url_source(url: &str, sha256: Option<&str>) -> Source {
     Source::Url {
         url: url.into(),
         sha256: sha256.map(Into::into),
+        mirrors: vec![],
     }
+}
+
+#[test]
+fn mirrors_are_used_when_the_first_url_fails() {
+    if !have(&["curl", "tar"]) {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let (good, sha) = make_tarball(tmp.path());
+    let missing = format!("{good}.missing");
+    // Another file under the right name: refused by its checksum.
+    fs::write(tmp.path().join("other"), "not the tarball").unwrap();
+    let wrong = format!("{}/other", good.rsplit_once('/').unwrap().0);
+    let source = |mirrors: &[&String]| Source::Url {
+        url: missing.clone(),
+        sha256: Some(sha.clone()),
+        mirrors: mirrors.iter().map(|m| m.to_string()).collect(),
+    };
+
+    let store = Store::new(tmp.path().join("store"));
+    let got = store.fetch("pkg", &source(&[&wrong, &good]), None).unwrap();
+    assert_eq!(got.pin.as_deref(), Some(sha.as_str()));
+    assert_eq!(read(&got.dir, "version.txt"), "tarball");
+
+    // Every place failed: all of them are named, and nothing is stored.
+    let store = Store::new(tmp.path().join("store2"));
+    let err = store
+        .fetch("pkg", &source(&[&wrong]), None)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains(&missing), "{err}");
+    assert!(
+        err.contains(&format!("checksum mismatch for {wrong}")),
+        "{err}"
+    );
+    assert!(!tmp.path().join("store2/src").exists());
 }
 
 #[test]

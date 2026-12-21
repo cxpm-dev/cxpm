@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.1 (2026-12-21)
+
+### Fixed
+
+- Adding a library no longer rebuilds others that have nothing to do with it.
+  (Libraries that were affected are built one more time after updating.)
+- Two builds that need the same library at the same time (an editor and a
+  terminal, two projects) no longer break each other: the second waits.
+- A download server that doesn't answer is given up on after about a minute
+  instead of 11, and `glu`, `freetype` and `armadillo` are then downloaded
+  from another place, with the same checksum.
+
 ## 1.1.0 (2026-12-17)
 
 ### New
