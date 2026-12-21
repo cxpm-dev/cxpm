@@ -22,8 +22,8 @@ use cxpm_manifest::{Dependency, DependencySource, Manifest};
 use cxpm_registry::Registry;
 use cxpm_resolve::registry::{Candidate, Requirement, Version, VersionReq};
 use cxpm_resolve::{Loaded, Lockfile, Request, Resolution};
-use std::collections::{BTreeMap, HashMap};
-use std::fs;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs::{self, File, TryLockError};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -277,6 +277,8 @@ fn prepare(
         .filter(|name| !roots.contains_key(*name))
         .collect();
     let mut system_libs: Vec<String> = Vec::new();
+    // Where each CMake package was installed, by name.
+    let mut installed: BTreeMap<&str, PathBuf> = BTreeMap::new();
     for name in resolution.order.iter().rev() {
         if skip.contains(&name) {
             continue;
@@ -368,8 +370,24 @@ fn prepare(
                 pin: pin.as_deref(),
                 extra_args: &extra_args,
             };
-            let prefix = build_cmake_dep(project, store, &dep, version, &deps.cmake_prefixes)?;
+            // A registry package sees only the packages it depends on, so it
+            // builds the same (and once) whatever else a project uses. Others
+            // don't list what they `find_package`: they see all built so far.
+            let visible = if release.is_some() {
+                let needs = dependencies_of(&resolution.lock, name);
+                installed
+                    .iter()
+                    .filter(|(n, _)| needs.contains(**n))
+                    .map(|(_, p)| p.clone())
+                    .collect()
+            } else {
+                deps.cmake_prefixes.clone()
+            };
+            let prefix = build_cmake_dep(project, store, &dep, version, &visible)?;
+            installed.insert(name, prefix.clone());
             deps.cmake_prefixes.push(prefix.clone());
+            let mut visible = visible;
+            visible.push(prefix.clone());
             // Registry recipes name their CMake package: ask CMake how to use
             // it. Otherwise pkg-config files, or whatever was installed.
             let from_registry = resolution
@@ -382,7 +400,7 @@ fn prepare(
                 .and_then(|p| Some((p.cmake_find(release)?, p.cmake_targets.clone())));
             let probed = match package {
                 Some((package, targets)) => {
-                    match cmake_usage(project, &prefix, &deps.cmake_prefixes, &package, &targets) {
+                    match cmake_usage(project, &prefix, &visible, &package, &targets) {
                         Ok((usage, linked)) => {
                             deps.cmake_targets.insert(name.clone(), linked);
                             Some(usage)
@@ -400,7 +418,7 @@ fn prepare(
             };
             let usage = match probed {
                 Some(usage) => usage,
-                None => match cmake::pkg_config(&prefix, &deps.cmake_prefixes) {
+                None => match cmake::pkg_config(&prefix, &visible) {
                     Ok(Some(usage)) => usage,
                     Ok(None) => cmake::installed(&prefix),
                     Err(e) => {
@@ -456,6 +474,46 @@ fn prepare(
         }
     }
     Ok(deps)
+}
+
+/// Every package `name` depends on, directly or not.
+fn dependencies_of<'a>(lock: &'a Lockfile, name: &str) -> BTreeSet<&'a str> {
+    let mut found = BTreeSet::new();
+    let mut todo: Vec<&str> = vec![name];
+    while let Some(next) = todo.pop() {
+        for dep in lock.find(next).into_iter().flat_map(|p| &p.dependencies) {
+            if found.insert(dep.as_str()) {
+                todo.push(dep);
+            }
+        }
+    }
+    found
+}
+
+/// Take the lock on a library's build folder, so two cxpm processes (an
+/// editor and a terminal) don't build it at the same time. `waiting` is the
+/// library to name if that takes a wait. Released when the file is dropped, or
+/// when the process ends in any way. None where the file system has no locks:
+/// then go on without, as before.
+fn lock_build(base: &Path, waiting: Option<&str>) -> Result<Option<File>> {
+    fs::create_dir_all(base).with_context(|| format!("creating {}", base.display()))?;
+    let path = base.join(".cxpm-lock");
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => {
+            if let Some(name) = waiting {
+                eprintln!("  Waiting for another cxpm that is building {name}");
+            }
+            Ok(file.lock().is_ok().then_some(file))
+        }
+        Err(TryLockError::Error(_)) => Ok(None),
+    }
 }
 
 /// Registry versions from the previous lockfile, preferred while they still fit.
@@ -589,6 +647,7 @@ fn registry_request(
         (Some(url), Some(sha), _, _) => Source::Url {
             url: url.clone(),
             sha256: Some(sha.clone()),
+            mirrors: release.mirrors.clone(),
         },
         (_, _, Some(git), Some(rev)) => Source::Git {
             url: git.clone(),
@@ -620,7 +679,11 @@ fn remote_source(dep: &DependencySource) -> Source {
                 cxpm_manifest::GitRef::Rev(r) => GitRef::Rev(r),
             },
         },
-        DependencySource::Url { url, sha256 } => Source::Url { url, sha256 },
+        DependencySource::Url { url, sha256 } => Source::Url {
+            url,
+            sha256,
+            mirrors: Vec::new(),
+        },
         DependencySource::Registry { .. } | DependencySource::Path { .. } => {
             unreachable!("handled by the caller")
         }
@@ -677,7 +740,13 @@ fn cmake_usage(
     // The name changes whenever what the probe returns changes, so old
     // answers aren't reused (v2: link libraries taken whole; v3: targets).
     let cache = prefix.join(".cxpm-usage-v3");
-    if let Some(usage) = fs::read_to_string(&cache).ok().and_then(|t| read_usage(&t)) {
+    let cached = || fs::read_to_string(&cache).ok().and_then(|t| read_usage(&t));
+    if let Some(usage) = cached() {
+        return Ok(with_prefix_include(usage, prefix));
+    }
+    let base = prefix.parent().unwrap_or(prefix);
+    let _lock = lock_build(base, None)?;
+    if let Some(usage) = cached() {
         return Ok(with_prefix_include(usage, prefix));
     }
     let mut args = cmake::configure_args(
@@ -688,10 +757,13 @@ fn cmake_usage(
         cfg!(windows) && !project.cfg.mingw,
     );
     args.push(crate::ninja::cmake_arg()?);
-    let dir = prefix.parent().unwrap_or(prefix).join("usage-probe");
+    let dir = base.join("usage-probe");
     let usage = cmake::probe_usage(&dir, &args, package, targets).map_err(|e| anyhow!("{e}"))?;
     let _ = fs::remove_dir_all(&dir);
-    fs::write(&cache, write_usage(&usage.0, &usage.1))?;
+    // Renamed into place: others read it without the lock.
+    let new = base.join(".cxpm-usage-new");
+    fs::write(&new, write_usage(&usage.0, &usage.1))?;
+    fs::rename(&new, &cache)?;
     Ok(with_prefix_include(usage, prefix))
 }
 
@@ -795,6 +867,11 @@ fn build_cmake_dep(
     };
     let prefix = base.join("prefix");
     let done = prefix.join(".cxpm-complete");
+    if pin.is_some() && done.exists() {
+        return Ok(prefix);
+    }
+    let _lock = lock_build(&base, Some(name))?;
+    // Another cxpm may have built it while this one waited.
     if pin.is_some() && done.exists() {
         return Ok(prefix);
     }
@@ -917,7 +994,10 @@ fn compiler_id(cxx: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Prebuilt, create_missing_include_dirs, normalize, read_usage, write_usage};
+    use super::{
+        Lockfile, Prebuilt, create_missing_include_dirs, dependencies_of, lock_build, normalize,
+        read_usage, write_usage,
+    };
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -974,6 +1054,40 @@ mod tests {
             Some((usage, targets))
         );
         assert_eq!(read_usage("bogus line"), None);
+    }
+
+    #[test]
+    fn dependencies_are_followed_all_the_way() {
+        let lock: Lockfile = "version = 1\n\
+             [[package]]\nname = \"a\"\nsource = \"x\"\ndependencies = [\"b\"]\n\
+             [[package]]\nname = \"b\"\nsource = \"x\"\ndependencies = [\"c\"]\n\
+             [[package]]\nname = \"c\"\nsource = \"x\"\n\
+             [[package]]\nname = \"other\"\nsource = \"x\"\n"
+            .parse()
+            .unwrap();
+        let of = |name| dependencies_of(&lock, name).into_iter().collect::<Vec<_>>();
+        assert_eq!(of("a"), ["b", "c"]);
+        assert_eq!(of("b"), ["c"]);
+        assert!(of("other").is_empty());
+    }
+
+    #[test]
+    fn one_build_at_a_time() {
+        let t = tempfile::tempdir().unwrap();
+        let base = t.path().join("lib-key");
+        let first = lock_build(&base, Some("lib"))
+            .unwrap()
+            .expect("locks work here");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let second = std::thread::spawn(move || {
+            let lock = lock_build(&base, Some("lib")).unwrap();
+            tx.send(()).unwrap();
+            lock.is_some()
+        });
+        let wait = std::time::Duration::from_millis(300);
+        assert!(rx.recv_timeout(wait).is_err(), "waits for the first");
+        drop(first);
+        assert!(second.join().unwrap());
     }
 
     #[test]

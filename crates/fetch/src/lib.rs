@@ -29,6 +29,9 @@ pub enum Source {
     Url {
         url: String,
         sha256: Option<String>,
+        /// Other places with the very same file, tried in order when `url`
+        /// fails. Not part of [`Source::spec`]: the checksum is what counts.
+        mirrors: Vec<String>,
     },
     /// A local directory, used in place. Must be absolute.
     Path(PathBuf),
@@ -56,11 +59,14 @@ impl Source {
             Source::Url {
                 url,
                 sha256: Some(s),
+                ..
             } => {
                 let algo = if s.len() == 128 { "sha512" } else { "sha256" };
                 format!("url+{url}#{algo}={s}")
             }
-            Source::Url { url, sha256: None } => format!("url+{url}"),
+            Source::Url {
+                url, sha256: None, ..
+            } => format!("url+{url}"),
             Source::Path(p) => format!("path+{}", p.display()),
         }
     }
@@ -140,7 +146,11 @@ impl Store {
                 })
             }
             Source::Git { url, reference } => self.fetch_git(name, url, reference, pin),
-            Source::Url { url, sha256 } => self.fetch_url(name, url, sha256.as_deref(), pin),
+            Source::Url {
+                url,
+                sha256,
+                mirrors,
+            } => self.fetch_url(name, url, mirrors, sha256.as_deref(), pin),
         }
     }
 
@@ -240,6 +250,7 @@ impl Store {
         &self,
         name: &str,
         url: &str,
+        mirrors: &[String],
         expected: Option<&str>,
         pin: Option<&str>,
     ) -> Result<Fetched, FetchError> {
@@ -248,30 +259,22 @@ impl Store {
         }
         let tmp = self.temp_dir()?;
         let archive = tmp.path().join("archive");
-        tools::download(url, &archive)?;
-
-        // The pin (store folder, lockfile) is always the SHA-256; a SHA-512 is
-        // only checked.
-        let actual = sha256_file(&archive)?;
-        match expected {
-            None => {
-                return Err(msg(format!(
-                    "no sha256 given for {url}\n  add this to the dependency: sha256 = \"{actual}\""
-                )));
-            }
-            Some(e) => {
-                let got = if e.len() == 128 {
-                    sha512_file(&archive)?
-                } else {
-                    actual.clone()
-                };
-                if !e.eq_ignore_ascii_case(&got) {
-                    return Err(msg(format!(
-                        "checksum mismatch for {url}\n  expected: {e}\n  actual:   {got}"
-                    )));
+        let urls: Vec<&str> = std::iter::once(url)
+            .chain(mirrors.iter().map(String::as_str))
+            .collect();
+        let mut failures = Vec::new();
+        let mut actual = None;
+        for (i, url) in urls.iter().enumerate() {
+            let last = i + 1 == urls.len();
+            match download_checked(url, &archive, expected, last) {
+                Ok(sha) => {
+                    actual = Some(sha);
+                    break;
                 }
+                Err(e) => failures.push(e.to_string()),
             }
         }
+        let actual = actual.ok_or_else(|| msg(failures.join("\n")))?;
 
         let unpack = tmp.path().join("unpack");
         fs::create_dir(&unpack).map_err(io_err("creating unpack directory"))?;
@@ -295,6 +298,34 @@ impl Store {
             downloaded: true,
         })
     }
+}
+
+/// Download `url` and check it against `expected`. Returns the SHA-256, which
+/// is always the pin (store folder, lockfile); a SHA-512 is only checked.
+fn download_checked(
+    url: &str,
+    archive: &Path,
+    expected: Option<&str>,
+    patient: bool,
+) -> Result<String, FetchError> {
+    tools::download(url, archive, patient)?;
+    let actual = sha256_file(archive)?;
+    let Some(expected) = expected else {
+        return Err(msg(format!(
+            "no sha256 given for {url}\n  add this to the dependency: sha256 = \"{actual}\""
+        )));
+    };
+    let got = if expected.len() == 128 {
+        sha512_file(archive)?
+    } else {
+        actual.clone()
+    };
+    if !expected.eq_ignore_ascii_case(&got) {
+        return Err(msg(format!(
+            "checksum mismatch for {url}\n  expected: {expected}\n  actual:   {got}"
+        )));
+    }
+    Ok(actual)
 }
 
 /// Like `fs::remove_dir_all`, but also removes read-only files (git marks its
@@ -395,7 +426,8 @@ mod tests {
         assert_eq!(
             Source::Url {
                 url: "https://x/a.tar.gz".into(),
-                sha256: Some("ff".into())
+                sha256: Some("ff".into()),
+                mirrors: vec!["https://y/a.tar.gz".into()],
             }
             .spec(),
             "url+https://x/a.tar.gz#sha256=ff"

@@ -74,6 +74,104 @@ fn cmake_packages_find_each_other_and_pass_defines_via_pkg_config() {
     assert_eq!(stdout(&o), "2+3=5\n");
 }
 
+/// How often `name` was built, from cxpm's output.
+fn builds(out: &str, name: &str) -> usize {
+    out.matches(&format!("Building {name} (cmake)")).count()
+}
+
+/// mathlib and calclib (needs mathlib), plus copies of mathlib's recipe under
+/// names that sort before and after them, which nothing depends on.
+fn index_with_unrelated_libraries(w: &World) {
+    w.standard_index();
+    for name in ["aaa", "zzz"] {
+        w.publish(
+            name,
+            &format!(
+                "name = \"{name}\"\ndescription = \"Unrelated\"\n\n\
+                 [[version]]\nversion = \"1.0.0\"\nurl = \"{}\"\nsha256 = \"{}\"\n",
+                w.mathlib_url, w.mathlib_sha
+            ),
+        );
+    }
+}
+
+#[test]
+fn adding_a_library_does_not_rebuild_the_others() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    index_with_unrelated_libraries(&w);
+    let app = w.new_project("app", "int main() {}\n");
+    let o = w.cxpm(&app, &["add", "calclib"]);
+    assert_ok(&o);
+    assert_eq!(builds(&stderr(&o), "mathlib"), 1, "{}", stderr(&o));
+    assert_eq!(builds(&stderr(&o), "calclib"), 1, "{}", stderr(&o));
+    for name in ["aaa", "zzz"] {
+        let o = w.cxpm(&app, &["add", name]);
+        assert_ok(&o);
+        let err = stderr(&o);
+        assert_eq!(builds(&err, name), 1, "{err}");
+        assert_eq!(err.matches("Building ").count(), 1, "only {name}: {err}");
+    }
+}
+
+#[test]
+fn two_projects_can_build_the_same_library_at_once() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    let apps: Vec<_> = (0..4)
+        .map(|i| {
+            let app = w.new_project(&format!("app{i}"), "int main() {}\n");
+            let path = app.join("cxpm.toml");
+            let text = read(&path);
+            assert!(text.contains("[dependencies]\n"), "{text}");
+            let text = text.replace("[dependencies]\n", "[dependencies]\ncalclib = \"1\"\n");
+            fs::write(&path, text).unwrap();
+            app
+        })
+        .collect();
+    let outputs: Vec<_> = std::thread::scope(|s| {
+        let runs: Vec<_> = apps
+            .iter()
+            .map(|app| s.spawn(|| w.cxpm(app, &["install"])))
+            .collect();
+        runs.into_iter().map(|r| r.join().unwrap()).collect()
+    });
+    let mut all = String::new();
+    for o in &outputs {
+        assert_ok(o);
+        all += &stderr(o);
+    }
+    assert_eq!(builds(&all, "mathlib"), 1, "{all}");
+    assert_eq!(builds(&all, "calclib"), 1, "{all}");
+}
+
+#[test]
+fn recipes_can_name_mirrors() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.publish(
+        "mathlib",
+        &format!(
+            "name = \"mathlib\"\ndescription = \"Adds numbers\"\n\n\
+             [[version]]\nversion = \"1.0.0\"\nurl = \"{0}.gone\"\nmirrors = [\"{0}\"]\n\
+             sha256 = \"{1}\"\n",
+            w.mathlib_url, w.mathlib_sha
+        ),
+    );
+    let app = w.new_project("app", MATH_MAIN);
+    assert_ok(&w.cxpm(&app, &["add", "mathlib"]));
+    let o = w.cxpm(&app, &["run"]);
+    assert_ok(&o);
+    assert_eq!(stdout(&o), "5\n");
+}
+
 #[test]
 fn conflicts_are_explained_and_leave_the_manifest_alone() {
     if !have(TOOLS) {

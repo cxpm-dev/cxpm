@@ -2,13 +2,19 @@
 
 - **Where code comes from:** each project's own releases or git repository,
   checked against a sha256 or commit. cxpm hosts no code.
+- **Mirrors:** a recipe can name other places with the same file. They're
+  tried when the first doesn't answer, and checked against the same sha256.
 - **Downloads** can be tar archives (any format your `tar` reads) or `.zip`.
   cxpm unpacks zips itself; it refuses files that would land outside the
   package folder, and symbolic links.
 - CMake libraries are built static (`BUILD_SHARED_LIBS=OFF`, and
   `ZLIB_USE_STATIC_LIBS=ON` so CMake's zlib finder looks for the static file).
 - **Cache:** sources and built libraries live in `~/.cxpm` (or `$CXPM_HOME`),
-  shared by all projects. Each exact version is downloaded and built once.
+  shared by all projects. Each exact version is downloaded once, and built once per compiler,
+  C++ standard and set of options. A registry library sees only the libraries
+  it depends on while it builds, so adding another one doesn't rebuild it.
+- **Two builds at once** (an editor and a terminal): the second waits until
+  the first has built the library, then uses it.
 - **How a library is built:**
   - it has a `cxpm.toml`: compiled inside your build with your flags;
   - it has a `CMakeLists.txt`: built once as a static library (optimized, with

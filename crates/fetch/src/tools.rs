@@ -149,7 +149,7 @@ impl Store {
         } else {
             "archive.tar.gz"
         });
-        download(&tool.url, &archive)?;
+        download(&tool.url, &archive, true)?;
         let actual = sha256_file(&archive)?;
         if !actual.eq_ignore_ascii_case(tool.sha256) {
             return Err(msg(format!(
@@ -198,7 +198,9 @@ impl Store {
     }
 }
 
-pub(crate) fn download(url: &str, to: &Path) -> Result<(), FetchError> {
+/// Download with curl. A server that doesn't answer is given up on after
+/// about a minute; sooner when not `patient` (there is another place to try).
+pub(crate) fn download(url: &str, to: &Path, patient: bool) -> Result<(), FetchError> {
     run(Command::new("curl")
         .args([
             "--fail",
@@ -208,9 +210,20 @@ pub(crate) fn download(url: &str, to: &Path) -> Result<(), FetchError> {
             // Servers like GitHub's archive service sometimes answer 5xx for
             // a while; curl retries those (not 404s), waiting between tries.
             "--retry",
-            "4",
+            if patient { "4" } else { "1" },
             "--retry-delay",
             "3",
+            // No new try after this many seconds (a running one may finish).
+            "--retry-max-time",
+            "60",
+            // curl's own limit is over two minutes per try.
+            "--connect-timeout",
+            "15",
+            // Connected, but nothing arrives for a minute.
+            "--speed-limit",
+            "1",
+            "--speed-time",
+            "60",
             "-o",
         ])
         .arg(to)
@@ -546,6 +559,7 @@ mod tests {
         let source = crate::Source::Url {
             url: file_url(&zip_path),
             sha256: Some(sha.clone()),
+            mirrors: vec![],
         };
         let got = store.fetch("lib", &source, None).unwrap();
         assert_eq!(got.pin.as_deref(), Some(sha.as_str()));
@@ -556,6 +570,7 @@ mod tests {
         let by_512 = crate::Source::Url {
             url: file_url(&zip_path),
             sha256: Some(sha512.clone()),
+            mirrors: vec![],
         };
         assert!(by_512.spec().ends_with(&format!("#sha512={sha512}")));
         let got512 = other.fetch("lib", &by_512, None).unwrap();
@@ -563,6 +578,7 @@ mod tests {
         let wrong = crate::Source::Url {
             url: file_url(&zip_path),
             sha256: Some("0".repeat(128)),
+            mirrors: vec![],
         };
         let err = Store::new(tmp.path().join("home3"))
             .fetch("lib", &wrong, None)

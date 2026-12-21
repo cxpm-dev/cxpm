@@ -103,6 +103,7 @@ version = "11.0.2"
 url = "https://github.com/fmtlib/fmt/archive/refs/tags/11.0.2.tar.gz"
 sha256 = "6cb1e6d37bdcb756dbbe59be438790db409cdb4868c66e888d5df9f13f7c027f"
 cmake-args = ["-DFMT_TEST=OFF", "-DFMT_DOC=OFF"]   # turn off tests/examples/docs
+# mirrors = ["https://..."]                        # the same file elsewhere, for when `url` is down
 # subdir = "build/cmake"                           # if the CMakeLists.txt or headers are in a subfolder
 # sources = ["sqlite3.c"]                          # no usable build system: cxpm compiles these
 # include = ["."]                                  # their include folders (default: the package folder)
