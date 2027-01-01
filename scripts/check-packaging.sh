@@ -11,6 +11,12 @@ done
 "$root/scripts/package-manifests.sh" 9.8.7 "$work" "$work/out" >/dev/null
 python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['version']=='9.8.7', d" "$work/out/scoop/cxpm.json"
 grep -q 'InstallerSha256: 0*7$' "$work/out/winget/9.8.7/cxpm-dev.cxpm.installer.yaml"
+# Each winget file names its schema, in the version it declares.
+for f in "$work"/out/winget/9.8.7/*.yaml; do
+  kind=$(sed -n 's/^ManifestType: //p' "$f")
+  schema=$(sed -n 's/^ManifestVersion: //p' "$f")
+  grep -qF "\$schema=https://aka.ms/winget-manifest.$kind.$schema.schema.json" "$f" || { echo "$f: wrong schema line" >&2; exit 1; }
+done
 grep -q 'version "9.8.7"' "$work/out/homebrew/cxpm.rb"
 if command -v ruby >/dev/null; then
   ruby -c "$work/out/homebrew/cxpm.rb" >/dev/null
