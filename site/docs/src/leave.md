@@ -7,19 +7,13 @@ project that builds without cxpm:
 cxpm export cmake
 ```
 
-```
-  Wrote /home/you/hello/CMakeLists.txt
-  Build it with plain CMake:
-cmake -S . -B build-cmake -G Ninja -DCMAKE_PREFIX_PATH="/home/you/.cxpm/build/fmt-3a1ad76c9b7ea610/prefix"
-  Libraries come from cxpm's folder (CMAKE_PREFIX_PATH). Without cxpm, install them another way (your system's packages, vcpkg) and leave it out.
-```
-
-Run the `cmake` command it prints, then build:
+Then build it like any CMake project:
 
 ```sh
-cmake -S . -B build-cmake -G Ninja -DCMAKE_PREFIX_PATH="..."
-cmake --build build-cmake
-./build-cmake/hello
+mkdir build-cmake && cd build-cmake
+cmake ..
+cmake --build .
+./hello
 ```
 
 ## What you get
@@ -35,12 +29,27 @@ target_link_libraries(hello PRIVATE fmt::fmt)
 
 ## Your libraries
 
-The printed command uses the copies cxpm already built. To drop cxpm
-completely, install the libraries another way (your system's package manager,
-or vcpkg) and run `cmake` without `-DCMAKE_PREFIX_PATH`.
+Nobody needs cxpm to build it. `cmake ..` looks for each library in this order:
 
-Libraries added with `--git` that cxpm doesn't know the CMake name of get a
-`TODO` line in the file: add their `find_package` yourself.
+1. installed on the system, in the version you use or a newer compatible one
+2. already built by cxpm on this computer
+3. downloaded and built in the build folder (only the first time)
+
+It says which one it used:
+
+```
+-- fmt: using this system's
+-- raylib: downloading 6.2.0
+-- raylib: building
+```
+
+Libraries you added with `--git`, `--url` or `--path` are only in cxpm's
+folder: `cxpm export cmake` then prints the `cmake` command to use. Those that
+cxpm doesn't know the CMake name of get a `TODO` line in the file: add their
+`find_package` yourself.
+
+On another operating system, run `cxpm export cmake --force` there if a library
+is missing: a few need other libraries on each system.
 
 ## Already have a CMakeLists.txt?
 

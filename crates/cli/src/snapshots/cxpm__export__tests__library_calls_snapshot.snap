@@ -1,0 +1,32 @@
+---
+source: crates/cli/src/export.rs
+expression: library_calls(&deps)
+---
+cxpm_source(glu
+  VERSION 9.0.3
+  STORE src/glu-abc
+  GIT "https://a/glu"
+  REV fe
+)
+file(GLOB glu_FILES "${glu_SOURCE}/src/*.c")
+add_library(cxpm_glu STATIC ${glu_FILES})
+target_include_directories(cxpm_glu SYSTEM PUBLIC "${glu_SOURCE}/include" "${glu_SOURCE}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_link_libraries(cxpm_glu PUBLIC GL)
+endif()
+add_library(glu::glu ALIAS cxpm_glu)
+list(APPEND CMAKE_INCLUDE_PATH "${glu_SOURCE}/include" "${glu_SOURCE}")
+set(cxpm_args)
+if(WIN32 AND NOT MINGW)
+  list(APPEND cxpm_args "-DCMAKE_RC_FLAGS=/C 1252")
+endif()
+cxpm_library(freeglut
+  VERSION 3.8.0
+  STORE build/freeglut-abc/prefix
+  URL "https://a/f.tar.gz" "https://b/f.tar.gz"
+  HASH SHA256=12
+  SUBDIR build/cmake
+  FIND FreeGLUT CONFIG
+  TARGETS FreeGLUT::freeglut_static
+  ARGS "-DDEMOS=OFF" ${cxpm_args}
+)

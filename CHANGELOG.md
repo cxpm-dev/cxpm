@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- The `CMakeLists.txt` from `cxpm export cmake` builds with a plain `cmake ..`,
+  on computers without cxpm too: each library comes from the system, from
+  cxpm's folder, or is downloaded.
+
 ## 1.1.1 (2026-12-21)
 
 ### Fixed

@@ -466,6 +466,20 @@ impl Release {
     /// Every platform's `defines`: (`windows`/`macos`/`linux`/`mingw`/`msvc`,
     /// define), for exports that cover all platforms at once.
     pub fn defines_by_platform(&self) -> Vec<(&'static str, String)> {
+        self.by_platform(|s| &s.defines)
+    }
+
+    /// Every platform's own `cmake-args`, like [`Release::defines_by_platform`].
+    pub fn cmake_args_by_platform(&self) -> Vec<(&'static str, String)> {
+        self.by_platform(|s| &s.cmake_args)
+    }
+
+    /// Every platform's `link`, like [`Release::defines_by_platform`].
+    pub fn link_by_platform(&self) -> Vec<(&'static str, String)> {
+        self.by_platform(|s| &s.link)
+    }
+
+    fn by_platform(&self, list: fn(&OsSettings) -> &Vec<String>) -> Vec<(&'static str, String)> {
         [
             ("windows", &self.windows),
             ("macos", &self.macos),
@@ -475,7 +489,7 @@ impl Release {
         ]
         .into_iter()
         .filter_map(|(p, s)| Some((p, s.as_ref()?)))
-        .flat_map(|(p, s)| s.defines.iter().map(move |d| (p, d.clone())))
+        .flat_map(|(p, s)| list(s).iter().map(move |v| (p, v.clone())))
         .collect()
     }
 

@@ -27,6 +27,14 @@
   libraries are compiled by cxpm into static libraries, and each library
   becomes a `<package>::<library>` target. Packages of removed libraries are
   deleted, so `find_package` stops finding them.
-- `cxpm export cmake` uses the same generated packages for those libraries, and
-  prints a `cmake` command whose `CMAKE_PREFIX_PATH` includes them.
+- `cxpm export cmake` writes functions that get each registry library:
+  - **System:** `find_package` with the locked version, tried in a folder scope
+    of its own. A copy counts only if it also has the targets the project links
+    (many systems have only a shared SDL2, without `SDL2::SDL2-static`).
+  - **cxpm's folder** (`$CXPM_HOME`, else `~/.cxpm`): the exact build cxpm made.
+  - **Download:** the recipe's address, checksum and options, built with the
+    settings cxpm uses, into `<build folder>/cxpm/<name>-<version>/`.
+  - Libraries without a CMake build become targets in the file itself.
+  - Git, URL and local libraries use the generated packages above, through the
+    `CMAKE_PREFIX_PATH` in the command it prints.
 - `cxpm test` runs `ctest`.

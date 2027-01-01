@@ -45,6 +45,9 @@ pub struct Deps {
     pub prebuilt: Prebuilt,
     /// Install prefixes of CMake dependencies (for `find_package`).
     pub cmake_prefixes: Vec<PathBuf>,
+    /// The CMake packages from the registry: name and install prefix, each
+    /// after the ones it needs.
+    pub cmake_packages: Vec<(String, PathBuf)>,
     /// Header-only dependencies (neither cxpm nor CMake): name and include dir.
     pub header_only: Vec<(String, PathBuf)>,
     /// CMake targets each registry CMake package was linked through (the
@@ -386,6 +389,9 @@ fn prepare(
             let prefix = build_cmake_dep(project, store, &dep, version, &visible)?;
             installed.insert(name, prefix.clone());
             deps.cmake_prefixes.push(prefix.clone());
+            if release.is_some() {
+                deps.cmake_packages.push((name.clone(), prefix.clone()));
+            }
             let mut visible = visible;
             visible.push(prefix.clone());
             // Registry recipes name their CMake package: ask CMake how to use

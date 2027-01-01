@@ -47,9 +47,10 @@ for check in "${checks[@]}"; do
   start=$SECONDS
   # 1. cxpm add + run (debug, with sanitizers), then an optimized build.
   # 2. cxpm export cmake, then build and run with plain CMake (checks the
-  #    recipe's cmake-package/cmake-targets).
+  #    recipe's cmake-package/cmake-targets). Without cxpm's folder, so the
+  #    exported file downloads and builds the library itself.
   if (cd "$dir" && "$cxpm" add "$check" && "$cxpm" run && "$cxpm" run --release \
-      && configure=$("$cxpm" export cmake) && eval "$configure" \
+      && configure=$("$cxpm" export cmake) && export CXPM_HOME="$work/no-cxpm" && eval "$configure" \
       && cmake --build build-cmake && ./build-cmake/check) >"$dir/log" 2>&1; then
     # headers.txt: each include mapped to this library is in its include folders.
     if missing=$(python3 -I - "$root/registry/index/headers.txt" "$name" "$dir/compile_commands.json" <<'PY'
