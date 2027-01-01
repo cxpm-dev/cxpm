@@ -279,6 +279,7 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
     assert!(lists.contains("textlib::textlib"), "{lists}");
     assert!(!lists.contains("TODO"), "{lists}");
     assert!(
+        // textlib (from git) is only in cxpm's folder.
         stderr(&o).contains("Without cxpm, install them"),
         "{}",
         stderr(&o)
@@ -292,7 +293,11 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
 
     // From here on, no cxpm: plain CMake and ctest.
     let run = |cmd: &mut std::process::Command| {
-        let out = cmd.current_dir(&app).output().unwrap();
+        let out = cmd
+            .current_dir(&app)
+            .env("CXPM_HOME", &w.home)
+            .output()
+            .unwrap();
         assert!(
             out.status.success(),
             "{cmd:?}\n{}{}",
@@ -315,4 +320,147 @@ fn exported_cmake_project_builds_and_tests_with_plain_cmake() {
     assert!(ctest.contains("100% tests passed"), "{ctest}");
 
     assert_fails_with(&w.cxpm(&app, &["export", "cmake"]), "already exists");
+}
+
+/// An exported project's libraries come from the system, cxpm's folder or a
+/// download, whichever has them first: plain `cmake ..` needs no arguments.
+#[test]
+fn exported_cmake_project_finds_or_downloads_its_libraries() {
+    if !have(TOOLS) {
+        return;
+    }
+    let w = World::new();
+    w.standard_index();
+    // A CMake library, a header-only one, and one compiled from its sources.
+    let onefile = w.root.join("upstream/onefile");
+    write(&onefile, "onefile.h", "int onefile(void);\n");
+    write(
+        &onefile,
+        "onefile.c",
+        "#include \"onefile.h\"\nint onefile(void) { return 7; }\n",
+    );
+    git_init_commit(&onefile);
+    w.publish(
+        "onefile",
+        &format!(
+            "name = \"onefile\"\n\n[[version]]\nversion = \"1.0.0\"\ngit = \"{}\"\nrev = \"{}\"\n\
+             sources = [\"*.c\"]\n",
+            slash(&onefile),
+            git(&onefile, &["rev-parse", "HEAD"])
+        ),
+    );
+    let app = w.new_project(
+        "app",
+        "#include <iostream>\n#include \"mathlib/math.hpp\"\n#include \"greet/greet.hpp\"\n\
+         extern \"C\" {\n#include \"onefile.h\"\n}\n\
+         int main() { std::cout << mathlib::add(2, 3) << ' ' << onefile() << '\\n'; }\n",
+    );
+    assert_ok(&w.cxpm(&app, &["add", "mathlib@2", "greet", "onefile"]));
+    let o = w.cxpm(&app, &["export", "cmake"]);
+    assert_ok(&o);
+    assert!(!stdout(&o).contains("CMAKE_PREFIX_PATH"), "{}", stdout(&o));
+    let lists = fs::read_to_string(app.join("CMakeLists.txt")).unwrap();
+    assert!(!lists.contains(&slash(&w.home)), "{lists}");
+
+    // CMake's per-user package registry names a broken build folder: ignored.
+    let user = w.root.join("user");
+    let stale = w.root.join("stale");
+    write(
+        &stale,
+        "mathlib-config.cmake",
+        "include(${CMAKE_CURRENT_LIST_DIR}/gone.cmake)\n",
+    );
+    write(
+        &stale,
+        "mathlib-config-version.cmake",
+        "set(PACKAGE_VERSION 2.0.0)\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\n",
+    );
+    write(
+        &user.join(".cmake/packages/mathlib"),
+        "stale",
+        &format!("{}\n", slash(&stale)),
+    );
+
+    // Configure (twice: nothing may change), build and run.
+    let build = |dir: &str, home: &Path, prefix: &str, from: &str| -> String {
+        let run = |cmd: &mut std::process::Command| {
+            let out = cmd
+                .current_dir(&app)
+                .env("CXPM_HOME", home)
+                .env("HOME", &user)
+                .output()
+                .unwrap();
+            let text = format!("{}{}", stdout(&out), stderr(&out));
+            assert!(out.status.success(), "{dir}: {cmd:?}\n{text}");
+            text
+        };
+        let configure = || {
+            run(std::process::Command::new("cmake")
+                .args(["-S", ".", "-B", dir, "-G", "Ninja"])
+                .arg(format!("-DCMAKE_PREFIX_PATH={prefix}")))
+        };
+        let first = configure();
+        assert!(first.contains(from), "{dir}: {first}");
+        let again = configure();
+        assert!(!again.contains("downloading"), "{dir}: {again}");
+        run(std::process::Command::new("cmake").args(["--build", dir]));
+        run(&mut std::process::Command::new(
+            app.join(exe(&format!("{dir}/app"))),
+        ))
+    };
+    let nowhere = w.root.join("no-cxpm");
+    assert_eq!(
+        build("b-store", &w.home, "", "mathlib: using cxpm's"),
+        "1005 7\n"
+    );
+    assert_eq!(
+        build("b-download", &nowhere, "", "mathlib: downloading 2.0.0"),
+        "1005 7\n"
+    );
+
+    // "System" copies: one that says it is 2.1, one that is too old.
+    let built = slash(&app.join("b-download/cxpm/mathlib-2.0.0/prefix"));
+    for (version, from) in [
+        ("2.1.0", "mathlib: using this system's"),
+        ("1.9.0", "mathlib: downloading 2.0.0"),
+    ] {
+        let system = w.root.join(format!("system-{version}"));
+        copy_dir(Path::new(&built), &system);
+        let config = system.join("lib/cmake/mathlib");
+        write(
+            &config,
+            "mathlib-config-version.cmake",
+            &format!(
+                "set(PACKAGE_VERSION {version})\n\
+                 if(NOT PACKAGE_VERSION VERSION_LESS PACKAGE_FIND_VERSION)\n  \
+                 set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n"
+            ),
+        );
+        fs::copy(
+            config.join("mathlib-config-version.cmake"),
+            config.join("mathlibConfigVersion.cmake"),
+        )
+        .unwrap();
+        let out = build(&format!("b-{version}"), &nowhere, &slash(&system), from);
+        assert_eq!(out, "1005 7\n");
+    }
+
+    // A download that isn't the locked file stops, and says which library.
+    fs::write(
+        app.join("CMakeLists.txt"),
+        lists.replace("HASH SHA256=", "HASH SHA256=0"),
+    )
+    .unwrap();
+    let o = std::process::Command::new("cmake")
+        .args(["-S", ".", "-B", "b-bad", "-G", "Ninja"])
+        .current_dir(&app)
+        .env("CXPM_HOME", &nowhere)
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains("mathlib: could not download it, or its checksum is wrong"),
+        "{}",
+        stderr(&o)
+    );
 }
