@@ -8,6 +8,13 @@
   on computers without cxpm too: each library comes from the system, from
   cxpm's folder, or is downloaded.
 
+### Fixed
+
+- `bullet3` downloads again: its project removed this version from GitHub, so
+  it now comes from another place, with the same checksum.
+- Building `armadillo` no longer adds its build folder to CMake's list of
+  packages in `~/.cmake`.
+
 ## 1.1.1 (2026-12-21)
 
 ### Fixed

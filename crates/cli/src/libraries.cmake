@@ -10,6 +10,8 @@ else()
   set(cxpm_home "$ENV{USERPROFILE}/.cxpm")
 endif()
 file(TO_CMAKE_PATH "${cxpm_home}" cxpm_home)
+# Skip CMake's per-user list of build folders: what it names may be half gone.
+set(CMAKE_FIND_USE_PACKAGE_REGISTRY FALSE)
 set(cxpm_options VERSION STORE HASH GIT REV SUBDIR)
 set(cxpm_lists FIND TARGETS ARGS URL)
 
@@ -73,12 +75,16 @@ function(cxpm_build name dir)
   cmake_parse_arguments(PARSE_ARGV 2 A "" "${cxpm_options}" "${cxpm_lists}")
   message(STATUS "${name}: building")
   set(settings "")
-  foreach(setting
+  set(runtime "")
+  if(WIN32 AND NOT MINGW)
+    set(runtime "CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL" "CMAKE_POLICY_DEFAULT_CMP0091=NEW")
+  endif()
+  foreach(setting ${runtime}
       "CMAKE_BUILD_TYPE=RelWithDebInfo" "CMAKE_INSTALL_PREFIX=${dir}/prefix" "CMAKE_INSTALL_LIBDIR=lib"
       "CMAKE_CXX_STANDARD=${CMAKE_CXX_STANDARD}" "CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}"
       "CMAKE_INCLUDE_PATH=${CMAKE_INCLUDE_PATH}" "ZLIB_USE_STATIC_LIBS=${ZLIB_USE_STATIC_LIBS}"
-      "SFML_STATIC_LIBRARIES=ON" "CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL"
-      "CMAKE_POLICY_DEFAULT_CMP0091=NEW" "CMAKE_POLICY_VERSION_MINIMUM=3.5" "BUILD_SHARED_LIBS=OFF"
+      "SFML_STATIC_LIBRARIES=ON" "CMAKE_FIND_USE_PACKAGE_REGISTRY=OFF"
+      "CMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON" "CMAKE_POLICY_VERSION_MINIMUM=3.5" "BUILD_SHARED_LIBS=OFF"
       "CMAKE_POSITION_INDEPENDENT_CODE=ON" "BUILD_TESTING=OFF" "CMAKE_CXX_SCAN_FOR_MODULES=OFF")
     string(REGEX MATCH "^([^=]+)=(.*)$" setting "${setting}")
     if(NOT CMAKE_MATCH_2 STREQUAL "")

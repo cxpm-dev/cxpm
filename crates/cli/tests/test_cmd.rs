@@ -362,12 +362,32 @@ fn exported_cmake_project_finds_or_downloads_its_libraries() {
     let lists = fs::read_to_string(app.join("CMakeLists.txt")).unwrap();
     assert!(!lists.contains(&slash(&w.home)), "{lists}");
 
+    // CMake's per-user package registry names a broken build folder: ignored.
+    let user = w.root.join("user");
+    let stale = w.root.join("stale");
+    write(
+        &stale,
+        "mathlib-config.cmake",
+        "include(${CMAKE_CURRENT_LIST_DIR}/gone.cmake)\n",
+    );
+    write(
+        &stale,
+        "mathlib-config-version.cmake",
+        "set(PACKAGE_VERSION 2.0.0)\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\n",
+    );
+    write(
+        &user.join(".cmake/packages/mathlib"),
+        "stale",
+        &format!("{}\n", slash(&stale)),
+    );
+
     // Configure (twice: nothing may change), build and run.
     let build = |dir: &str, home: &Path, prefix: &str, from: &str| -> String {
         let run = |cmd: &mut std::process::Command| {
             let out = cmd
                 .current_dir(&app)
                 .env("CXPM_HOME", home)
+                .env("HOME", &user)
                 .output()
                 .unwrap();
             let text = format!("{}{}", stdout(&out), stderr(&out));
